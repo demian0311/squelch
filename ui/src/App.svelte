@@ -9,6 +9,7 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
+  import { ft8Here, ft8Summary, ft8Time, isCq, mergeFt8 } from './lib/ft8';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -793,6 +794,15 @@
   $effect(() => {
     api.setAcars(acarsOn);
   });
+  let ft8On = $derived(ft8Here(band, tuned, mode));
+  let ft8List = $state.raw<api.Ft8Message[]>([]);
+  $effect(() => {
+    const incoming = status?.ft8?.messages;
+    if (incoming?.length) ft8List = mergeFt8(untrack(() => ft8List), incoming);
+  });
+  $effect(() => {
+    api.setFt8(ft8On);
+  });
 
   // ── aircraft ────────────────────────────────────
 
@@ -1025,7 +1035,7 @@
   // ── panels ──────────────────────────────────────────
   // One panel beside the waterfall: the most relevant one. Others that matter right now are tabs in its title.
 
-  type PanelId = 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
+  type PanelId = 'ft8' | 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
   let panelPick = $state<PanelId | null>(null);
   // every saved frequency, over the waterfall and its panel
   let bookmarksOpen = $state(false);
@@ -1230,6 +1240,7 @@
   let panels = $derived.by(() => {
     const own: PanelId[] = [];
     if (band?.id === 'iss') own.push('iss');
+    if (ft8On) own.push('ft8');
     if (decoding) own.push('sondes');
     if (band?.decoder === 'acars') own.push('acars');
     if (band?.decoder === 'adsb') own.push('aircraft');
@@ -1292,17 +1303,17 @@
     const t = setInterval(load, FLIGHT_REFRESH_MS);
     return () => clearInterval(t);
   });
-  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
+  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
   const panelTitle = (id: PanelId) => (id === 'board' ? (board?.title ?? 'Channels') : PANEL_TITLE[id]);
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
   const panelHue = (id: PanelId) => (id === 'iss' ? issHue : hue);
   let panelSummary = $derived(
-    panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
+    panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
   );
 
   let wfSummary = $derived(
     `${band?.name ?? 'Tuned'} · ${fmtMHz(vs)} – ${fmtMHz(ve)} MHz` +
-      (decoding ? ` · decoding weather balloons on ${status?.decoding_hz.length ?? 0} signal${status?.decoding_hz.length === 1 ? '' : 's'}` : acarsOn ? ' · decoding ACARS' : adsbOn ? ' · decoding aircraft across the capture' : band?.decoder ? ` · the ${band.decoder} decoder is not built yet; this is the raw signal` : ''),
+      (decoding ? ` · decoding weather balloons on ${status?.decoding_hz.length ?? 0} signal${status?.decoding_hz.length === 1 ? '' : 's'}` : acarsOn ? ' · decoding ACARS' : ft8On ? ' · decoding FT8' : adsbOn ? ' · decoding aircraft across the capture' : band?.decoder ? ` · the ${band.decoder} decoder is not built yet; this is the raw signal` : ''),
   );
 
   // which pane has the screen; it lets go when the panel changes
@@ -1852,6 +1863,16 @@
               {:else}
                 <p class="empty">None decoded yet. Each narrow signal in view gets about 20 seconds of listening.</p>
                 <p class="empty">Weather services launch around {launchTimes} your time. A balloon flies for about two hours and can be heard a few hundred kilometres away; an antenna outdoors helps.</p>
+              {/each}
+            </div>
+          {:else if panel === 'ft8'}
+            <div class="pbody ft8">
+              {#each ft8List as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
+                <div class="ft8row mono" class:cq={isCq(m.text)} title="Score {m.score.toFixed(0)} · {m.dt.toFixed(1)} s after the slot">
+                  <span class="dim">{ft8Time(m.slot_ms)}</span><span class="dim hz">{Math.round(m.hz)}</span><span class="copy">{m.text}</span>
+                </div>
+              {:else}
+                <p class="empty">None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.</p>
               {/each}
             </div>
           {:else if panel === 'acars'}
@@ -2748,6 +2769,23 @@
   .item.balloon {
     flex: 0 1 260px;
     min-width: 200px;
+  }
+  .pbody.ft8 {
+    display: flex;
+    flex-direction: column;
+  }
+  .ft8row {
+    display: grid;
+    grid-template-columns: auto 4ch 1fr;
+    gap: 12px;
+    padding: 2px 4px;
+    font-size: 12px;
+  }
+  .ft8row .hz {
+    text-align: right;
+  }
+  .ft8row.cq .copy {
+    color: var(--c);
   }
   .pbody.acars {
     display: flex;

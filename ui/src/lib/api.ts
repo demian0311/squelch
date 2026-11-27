@@ -130,6 +130,8 @@ export interface Status {
   look: { looking: boolean; line: { seq: number; parts: { lo_hz: number; hi_hz: number; cells: number[] }[] } | null } | null;
   /** Aircraft messages, while a band with the ACARS decoder is selected. */
   acars: Acars | null;
+  /** FT8 messages, while USB sits on a band's FT8 frequency. */
+  ft8: Ft8 | null;
   /** Crystal correction applied now, ppm; positive means the crystal runs fast. */
   ppm: number;
   /** The crystal error last measured, on a strong FM station or a P25 control channel. */
@@ -302,6 +304,29 @@ export interface AcarsMessage {
   msn: string;
   flight: string;
   text: string;
+}
+
+/** One FT8 message from one 15 s slot. */
+export interface Ft8Message {
+  /** Start of the slot, UTC ms. */
+  slot_ms: number;
+  /** Dial (the USB carrier) while the slot was heard. */
+  dial_hz: number;
+  /** Audio offset above the dial. */
+  hz: number;
+  /** Start of the transmission after the slot boundary, s. */
+  dt: number;
+  /** The decoder's sync score: higher is stronger. Not dB. */
+  score: number;
+  text: string;
+}
+
+export interface Ft8 {
+  /** Messages of the last few slots, oldest slot first; the panel keeps its own list. */
+  messages: Ft8Message[];
+  /** Slots decoded since decoding started. */
+  slots: number;
+  last_slot_ms: number | null;
 }
 
 export interface Acars {
@@ -547,6 +572,8 @@ export const setPlaying = (playing: boolean) => invoke('set_playing', { playing 
 /** Run the weather-balloon decoders on every narrow signal in the capture. */
 export const setSondes = (on: boolean) => invoke('set_sondes', { on });
 /** Decode ACARS on the US channels in the capture. */
+/** Decode FT8 in the USB audio. */
+export const setFt8 = (on: boolean) => invoke('set_ft8', { on });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */
 export const setAdsb = (on: boolean) => invoke('set_adsb', { on });

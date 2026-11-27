@@ -13,6 +13,7 @@ pub mod engine;
 pub mod airports;
 pub mod am_list;
 pub mod fm_list;
+pub mod ft8;
 pub mod hd;
 pub mod iss;
 pub mod look;
