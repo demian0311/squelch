@@ -9,7 +9,8 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
-  import { ft8Here, ft8Summary, ft8Time, isCq, mergeFt8 } from './lib/ft8';
+  import { MAP_KEEP_MS, ft8Here, ft8Stations, ft8Summary, ft8Time, isCq, mergeFt8, senderOf } from './lib/ft8';
+  import Ft8Map from './components/Ft8Map.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -803,6 +804,9 @@
   $effect(() => {
     api.setFt8(ft8On);
   });
+  let ft8Newest = $derived(ft8List[0]?.slot_ms ?? 0);
+  let ft8Map = $derived(ft8Stations(ft8List, ft8Newest, MAP_KEEP_MS));
+  let ft8Pick = $state<string | null>(null);
 
   // ── aircraft ────────────────────────────────────
 
@@ -1257,7 +1261,7 @@
       if (boardListened >= SHOW_AFTER_MIN) own.push('activity');
     } else if (chList.length) own.push('channels');
     // a pass overhead is worth a tab on any band, but never opens a panel by itself
-    if (own.length && issUp && !own.includes('iss')) own.push('iss');
+    if (own.length && issUp && !own.includes('iss') && !ft8On) own.push('iss');
     return own;
   });
   let chList = $derived(channelList(band?.id, status?.signals ?? []));
@@ -1866,15 +1870,31 @@
               {/each}
             </div>
           {:else if panel === 'ft8'}
-            <div class="pbody ft8">
-              {#each ft8List as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
-                <div class="ft8row mono" class:cq={isCq(m.text)} title="Score {m.score.toFixed(0)} · {m.dt.toFixed(1)} s after the slot">
-                  <span class="dim">{ft8Time(m.slot_ms)}</span><span class="dim hz">{Math.round(m.hz)}</span><span class="copy">{m.text}</span>
-                </div>
-              {:else}
-                <p class="empty">None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.</p>
-              {/each}
-            </div>
+            {#snippet ft8Rows()}
+              <div class="pbody ft8">
+                {#each ft8List as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
+                  {@const who = senderOf(m.text)}
+                  <button class="ft8row mono" class:cq={isCq(m.text)} class:sel={!!who && who === ft8Pick} onclick={() => (ft8Pick = who && who !== ft8Pick ? who : null)} title="Score {m.score.toFixed(0)} · {m.dt.toFixed(1)} s after the slot">
+                    <span class="dim">{ft8Time(m.slot_ms)}</span><span class="dim hz">{Math.round(m.hz)}</span><span class="copy">{m.text}</span>
+                  </button>
+                {:else}
+                  <p class="empty">None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.</p>
+                {/each}
+              </div>
+            {/snippet}
+            {#if iss?.site}
+              <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
+                {#snippet map()}
+                  <div class="mapbox">
+                    <Ft8Map stations={ft8Map} site={iss!.site!} newest={ft8Newest} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} />
+                    <span class="maplabel">{ft8Map.length} station{ft8Map.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes</span>
+                  </div>
+                {/snippet}
+                {#snippet rows()}{@render ft8Rows()}{/snippet}
+              </MapSplit>
+            {:else}
+              {@render ft8Rows()}
+            {/if}
           {:else if panel === 'acars'}
             <div class="pbody acars">
               {#if acarsList.length}<input class="in airfind" bind:value={acarsQuery} placeholder="Find a flight, aircraft or word" aria-label="Find a message" />{/if}
@@ -2775,6 +2795,9 @@
     flex-direction: column;
   }
   .ft8row {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
     display: grid;
     grid-template-columns: auto 4ch 1fr;
     gap: 12px;
@@ -2785,7 +2808,17 @@
     text-align: right;
   }
   .ft8row.cq .copy {
-    color: var(--c);
+    color: var(--pane);
+  }
+  .ft8row:hover {
+    background: var(--bg-light);
+  }
+  .ft8row.sel {
+    background: color-mix(in srgb, var(--pane) 22%, transparent);
+  }
+  .pbody.ft8 {
+    overflow-y: auto;
+    min-height: 0;
   }
   .pbody.acars {
     display: flex;

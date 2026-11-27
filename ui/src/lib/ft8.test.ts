@@ -38,3 +38,46 @@ describe('words', () => {
     expect(ft8Summary(3, 1)).toBe('1 message · 3 slots decoded');
   });
 });
+
+import { arcPath, ft8Stations, gridCentre, gridCorner, gridOf, senderOf } from './ft8';
+
+describe('squares and senders', () => {
+  it('reads the square only where one ends the message', () => {
+    expect(gridOf('CQ DX N9CBW EM78')).toBe('EM78');
+    expect(gridOf('KE4IK KE8NQL EN91')).toBe('EN91');
+    expect(gridOf('AI6P W5COE RR73')).toBeNull();
+    expect(gridOf('K7ZYV N7NHS -08')).toBeNull();
+    expect(gridOf('CQ EM78')).toBeNull();
+  });
+  it('finds who sent it', () => {
+    expect(senderOf('CQ DX N9CBW EM78')).toBe('N9CBW');
+    expect(senderOf('CQ POTA W0LQB EM11')).toBe('W0LQB');
+    expect(senderOf('CQ W5RL EM12')).toBe('W5RL');
+    expect(senderOf('KE4IK KE8NQL EN91')).toBe('KE8NQL');
+    expect(senderOf('KE0QQQ <...> -04')).toBeNull();
+  });
+  it('places squares', () => {
+    // DM79 holds Denver
+    expect(gridCorner('DM79')).toEqual({ lon: -106, lat: 39 });
+    expect(gridCentre('DM79')).toEqual({ lon: -105, lat: 39.5 });
+    expect(gridCentre('FN20')).toEqual({ lon: -75, lat: 40.5 });
+  });
+});
+
+describe('ft8Stations', () => {
+  const m = (slot_ms: number, text: string): Ft8Message => ({ slot_ms, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
+  it('keeps one per sender, newest first, placing a report by an older square', () => {
+    const list = [m(45_000, 'W1AW K1ABC -10'), m(30_000, 'CQ N0CALL DM79'), m(15_000, 'CQ K1ABC FN42'), m(0, 'CQ OLD AA00')];
+    const s = ft8Stations(list, 45_000, 40_000);
+    expect(s.map((x) => [x.call, x.grid, x.last.text])).toEqual([
+      ['K1ABC', 'FN42', 'W1AW K1ABC -10'],
+      ['N0CALL', 'DM79', 'CQ N0CALL DM79'],
+    ]);
+  });
+});
+
+describe('arcPath', () => {
+  it('bows to one side', () => {
+    expect(arcPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 0.2)).toBe('M0 0Q50 20 100 0');
+  });
+});
