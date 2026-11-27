@@ -39,7 +39,7 @@ describe('words', () => {
   });
 });
 
-import { arcPath, ft8Stations, gridCentre, gridCorner, gridOf, senderOf } from './ft8';
+import { arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
 
 describe('squares and senders', () => {
   it('reads the square only where one ends the message', () => {
@@ -55,6 +55,7 @@ describe('squares and senders', () => {
     expect(senderOf('CQ W5RL EM12')).toBe('W5RL');
     expect(senderOf('KE4IK KE8NQL EN91')).toBe('KE8NQL');
     expect(senderOf('KE0QQQ <...> -04')).toBeNull();
+    expect(senderOf('CQ DX K1ABC')).toBe('K1ABC');
   });
   it('places squares', () => {
     // DM79 holds Denver
@@ -79,5 +80,53 @@ describe('ft8Stations', () => {
 describe('arcPath', () => {
   it('bows to one side', () => {
     expect(arcPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 0.2)).toBe('M0 0Q50 20 100 0');
+  });
+});
+
+describe('readMessage', () => {
+  const r = (t: string) => { const x = readMessage(t); return [x.from, x.to, x.kind, x.words, x.report]; };
+  it('reads every turn of a contact', () => {
+    expect(r('CQ W8HFZ EN90')).toEqual(['W8HFZ', null, 'cq', 'Calling anyone', null]);
+    expect(r('CQ DX N9CBW EM78')).toEqual(['N9CBW', null, 'cq', 'Calling far-away stations', null]);
+    expect(r('CQ POTA W0LQB EM11')).toEqual(['W0LQB', null, 'cq', 'Calling from a park', null]);
+    expect(r('CQ NA W1AW')).toEqual(['W1AW', null, 'cq', 'Calling North America', null]);
+    expect(r('JA1UQA WA8ZZA EN81')).toEqual(['WA8ZZA', 'JA1UQA', 'answer', 'Answering, with square', null]);
+    expect(r('WA9SUG VE3ODR +00')).toEqual(['VE3ODR', 'WA9SUG', 'report', 'Signal report', 0]);
+    expect(r('KA0SPM KE8YOU R-09')).toEqual(['KE8YOU', 'KA0SPM', 'roger', 'Got it, and a report', -9]);
+    expect(r('AI6P W5COE RR73')).toEqual(['W5COE', 'AI6P', 'done', 'Done, best regards', null]);
+    expect(r('AG0U W5CUL 73')).toEqual(['W5CUL', 'AG0U', 'bye', 'Best regards', null]);
+    expect(r('K1ABC W1AW RRR')).toEqual(['W1AW', 'K1ABC', 'rrr', 'Got it all', null]);
+    expect(r('KE0QQQ <...> -04')).toEqual([null, 'KE0QQQ', 'report', 'Signal report', -4]);
+    expect(r('TNX FOR QSO 73 GL')[2]).toBe('text');
+  });
+  it('writes reports with a real minus', () => {
+    expect(dbText(-9)).toBe('−9 dB');
+    expect(dbText(3)).toBe('+3 dB');
+    expect(dbText(0)).toBe('0 dB');
+  });
+});
+
+describe('filterFt8', () => {
+  const m = (text: string): Ft8Message => ({ slot_ms: 0, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
+  const list = [m('KA0SPM KE8YOU R-09'), m('CQ W8HFZ EN90'), m('KA0SPM KE8YOU EM89'), m('WA9SUG VE3ODR +00'), m('CQ KA0SPM DN70')];
+  const sq = squaresOf(list);
+  const texts = (l: Ft8Message[]) => l.map((x) => x.text);
+  it('keeps one station, both ways', () => {
+    expect(texts(filterFt8(list, { call: 'KA0SPM' }, 'all', sq))).toEqual(['KA0SPM KE8YOU R-09', 'KA0SPM KE8YOU EM89', 'CQ KA0SPM DN70']);
+  });
+  it('keeps one square, by where the sender is', () => {
+    expect(texts(filterFt8(list, { square: 'EM89' }, 'all', sq))).toEqual(['KA0SPM KE8YOU R-09', 'KA0SPM KE8YOU EM89']);
+  });
+  it('keeps calls or reports', () => {
+    expect(texts(filterFt8(list, null, 'cq', sq))).toEqual(['CQ W8HFZ EN90', 'CQ KA0SPM DN70']);
+    expect(texts(filterFt8(list, null, 'report', sq))).toEqual(['KA0SPM KE8YOU R-09', 'WA9SUG VE3ODR +00']);
+  });
+});
+
+describe('distanceBearing', () => {
+  it('measures Denver to Newington', () => {
+    const d = distanceBearing({ lat: 39.74, lon: -104.99 }, { lat: 41.7147, lon: -72.7284 });
+    expect(Math.round(d.km / 10) * 10).toBe(2710);
+    expect(Math.round(d.deg)).toBe(75);
   });
 });

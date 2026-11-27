@@ -16,10 +16,14 @@
     site: { lat: number; lon: number };
     /** the newest slot: older stations fade */
     newest: number;
+    /** the station kept by the filter, if one is */
     picked: string | null;
+    /** the square kept by the filter, if one is */
+    pickedSquare?: string | null;
     onpick: (call: string | null) => void;
+    onsquare?: (grid: string) => void;
   }
-  let { stations, site, newest, picked, onpick }: Props = $props();
+  let { stations, site, newest, picked, pickedSquare = null, onpick, onsquare }: Props = $props();
 
   const LABEL_PX = 11;
   const CHAR_PX = 6.7;
@@ -80,6 +84,10 @@
   );
   // faded by age: the newest slot full, five minutes old a third
   const fade = (age: number) => Math.max(0.35, 1 - age / 300_000);
+  // outside the filter: still there, but faint
+  const OUT = 0.15;
+  const kept = (m: { s: Ft8Station }) => (!picked || m.s.call === picked) && (!pickedSquare || m.s.grid === pickedSquare);
+  const look = (m: { s: Ft8Station; age: number }, k = 1) => (m.s.call === picked ? 1 : kept(m) ? fade(m.age) * k : OUT);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -105,10 +113,10 @@
   <path d={states} class="state" />
   <!-- arcs under every square and card -->
   {#each back as m (m.s.call)}
-    <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={m.s.call === picked ? 1 : fade(m.age) * 0.6} />
+    <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={look(m, 0.6)} />
   {/each}
   {#each marks as m (m.s.call)}
-    <polygon points={m.square} class="square" class:sel={m.s.call === picked} style:opacity={fade(m.age)} onclick={() => onpick(m.s.call)} role="presentation" />
+    <polygon points={m.square} class="square" class:sel={m.s.call === picked || m.s.grid === pickedSquare} style:opacity={look(m)} onclick={() => (onsquare ? onsquare(m.s.grid) : onpick(m.s.call))} role="presentation" />
   {/each}
   <circle r={SITE_PX * kmPerPx} class="site" />
   {#each back as m (m.s.call)}
@@ -116,7 +124,7 @@
     {#if l}
       {@const w = m.s.last.text.length * CHAR_PX * kmPerPx}
       {@const h = CARD_H_PX * kmPerPx}
-      <g class="card" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={m.s.call === picked ? 1 : fade(m.age)} onclick={() => onpick(m.s.call)} role="presentation">
+      <g class="card" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={look(m)} onclick={() => onpick(m.s.call)} role="presentation">
         <rect x={l.x - PAD_PX * kmPerPx} y={l.y - h * 0.78} width={w + 2 * PAD_PX * kmPerPx} height={h} rx={3 * kmPerPx} />
         <text x={l.x} y={l.y - h * 0.12} font-size={LABEL_PX * kmPerPx}>{m.s.last.text}</text>
       </g>

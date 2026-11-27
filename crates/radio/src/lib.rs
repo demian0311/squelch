@@ -4,6 +4,7 @@ pub mod airlog;
 pub mod planeinfo;
 pub mod audio;
 pub mod bands;
+pub mod callinfo;
 pub mod demod;
 pub mod detect;
 pub mod device;

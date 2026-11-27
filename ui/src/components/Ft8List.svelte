@@ -1,51 +1,170 @@
 <script lang="ts">
-  // FT8 messages, newest slot first: UTC time, audio offset, text. A row picks its sender (again lets go).
+  // FT8 messages, newest slot first, read out: who sent it to whom, what it says, where the sender is, the report.
+  // A call sign keeps only that station (its card opens); the chips keep calls for anyone or reports.
   import type { Ft8Message } from '../lib/api';
-  import { ft8Time, isCq, senderOf } from '../lib/ft8';
+  import { dbText, distanceBearing, ft8Time, gridCentre, readMessage, type Ft8Show } from '../lib/ft8';
+  import { compassLetters } from '../lib/radio';
 
-  let { list, picked, onpick }: { list: Ft8Message[]; picked: string | null; onpick: (call: string | null) => void } = $props();
+  interface Props {
+    list: Ft8Message[];
+    squares: Map<string, string>;
+    site: { lat: number; lon: number } | null;
+    picked: string | null;
+    onCall: (call: string) => void;
+    show: Ft8Show;
+    onShow: (s: Ft8Show) => void;
+  }
+  let { list, squares, site, picked, onCall, show, onShow }: Props = $props();
+
+  const SHOWS: [Ft8Show, string][] = [
+    ['all', 'Everything'],
+    ['cq', 'Calling anyone'],
+    ['report', 'Reports'],
+  ];
+  const where = (from: string | null) => {
+    const sq = from ? squares.get(from) : undefined;
+    if (!sq) return '';
+    if (!site) return sq;
+    const d = distanceBearing(site, gridCentre(sq));
+    return `${sq} · ${Math.round(d.km).toLocaleString()} km ${compassLetters(d.deg)}`;
+  };
+  // a report of −15 dB or weaker is near the noise
+  const WEAK_DB = -15;
 </script>
 
-<div class="list">
-  {#each list as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
-    {@const who = senderOf(m.text)}
-    <button class="row mono" class:cq={isCq(m.text)} class:sel={!!who && who === picked} onclick={() => onpick(who && who !== picked ? who : null)} title="Score {m.score.toFixed(0)} · {m.dt.toFixed(1)} s after the slot">
-      <span class="dim">{ft8Time(m.slot_ms)}</span><span class="dim hz">{Math.round(m.hz)}</span><span class="copy">{m.text}</span>
-    </button>
-  {:else}
-    <p class="empty">None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.</p>
-  {/each}
+<div class="wrap">
+  <div class="shows" role="group" aria-label="Which messages">
+    {#each SHOWS as [s, label] (s)}
+      <button type="button" class="show" class:on={show === s} onclick={() => onShow(s)}>{label}</button>
+    {/each}
+  </div>
+  <div class="list">
+    {#each list as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
+      {@const r = readMessage(m.text)}
+      <div class="row" class:sel={!!picked && (r.from === picked || r.to === picked)} title="{m.text} · tone {Math.round(m.hz)} Hz above the dial">
+        <span class="time mono">{ft8Time(m.slot_ms)}</span>
+        <span class="main">
+          <span class="who mono">
+            {#if r.from}<button type="button" class="call" class:me={r.from === picked} onclick={() => onCall(r.from!)} title="Show only {r.from}">{r.from}</button>{:else}<span class="dim">{r.kind === 'text' ? m.text : 'someone'}</span>{/if}
+            {#if r.kind !== 'text'}
+              <span class="dim">→</span>
+              {#if r.to}<button type="button" class="call to" class:me={r.to === picked} onclick={() => onCall(r.to!)} title="Show only {r.to}">{r.to}</button>{:else}<span class="dim">anyone</span>{/if}
+            {/if}
+          </span>
+          <span class="what"><span class="kind {r.kind}">{r.words}</span>{#if where(r.from)}<span class="dim">{' · ' + where(r.from)}</span>{/if}</span>
+        </span>
+        <span class="rep mono" class:weak={r.report !== null && r.report <= WEAK_DB}>{r.report === null ? '' : dbText(r.report)}</span>
+      </div>
+    {:else}
+      <p class="empty">{show === 'all' ? 'None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.' : 'None of these yet.'}</p>
+    {/each}
+  </div>
 </div>
 
 <style>
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+  .shows {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    flex: none;
+  }
+  .show {
+    all: unset;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--muted);
+    color: var(--fg-dim);
+  }
+  .show.on {
+    border-color: var(--pane, var(--accent));
+    color: var(--fg);
+    background: color-mix(in srgb, var(--pane, var(--accent)) 18%, transparent);
+  }
   .list {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     overflow-y: auto;
     min-height: 0;
   }
   .row {
-    all: unset;
-    box-sizing: border-box;
-    cursor: pointer;
     display: grid;
-    grid-template-columns: auto 4ch 1fr;
-    gap: 12px;
-    padding: 2px 4px;
-    font-size: 12px;
+    grid-template-columns: 6ch 1fr 7ch;
+    gap: 10px;
+    align-items: center;
+    padding: 4px 6px;
     border-radius: var(--r-sm);
-  }
-  .hz {
-    text-align: right;
-  }
-  .row.cq .copy {
-    color: var(--pane, var(--accent));
   }
   .row:hover {
     background: var(--bg-light);
   }
   .row.sel {
-    background: color-mix(in srgb, var(--pane, var(--accent)) 22%, transparent);
+    background: color-mix(in srgb, var(--pane, var(--accent)) 16%, transparent);
+  }
+  .time {
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .who {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .call {
+    all: unset;
+    cursor: pointer;
+    text-decoration: underline dotted var(--fg-dim);
+    text-underline-offset: 3px;
+  }
+  .call:hover,
+  .call.me {
+    color: var(--pane, var(--accent));
+  }
+  .call.to {
+    color: var(--fg-dim);
+  }
+  .what {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kind.cq {
+    color: var(--pane, var(--accent));
+  }
+  .kind.report,
+  .kind.roger {
+    color: var(--yellow);
+  }
+  .kind.done,
+  .kind.bye,
+  .kind.rrr,
+  .kind.text {
+    color: var(--fg-dim);
+  }
+  .rep {
+    text-align: right;
+    font-size: 12px;
+  }
+  .rep.weak {
+    color: var(--orange, var(--yellow));
   }
   .empty {
     color: var(--fg-dim);

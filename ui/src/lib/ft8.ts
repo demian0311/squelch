@@ -44,14 +44,8 @@ export function gridOf(text: string): string | null {
   return w.length >= 3 && GRID.test(g) && g !== 'RR73' ? g : null;
 }
 
-/** Who sent it: the word after CQ (and its modifier), else the second word. Hashed calls (`<...>`) are nobody. */
-export function senderOf(text: string): string | null {
-  const w = text.trim().split(/\s+/);
-  let call: string | undefined;
-  if (w[0] === 'CQ') call = w.length >= 4 && gridOf(text) ? w[w.length - 2] : w[1];
-  else call = w[1];
-  return call && !call.startsWith('<') ? call : null;
-}
+/** Who sent it, or null for a hashed call (`<...>`) or free text. */
+export const senderOf = (text: string): string | null => readMessage(text).from;
 
 /** South-west corner of a square, degrees. */
 export function gridCorner(grid: string): { lat: number; lon: number } {
@@ -76,13 +70,7 @@ export interface Ft8Station {
 /** Stations heard within `keepMs` of `now`: one per sender, newest first. A message without a square places its
  *  sender by a square the same call gave in an older message. */
 export function ft8Stations(list: Ft8Message[], now: number, keepMs: number): Ft8Station[] {
-  const squares = new Map<string, string>();
-  // oldest first, so a newer square replaces an older one
-  for (const m of [...list].reverse()) {
-    const g = gridOf(m.text);
-    const c = senderOf(m.text);
-    if (g && c) squares.set(c, g);
-  }
+  const squares = squaresOf(list);
   const out = new Map<string, Ft8Station>();
   for (const m of list) {
     if (m.slot_ms < now - keepMs) break;
@@ -91,6 +79,18 @@ export function ft8Stations(list: Ft8Message[], now: number, keepMs: number): Ft
     if (c && g && !out.has(c)) out.set(c, { call: c, grid: g, last: m });
   }
   return [...out.values()];
+}
+
+/** Each sender's square, the newest it gave. */
+export function squaresOf(list: Ft8Message[]): Map<string, string> {
+  const squares = new Map<string, string>();
+  // oldest first, so a newer square replaces an older one
+  for (let i = list.length - 1; i >= 0; i--) {
+    const g = gridOf(list[i].text);
+    const c = senderOf(list[i].text);
+    if (g && c) squares.set(c, g);
+  }
+  return squares;
 }
 
 /** Stations kept on the map. */
@@ -104,3 +104,93 @@ export function arcPath(a: { x: number; y: number }, b: { x: number; y: number }
   const cy = (a.y + b.y) / 2 + dx * bend;
   return `M${a.x} ${a.y}Q${cx} ${cy} ${b.x} ${b.y}`;
 }
+
+// ---- reading a message ----
+
+export type Ft8Kind = 'cq' | 'answer' | 'call' | 'report' | 'roger' | 'rrr' | 'done' | 'bye' | 'text';
+
+/** A message taken apart: who sent it, whom it is for (null = anyone), what it says in words, a report in dB. */
+export interface Reading {
+  from: string | null;
+  to: string | null;
+  kind: Ft8Kind;
+  words: string;
+  /** the signal report it carries, dB */
+  report: number | null;
+  square: string | null;
+}
+
+const CONTINENTS: Record<string, string> = { NA: 'North America', SA: 'South America', EU: 'Europe', AS: 'Asia', AF: 'Africa', OC: 'Oceania' };
+/** What a word after CQ asks for. */
+function cqWords(mod: string): string {
+  if (!mod) return 'Calling anyone';
+  if (mod === 'DX') return 'Calling far-away stations';
+  if (mod === 'POTA') return 'Calling from a park';
+  if (mod === 'TEST') return 'Calling for a contest';
+  if (CONTINENTS[mod]) return `Calling ${CONTINENTS[mod]}`;
+  return `Calling ${mod}`;
+}
+const call = (w: string | undefined) => (w && !w.startsWith('<') ? w : null);
+
+export function readMessage(text: string): Reading {
+  const w = text.trim().split(/\s+/);
+  const square = gridOf(text);
+  if (w[0] === 'CQ') {
+    // CQ [modifier] CALL [SQUARE]
+    const end = square ? w.length - 1 : w.length;
+    const from = call(w[end - 1]);
+    const mod = w.slice(1, end - 1).join(' ');
+    return { from, to: null, kind: 'cq', words: cqWords(mod), report: null, square };
+  }
+  if (w.length < 2) return { from: null, to: null, kind: 'text', words: 'Free text', report: null, square: null };
+  const to = call(w[0]);
+  const from = call(w[1]);
+  const last = w[2];
+  const base = { from, to, square, report: null };
+  if (w.length > 3) return { from: null, to: null, kind: 'text', words: 'Free text', report: null, square: null };
+  if (last === undefined) return { ...base, kind: 'call', words: 'Calling' };
+  if (square) return { ...base, kind: 'answer', words: 'Answering, with square' };
+  let m = /^([+-]\d{2})$/.exec(last);
+  if (m) return { ...base, kind: 'report', words: 'Signal report', report: Number(m[1]) };
+  m = /^R([+-]\d{2})$/.exec(last);
+  if (m) return { ...base, kind: 'roger', words: 'Got it, and a report', report: Number(m[1]) };
+  if (last === 'RRR') return { ...base, kind: 'rrr', words: 'Got it all' };
+  if (last === 'RR73') return { ...base, kind: 'done', words: 'Done, best regards' };
+  if (last === '73') return { ...base, kind: 'bye', words: 'Best regards' };
+  return { from: null, to: null, kind: 'text', words: 'Free text', report: null, square: null };
+}
+
+/** "−9 dB", with a real minus sign. */
+export const dbText = (db: number) => `${db < 0 ? '−' : db > 0 ? '+' : ''}${Math.abs(db)} dB`;
+
+// ---- filtering the list ----
+
+/** What the list keeps: one station, one square, or everything. */
+export type Ft8Filter = { call: string } | { square: string } | null;
+/** Which messages: all, calls for anyone, or reports. */
+export type Ft8Show = 'all' | 'cq' | 'report';
+
+export function filterFt8(list: Ft8Message[], filter: Ft8Filter, show: Ft8Show, squares: Map<string, string>): Ft8Message[] {
+  return list.filter((m) => {
+    const r = readMessage(m.text);
+    if (show === 'cq' && r.kind !== 'cq') return false;
+    if (show === 'report' && r.report === null) return false;
+    if (!filter) return true;
+    if ('call' in filter) return r.from === filter.call || r.to === filter.call;
+    return !!r.from && squares.get(r.from) === filter.square;
+  });
+}
+
+/** Distance in km and compass bearing in degrees from `a` to `b`, along the great circle. */
+export function distanceBearing(a: { lat: number; lon: number }, b: { lat: number; lon: number }): { km: number; deg: number } {
+  const r = Math.PI / 180;
+  const [p1, p2, dl] = [a.lat * r, b.lat * r, (b.lon - a.lon) * r];
+  const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return { km, deg: ((Math.atan2(y, x) / r) + 360) % 360 };
+}
+
+/** QRZ's page for a call: details need a QRZ sign-in. */
+export const qrzUrl = (call: string) => `https://www.qrz.com/db/${encodeURIComponent(call)}`;

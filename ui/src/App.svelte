@@ -9,7 +9,7 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
-  import { MAP_KEEP_MS, ft8Here, ft8Stations, ft8Summary, mergeFt8 } from './lib/ft8';
+  import { MAP_KEEP_MS, filterFt8, ft8Here, ft8Stations, ft8Summary, mergeFt8, squaresOf, type Ft8Filter, type Ft8Show } from './lib/ft8';
   import Ft8List from './components/Ft8List.svelte';
   import Ft8Screen from './components/Ft8Screen.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
@@ -807,7 +807,12 @@
   });
   let ft8Newest = $derived(ft8List[0]?.slot_ms ?? 0);
   let ft8Map = $derived(ft8Stations(ft8List, ft8Newest, MAP_KEEP_MS));
-  let ft8Pick = $state<string | null>(null);
+  // what the list keeps: one station (its card opens), one square, or everything; and which kinds of message
+  let ft8Filter = $state<Ft8Filter>(null);
+  let ft8Show = $state<Ft8Show>('all');
+  let ft8Squares = $derived(squaresOf(ft8List));
+  let ft8Shown = $derived(filterFt8(ft8List, ft8Filter, ft8Show, ft8Squares));
+  const ft8Call = (c: string) => (ft8Filter = ft8Filter && 'call' in ft8Filter && ft8Filter.call === c ? null : { call: c });
   // the FT8 screen's own split: its rows are one short line each, so the map takes most of the width
   let ft8Share = $state(store.getState('ft8.split', 30));
   function setFt8Share(v: number, save: boolean) {
@@ -1891,7 +1896,7 @@
               {/each}
             </div>
           {:else if panel === 'ft8'}
-            <div class="pbody ft8"><Ft8List list={ft8List} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} /></div>
+            <div class="pbody ft8"><Ft8List list={ft8Shown} squares={ft8Squares} site={iss?.site ?? null} picked={ft8Filter && 'call' in ft8Filter ? ft8Filter.call : null} onCall={ft8Call} show={ft8Show} onShow={(v) => (ft8Show = v)} /></div>
           {:else if panel === 'acars'}
             <div class="pbody acars">
               {#if acarsList.length}<input class="in airfind" bind:value={acarsQuery} placeholder="Find a flight, aircraft or word" aria-label="Find a message" />{/if}
@@ -2143,7 +2148,7 @@
         </RepeatersScreen>
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <Ft8Screen list={ft8List} stations={ft8Map} site={iss!.site!} newest={ft8Newest} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} {hue} share={ft8Share} onShare={setFt8Share} />
+        <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} />
       {/if}
       {#if emsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => (seeRadio = true)} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />

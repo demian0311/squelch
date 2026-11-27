@@ -1,35 +1,59 @@
 <script lang="ts">
   // FT8 as a screen over `main`, like the Repeaters and Airplanes screens: the map big on the left, the messages on
-  // the right. The top bar's corner chip goes to the waterfall and back.
+  // the right. A card or a call sign keeps one station and opens its card; a square keeps the stations in it.
   import type { Ft8Message } from '../lib/api';
-  import { MAP_KEEP_MS, type Ft8Station } from '../lib/ft8';
+  import { MAP_KEEP_MS, type Ft8Filter, type Ft8Show, type Ft8Station } from '../lib/ft8';
   import Ft8List from './Ft8List.svelte';
   import Ft8Map from './Ft8Map.svelte';
+  import Ft8StationCard from './Ft8Station.svelte';
   import MapSplit from './MapSplit.svelte';
 
   interface Props {
+    /** the list after the filter */
     list: Ft8Message[];
+    /** every message, for the card's "what it said" */
+    all: Ft8Message[];
     stations: Ft8Station[];
+    squares: Map<string, string>;
     site: { lat: number; lon: number };
     newest: number;
-    picked: string | null;
-    onpick: (call: string | null) => void;
+    filter: Ft8Filter;
+    onFilter: (f: Ft8Filter) => void;
+    show: Ft8Show;
+    onShow: (s: Ft8Show) => void;
     /** the colour CQs wear: the band's */
     hue: string;
     share: number;
     onShare: (v: number, save: boolean) => void;
   }
-  let { list, stations, site, newest, picked, onpick, hue, share, onShare }: Props = $props();
+  let { list, all, stations, squares, site, newest, filter, onFilter, show, onShow, hue, share, onShare }: Props = $props();
+
+  let call = $derived(filter && 'call' in filter ? filter.call : null);
+  let square = $derived(filter && 'square' in filter ? filter.square : null);
+  // a second click on what is kept lets it go
+  const pickCall = (c: string | null) => onFilter(c && c !== call ? { call: c } : null);
+  const pickSquare = (g: string) => onFilter(g !== square ? { square: g } : null);
+  let said = $derived(call ? all.filter((m) => m.text.split(/\s+/).includes(call!)) : []);
+  let inSquare = $derived(square ? stations.filter((s) => s.grid === square).length : 0);
 </script>
 
 {#snippet mapCell()}
   <div class="map">
-    <Ft8Map {stations} {site} {newest} {picked} {onpick} />
-    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes</span>
+    <Ft8Map {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} />
+    {#if square}
+      <div class="kept">
+        <span>Square <b class="mono">{square}</b> · {inSquare} station{inSquare === 1 ? '' : 's'}</span>
+        <button type="button" onclick={() => onFilter(null)}>Show all</button>
+      </div>
+    {/if}
+    {#if call}
+      <Ft8StationCard {call} square={squares.get(call) ?? null} {site} {said} onClose={() => onFilter(null)} />
+    {/if}
+    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes · click a card for the station, a square for everyone in it</span>
   </div>
 {/snippet}
 {#snippet rowsCell()}
-  <Ft8List {list} {picked} {onpick} />
+  <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} />
 {/snippet}
 
 <div class="ft8" style:--pane={hue}>
@@ -50,6 +74,27 @@
   .map {
     position: relative;
     min-height: 0;
+  }
+  .kept {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--pane);
+    background: color-mix(in srgb, var(--bg-dark) 92%, transparent);
+    font-size: 13px;
+  }
+  .kept button {
+    all: unset;
+    cursor: pointer;
+    color: var(--fg-dim);
+  }
+  .kept button:hover {
+    color: var(--fg);
   }
   .label {
     position: absolute;

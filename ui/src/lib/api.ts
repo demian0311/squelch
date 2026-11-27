@@ -615,6 +615,20 @@ export interface PlaneInfo {
   photo: string | null;
 }
 export const planeInfo = (icao: string) => invoke<PlaneInfo | null>('plane_info', { icao });
+/** What the FCC licence record says about a US amateur call. */
+export interface CallInfo {
+  known: boolean;
+  name: string;
+  kind: string;
+  class: string;
+  city: string;
+  lat: number | null;
+  lon: number | null;
+  grid: string;
+  uls_url: string;
+}
+/** The FCC record of a US call sign; null for other calls or offline. */
+export const callInfo = (call: string) => invoke<CallInfo | null>('call_info', { call });
 export const openLink = (url: string) => invoke<void>('open_link', { url });
 export const terrainTile = (z: number, x: number, y: number) => invoke<string | null>('terrain_tile', { z, x, y });
 /** A shaded local map saved on disk under `key`, or null. */
