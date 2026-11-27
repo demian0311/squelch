@@ -1,6 +1,66 @@
 # Squelch
 
-A receiver for RTL-SDR dongles, built for [Omarchy](https://omarchy.org) on Hyprland. Plug in a dongle, pick a band, and click a signal on the waterfall to hear it.
+A receiver for RTL-SDR dongles, built for [Omarchy](https://omarchy.org) on Hyprland. Plug in a $30 USB radio, pick a band, and Squelch shows you what is on the air: aircraft on a map, the repeaters near you and who is talking on them, the space station's next pass, FT8 stations across the continent, and the plain old FM station with its song title.
+
+![FT8 on 20 m: every station heard in the last five minutes, its grid square, and an arc to the listener](docs/img/ft8.webp)
+
+*Live, from Colorado on a random wire: FT8 on 20 m, 27 stations in five minutes, from California to Quebec.*
+
+## What it does
+
+### See the radio, then listen
+
+- **Spectrum and waterfall** of about 1.9 MHz around where you are tuned. Signals that stand above the noise get a card. Click one to hear it.
+- **Every common mode**: wide FM, narrow FM, AM, USB and LSB.
+- **Ready-made bands** for broadcast FM and AM, shortwave, aircraft, NOAA weather, marine, CB, walkie-talkies, railroad, public safety, the ham bands and the space station. Each has a short guide (the book icon) that explains what you will hear and how to read it.
+- **Band plans** drawn above the waterfall on the 10 m, 6 m, 2 m and 70 cm ham bands. Click a block to tune into it.
+- **Follows your Omarchy theme**, and recolours when you change it.
+
+![FM radio: the waterfall beside every licensed station near you](docs/img/fm.webp)
+
+### FM and AM radio
+
+- **Station names and songs** (RDS): station name, RadioText, and title and artist where the station sends them.
+- **Every licensed station near you**, from the FCC's lists, with what it plays and where it is. AM stations are named by the one in reach, or the clear-channel giant you hear at night.
+- **HD Radio**: plays the digital channels of FM stations, and shows their traffic and weather pictures, through [nrsc5](https://github.com/theori-io/nrsc5). Optional.
+
+### Airplanes
+
+- **A live map of aircraft overhead** from their own broadcasts (ADS-B on 1090 MHz): height, speed, heading, trails, and a photo, type and airline looked up by the plane's address.
+- **Aircraft messages** (ACARS): the short text messages airliners send, decoded and matched to the plane that sent them, with positions read out where the message carries one.
+- **Who the plane is talking to**: a labelled guess at the tower, approach or en-route centre, from the nearest airport and the plane's height. One click to listen. "Hear the airport" follows whichever of its channels is busy.
+- **A flight log** kept across runs: every plane heard, by day, with its track.
+
+### Repeaters and ham radio
+
+![The Repeaters screen: every repeater in reach, who is on the air now, and a map](docs/img/repeaters.webp)
+
+- **The repeaters near you**, from RepeaterBook's lists, on a map and in a list ordered by distance. The ones on the air light up. Click one to listen.
+- **DMR**: plays digital DMR repeaters as well as FM ones, with both time slots and talkgroups shown.
+- **FT8** on 80, 40, 20, 10 and 6 m: the weak-signal mode that fills the bottom of every ham band. Squelch decodes each 15-second slot and maps every station that gives its grid square, with an arc back to you. Each message is read out: who is calling whom, the signal report in dB, and "done, best regards". Click a station for its card: distance, direction, everything it said, and for US stations the name and city on their FCC licence, with links to QRZ and the FCC record.
+- **Shortwave and HF** from 0.5 to 14.4 MHz, by direct sampling, on dongles that support it. You need a long wire for an antenna: 5–10 m of it, more is better.
+
+### The space station
+
+![Space station passes: the next two days, how well each will be heard, and the map](docs/img/iss.webp)
+
+- **Every pass for the next two days**, computed offline from your location, coloured by how high it climbs and so how well you will hear it.
+- **Book a recording** from a pass card. Squelch tunes the station's voice channel for the pass and can wake the computer to do it.
+
+### Public safety and local radio
+
+- **EMS**: follows P25 trunked radio, the digital system most US public safety agencies use. It finds a control channel by itself, then plays each unencrypted call on its talkgroup. You can hold a talkgroup or skip one. Needs [mbelib](https://github.com/szechyjs/mbelib).
+- **Plain FM dispatch** on the 150 and 450 MHz public-safety bands, found by listening for voice-like carriers.
+- **Weather balloons**: decodes the radiosondes weather services launch twice a day (Graw DFM-06/09/17 and Vaisala RS41), with position and height.
+- **Channel boards** for CB, walkie-talkies (FRS and GMRS), MURS, marine and NOAA weather: every channel as a tile, lit while it is busy, with a history of what was on the air.
+
+![Walkie-talkies: every FRS and GMRS channel as a tile](docs/img/walkie.webp)
+
+### Keep, plan and play back
+
+- **Record** what you hear to small Opus files with one button, and play them back from the Recordings screen.
+- **Bookmarks** with notes, grouped like the band list.
+- **Plans**: remind you, tune, or record at set times, once or every week, and wake the computer from sleep to do it.
 
 ## Install
 
@@ -16,25 +76,44 @@ printf '[Desktop Entry]\nName=Squelch\nExec=%s\nType=Application\nCategories=Aud
 
 Plug in the dongle, then start Squelch from the app launcher (Super + Space) or run `squelch`. To update, run the `curl` line again.
 
-`rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run. The optional extras and the TV-driver fix below apply here too.
+`rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run.
 
-## What it does
+Then open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a state, or a latitude and longitude. The maps, the repeaters, the nearby stations and the space station passes all start from it.
 
-- **Spectrum and waterfall.** Live view of up to about 1.9 MHz around the tuned frequency.
-- **Listen.** Wide FM, narrow FM, AM, USB and LSB.
-- **Finds signals for you.** Signals that stand above the noise floor get a card on the waterfall. Click a card to tune to it.
-- **Bands and channels.** Ready-made bands for broadcast FM, aircraft, NOAA weather, marine, CB, walkie-talkies, railroad, the ham bands and more. CB, FRS, NOAA, marine and US rail channels show their names.
-- **FM station data (RDS).** Station name, RadioText, and song title and artist where the station sends them.
-- **HD Radio.** Plays the digital HD channels of FM stations, through [nrsc5](https://github.com/theori-io/nrsc5). This is optional: Squelch still starts without it.
-- **EMS.** Follows P25 trunked radio, the digital system most US public safety agencies use. Tune a site's control channel and Squelch plays each unencrypted Phase 1 call as the site assigns it. Optional: it needs [mbelib](https://github.com/szechyjs/mbelib).
-- **Weather balloons.** Decodes the radiosondes that weather services launch twice a day: Graw DFM-06, DFM-09 and DFM-17, and Vaisala RS41.
-- **Follows your Omarchy theme.** It recolors when you change the theme.
+### Optional extras
+
+| For | Install |
+|---|---|
+| Recording | `sudo pacman -S opus` |
+| EMS voice and DMR voice | `sudo pacman -S mbelib` |
+| HD Radio | `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib` |
+| Waking the computer for a plan | run `squelch --setup-wake` once; it asks for your password |
+
+Squelch starts without any of them; only the feature that needs one is missing.
 
 ## Hardware
 
-Any RTL2832U dongle should work. Squelch was built on one with an R820T tuner, which covers 24–1766 MHz. HF (below 24 MHz) is not supported.
+Any RTL2832U dongle with an R820T or R820T2 tuner covers 24–1766 MHz. Squelch is developed on a Nooelec NESDR SMArt v5, which also reaches 0.5–14.4 MHz by direct sampling. 14.4–24 MHz is out of reach of these dongles.
 
-Only one program can use the dongle at a time, so close gqrx or SDR++ first.
+- An indoor whip is enough for FM, aircraft, weather and the local repeaters. HF and FT8 need a long wire.
+- Only one program can use the dongle at a time, so close gqrx or SDR++ first.
+- If the dongle is missing when Squelch starts, Squelch keeps looking for it and picks it up when you plug it in.
+- If the kernel's DVB-T TV driver claims the dongle first, blacklist it, then unplug the dongle and plug it back in:
+
+  ```sh
+  echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
+  ```
+
+## Your files
+
+Everything you would want to edit, keep or share is plain text in `~/.config/squelch/`. Edits show up within a few seconds, with no restart, and Squelch keeps your comments when it saves.
+
+- `bands.toml`: the band list. Written from the defaults on first start. After that, Squelch only adds bands that newer versions bring, and your edits and deletions are kept. [docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
+- `settings.toml`: your location, the waterfall, the crystal correction.
+- `schedule.toml`: your plans.
+- `repeaters.toml`: the repeater list, made from RepeaterBook's export (see `crates/radio/examples/repeaters.rs`).
+
+Recordings go to `~/Music/squelch/`.
 
 ## Build from source
 
@@ -48,56 +127,6 @@ git clone https://github.com/demian0311/squelch.git && cd squelch
 
 `./run.sh sim` starts a simulated receiver, so you can try Squelch with no dongle.
 
-If the kernel's DVB-T TV driver claims the dongle first, blacklist it:
-
-```sh
-echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
-```
-
-Then unplug the dongle and plug it back in.
-
-For HD Radio, install `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib`.
-
-For EMS voice, install mbelib:
-
-```sh
-sudo pacman -S mbelib
-```
-
-To let Squelch wake the computer for a planned time, run this once. It asks for your password:
-
-```sh
-squelch --setup-wake
-```
-
-If you built from source, the clock form under a bookmark shows the full command to paste. Squelch has to stay open for a plan to run, and whether the alarm wakes the computer depends on the hardware.
-
-## EMS
-
-Squelch follows a P25 site from its control channel: the one channel the site keeps on all the time to assign calls to voice channels.
-
-To find a control channel near you:
-
-1. Open [RadioReference](https://www.radioreference.com/db/browse/), choose your state, and look under "Trunked radio systems" for a P25 system. Each site lists its control channel frequencies.
-2. Or, with Squelch closed, scan for always-on carriers yourself:
-
-   ```sh
-   cargo run -p radio --release --example p25_scan -- 3
-   ```
-
-   Lines with a duty near 100% are likely control channels. Frequencies are as the dongle reads them, so they can be off by a few tens of kHz.
-3. In Squelch, choose **Public safety → EMS 700** or **800**, and tune the frequency. Squelch searches nearby carriers if the dongle's frequency is a little off.
-
-The **EMS** panel under the waterfall shows the site and every call it assigns. Encrypted calls and Phase 2 calls (the newer time-slot format) are listed but do not play. How many calls you can hear depends on your area: many cities encrypt.
-
-Squelch plays one call at a time.
-
-## Configuration
-
-The band list is in `~/.config/squelch/bands.toml`. It is written from the defaults on first start. After that, Squelch only adds groups and bands that newer versions bring; your edits are kept, and anything you delete stays deleted. Edits show up within a few seconds, with no restart.
-
-[docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
-
 ## Development
 
 ```sh
@@ -106,7 +135,9 @@ pnpm test                       # UI tests
 pnpm check                      # type check
 ```
 
-`crates/radio/examples/` has command-line tools that work without the UI. They probe a station, scan for weather balloons or HD Radio, and decode recordings.
+Squelch is a Tauri 2 shell around a Rust engine (`crates/radio/`: the dongle, the DSP and every decoder) with a Svelte 5 page (`ui/`). `crates/radio/examples/` has command-line tools that work without the UI: they probe a station, scan for weather balloons, HD Radio or P25 sites, follow aircraft, and decode recordings.
+
+FT8 decoding uses [ft8_lib](https://github.com/kgoba/ft8_lib) by Kārlis Goba (MIT), compiled into the engine.
 
 ## License
 
