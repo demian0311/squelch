@@ -178,20 +178,21 @@ impl IqSource for Closed {
         vec![]
     }
     fn read(&mut self, _buf: &mut [u8]) -> Result<usize> {
-        bail!("the dongle is gone; looking for it again")
+        bail!("no dongle answers; looking for it")
     }
 }
 
 impl Engine {
-    /// Open the first dongle, or a simulated receiver if none answers or `SQUELCH_SIM` is set.
+    /// Open the first dongle; the simulated receiver only when `SQUELCH_SIM` is set. With no dongle yet the engine
+    /// keeps looking for one (a dongle plugged in a second after the app started was otherwise never used: 2026-11-27).
     pub fn open_source() -> (Box<dyn IqSource>, Option<String>) {
-        if std::env::var_os("SQUELCH_SIM").is_none() {
-            match RtlSdr::open(0, SAMPLE_RATE) {
-                Ok(d) => return (Box::new(d), None),
-                Err(e) => return (Box::new(SimSource::new(SAMPLE_RATE, demo_signals(), true)), Some(e.to_string())),
-            }
+        if std::env::var_os("SQUELCH_SIM").is_some() {
+            return (Box::new(SimSource::new(SAMPLE_RATE, demo_signals(), true)), None);
         }
-        (Box::new(SimSource::new(SAMPLE_RATE, demo_signals(), true)), None)
+        match RtlSdr::open(0, SAMPLE_RATE) {
+            Ok(d) => (Box::new(d), None),
+            Err(_) => (Box::new(Closed), None),
+        }
     }
 
     pub fn start(
@@ -281,7 +282,7 @@ fn run(
 ) {
     let rate = src.sample_rate();
     let simulated = src.name() == "Simulated receiver";
-    let device = match (&simulated_because, simulated) {
+    let mut device = match (&simulated_because, simulated) {
         (Some(why), _) => format!("Simulated receiver ({why})"),
         _ => src.name(),
     };
@@ -607,6 +608,7 @@ fn run(
                     src = Box::new(Closed);
                     if let Ok(d) = RtlSdr::open(0, SAMPLE_RATE) {
                         src = Box::new(d);
+                        device = src.name();
                         let _ = src.set_ppm(ppm);
                         let _ = src.set_center(center as u32);
                         if let Some(g) = gain {
