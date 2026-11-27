@@ -9,8 +9,9 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
-  import { MAP_KEEP_MS, ft8Here, ft8Stations, ft8Summary, ft8Time, isCq, mergeFt8, senderOf } from './lib/ft8';
-  import Ft8Map from './components/Ft8Map.svelte';
+  import { MAP_KEEP_MS, ft8Here, ft8Stations, ft8Summary, mergeFt8 } from './lib/ft8';
+  import Ft8List from './components/Ft8List.svelte';
+  import Ft8Screen from './components/Ft8Screen.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -807,6 +808,20 @@
   let ft8Newest = $derived(ft8List[0]?.slot_ms ?? 0);
   let ft8Map = $derived(ft8Stations(ft8List, ft8Newest, MAP_KEEP_MS));
   let ft8Pick = $state<string | null>(null);
+  // the FT8 screen's own split: its rows are one short line each, so the map takes most of the width
+  let ft8Share = $state(store.getState('ft8.split', 30));
+  function setFt8Share(v: number, save: boolean) {
+    ft8Share = v;
+    if (save) store.setState('ft8.split', v);
+  }
+  // FT8 with a location is a screen: the map over `main`, like the Repeaters screen; `seeRadio` is the waterfall
+  let ft8Screen = $derived(ft8On && !!iss?.site && !seeRadio);
+  // reaching the FT8 frequency opens the map, however it was reached
+  let ft8Was = false;
+  $effect(() => {
+    if (ft8On && !ft8Was) untrack(() => (seeRadio = false));
+    ft8Was = ft8On;
+  });
 
   // ── aircraft ────────────────────────────────────
 
@@ -1244,7 +1259,7 @@
   let panels = $derived.by(() => {
     const own: PanelId[] = [];
     if (band?.id === 'iss') own.push('iss');
-    if (ft8On) own.push('ft8');
+    if (ft8On && !ft8Screen) own.push('ft8');
     if (decoding) own.push('sondes');
     if (band?.decoder === 'acars') own.push('acars');
     if (band?.decoder === 'adsb') own.push('aircraft');
@@ -1716,6 +1731,12 @@
             {:else}
               <button class="chip view" onclick={() => { seeRadio = false; airListen = null; }}><Icon name="map" size={14} />Back to the map</button>
             {/if}
+          {:else if ft8On && iss?.site && !bookmarksOpen}
+            {#if ft8Screen}
+              <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the FT8 messages"><Icon name="waterfall" size={14} />See the radio</button>
+            {:else}
+              <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="map" size={14} />Back to the map</button>
+            {/if}
           {:else if repReachKm !== undefined && iss?.site && !bookmarksOpen}
             {#if repScreen}
               <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
@@ -1870,31 +1891,7 @@
               {/each}
             </div>
           {:else if panel === 'ft8'}
-            {#snippet ft8Rows()}
-              <div class="pbody ft8">
-                {#each ft8List as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
-                  {@const who = senderOf(m.text)}
-                  <button class="ft8row mono" class:cq={isCq(m.text)} class:sel={!!who && who === ft8Pick} onclick={() => (ft8Pick = who && who !== ft8Pick ? who : null)} title="Score {m.score.toFixed(0)} · {m.dt.toFixed(1)} s after the slot">
-                    <span class="dim">{ft8Time(m.slot_ms)}</span><span class="dim hz">{Math.round(m.hz)}</span><span class="copy">{m.text}</span>
-                  </button>
-                {:else}
-                  <p class="empty">None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.</p>
-                {/each}
-              </div>
-            {/snippet}
-            {#if iss?.site}
-              <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
-                {#snippet map()}
-                  <div class="mapbox">
-                    <Ft8Map stations={ft8Map} site={iss!.site!} newest={ft8Newest} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} />
-                    <span class="maplabel">{ft8Map.length} station{ft8Map.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes</span>
-                  </div>
-                {/snippet}
-                {#snippet rows()}{@render ft8Rows()}{/snippet}
-              </MapSplit>
-            {:else}
-              {@render ft8Rows()}
-            {/if}
+            <div class="pbody ft8"><Ft8List list={ft8List} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} /></div>
           {:else if panel === 'acars'}
             <div class="pbody acars">
               {#if acarsList.length}<input class="in airfind" bind:value={acarsQuery} placeholder="Find a flight, aircraft or word" aria-label="Find a message" />{/if}
@@ -2144,6 +2141,9 @@
             {/if}
           {/snippet}
         </RepeatersScreen>
+      {/if}
+      {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+        <Ft8Screen list={ft8List} stations={ft8Map} site={iss!.site!} newest={ft8Newest} picked={ft8Pick} onpick={(c) => (ft8Pick = c)} {hue} share={ft8Share} onShare={setFt8Share} />
       {/if}
       {#if emsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => (seeRadio = true)} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
@@ -2793,31 +2793,6 @@
   .pbody.ft8 {
     display: flex;
     flex-direction: column;
-  }
-  .ft8row {
-    all: unset;
-    box-sizing: border-box;
-    cursor: pointer;
-    display: grid;
-    grid-template-columns: auto 4ch 1fr;
-    gap: 12px;
-    padding: 2px 4px;
-    font-size: 12px;
-  }
-  .ft8row .hz {
-    text-align: right;
-  }
-  .ft8row.cq .copy {
-    color: var(--pane);
-  }
-  .ft8row:hover {
-    background: var(--bg-light);
-  }
-  .ft8row.sel {
-    background: color-mix(in srgb, var(--pane) 22%, transparent);
-  }
-  .pbody.ft8 {
-    overflow-y: auto;
     min-height: 0;
   }
   .pbody.acars {

@@ -55,7 +55,9 @@
   // ---- zoom and pan; null = framed on every station ----
   let box = $state<DOMRectReadOnly | undefined>();
   let user = $state<MapView | null>(null);
-  let fitKm = $derived(Math.min(LIMITS.widestKm, Math.max(MIN_FIT_KM, ...marks.map((m) => m.km * 1.15))));
+  // nothing heard yet: the continent around the listener, where stations will appear
+  const EMPTY_FIT_KM = 2_500;
+  let fitKm = $derived(marks.length ? Math.min(LIMITS.widestKm, Math.max(MIN_FIT_KM, ...marks.map((m) => m.km * 1.15))) : EMPTY_FIT_KM);
   let view = $derived(user ?? clampView(viewOf(fitKm), LIMITS));
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : 1));
