@@ -9,7 +9,7 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
-  import { MAP_KEEP_MS, filterFt8, ft8Here, ft8Stations, ft8Summary, mergeFt8, squaresOf, type Ft8Filter, type Ft8Show } from './lib/ft8';
+  import { MAP_KEEP_MS, dialCounts, dialTitle, filterFt8, ft8Dials, ft8Here, ft8Stations, ft8Summary, mergeFt8, squaresOf, type Ft8Filter, type Ft8Show } from './lib/ft8';
   import Ft8List from './components/Ft8List.svelte';
   import Ft8Screen from './components/Ft8Screen.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
@@ -383,7 +383,7 @@
         amNameAt,
       ),
       status?.sondes ?? [],
-    ).map((s) => ({ ...s, steady: persist.steady(s, Date.now(), UPDATES_PER_WINDOW) })),
+    ).map((s) => ({ ...s, title: dialTitle(s.title, s.hz, ft8Counts), steady: persist.steady(s, Date.now(), UPDATES_PER_WINDOW) })),
   );
   let steadyCount = $derived(signals.filter((s) => s.steady && s.hz >= vs && s.hz <= ve).length);
   let listening = $derived(signals.find((s) => Math.abs(s.hz - tuned) <= Math.max(s.widthHz / 2, 3_000)));
@@ -422,7 +422,7 @@
     const yours = notOnAir(saved, vs, ve, heard).map((m) => quietCard(m.mhz * 1e6, m.name, -1, true));
     const special = notOnAir(named, vs, ve, heard)
       .filter((m) => !bookmarkNear(saved, m.mhz * 1e6, 1_000))
-      .map((m) => quietCard(m.mhz * 1e6, m.name, -2, false));
+      .map((m) => quietCard(m.mhz * 1e6, dialTitle(m.name, m.mhz * 1e6, ft8Counts), -2, false));
     const ordinary = quietChannels(band?.id, vs, ve, heard)
       .filter((c) => !bookmarkNear(named, c.hz, 5_000))
       .map((c) => quietCard(c.hz, c.name, -3, false));
@@ -802,9 +802,16 @@
     const incoming = status?.ft8?.messages;
     if (incoming?.length) ft8List = mergeFt8(untrack(() => ft8List), incoming);
   });
+  // every FT8/FT4 dial the band names is decoded wherever it sits in the capture, whatever is tuned
+  let ft8DialList = $derived(ft8Dials(band));
+  let ft8DialKey = $derived(JSON.stringify(ft8DialList));
   $effect(() => {
-    api.setFt8(ft8On);
+    api.setFt8(JSON.parse(ft8DialKey));
   });
+  // messages per dial over the last two minutes, for the dial's card
+  const DIAL_COUNT_MS = 120_000;
+  let ft8Counts = $derived(dialCounts(ft8List, DIAL_COUNT_MS));
+  let ft8Heard = $derived(ft8DialList.some((d) => ft8Counts.has(d.hz)));
   let ft8Newest = $derived(ft8List[0]?.slot_ms ?? 0);
   let ft8Map = $derived(ft8Stations(ft8List, ft8Newest, MAP_KEEP_MS));
   // what the list keeps: one station (its card opens), one square, or everything; and which kinds of message
@@ -1264,7 +1271,7 @@
   let panels = $derived.by(() => {
     const own: PanelId[] = [];
     if (band?.id === 'iss') own.push('iss');
-    if (ft8On && !ft8Screen) own.push('ft8');
+    if ((ft8On || ft8Heard) && !ft8Screen) own.push('ft8');
     if (decoding) own.push('sondes');
     if (band?.decoder === 'acars') own.push('acars');
     if (band?.decoder === 'adsb') own.push('aircraft');
@@ -1337,7 +1344,7 @@
 
   let wfSummary = $derived(
     `${band?.name ?? 'Tuned'} · ${fmtMHz(vs)} – ${fmtMHz(ve)} MHz` +
-      (decoding ? ` · decoding weather balloons on ${status?.decoding_hz.length ?? 0} signal${status?.decoding_hz.length === 1 ? '' : 's'}` : acarsOn ? ' · decoding ACARS' : ft8On ? ' · decoding FT8' : adsbOn ? ' · decoding aircraft across the capture' : band?.decoder ? ` · the ${band.decoder} decoder is not built yet; this is the raw signal` : ''),
+      (decoding ? ` · decoding weather balloons on ${status?.decoding_hz.length ?? 0} signal${status?.decoding_hz.length === 1 ? '' : 's'}` : acarsOn ? ' · decoding ACARS' : ft8DialList.length ? ` · decoding ${[...new Set(ft8DialList.map((d) => d.mode.toUpperCase()))].join(' and ')}` : adsbOn ? ' · decoding aircraft across the capture' : band?.decoder ? ` · the ${band.decoder} decoder is not built yet; this is the raw signal` : ''),
   );
 
   // which pane has the screen; it lets go when the panel changes

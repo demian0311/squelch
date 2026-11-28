@@ -332,8 +332,8 @@ fn set_sondes(app: State<App>, on: bool) {
 }
 
 #[tauri::command]
-fn set_ft8(app: State<App>, on: bool) {
-    send(&app, Command::SetFt8(on));
+fn set_ft8(app: State<App>, dials: Vec<radio::ft8::Dial>) {
+    send(&app, Command::Ft8Dials(dials));
 }
 
 #[tauri::command]

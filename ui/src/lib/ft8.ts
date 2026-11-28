@@ -1,18 +1,45 @@
 import { geoDistance } from 'd3-geo';
-import type { Band, Ft8Message, Mode } from './api';
+import type { Band, Ft8Dial, Ft8Message, Ft8Mode, Mode } from './api';
 
 /** The dial may sit this far from a band's FT8 frequency and FT8 still be decoded. */
 export const FT8_DIAL_TOL_HZ = 1_000;
 /** Messages the panel keeps. */
 export const FT8_KEEP = 500;
 
-/** FT8 is decoded while USB is tuned to a frequency the band names FT8. */
-export function ft8Here(band: Band | null | undefined, tuned: number, mode: Mode): boolean {
-  if (mode !== 'usb' || !band?.names) return false;
-  return band.names.some((n) => n.name === 'FT8' && Math.abs(n.mhz * 1e6 - tuned) <= FT8_DIAL_TOL_HZ);
+const DIAL_MODES: Record<string, Ft8Mode> = { FT8: 'ft8', FT4: 'ft4' };
+
+/** The FT8 and FT4 dials a band names: the engine decodes each one inside the capture, whatever is tuned. */
+export function ft8Dials(band: Band | null | undefined): Ft8Dial[] {
+  return (band?.names ?? []).filter((n) => DIAL_MODES[n.name]).map((n) => ({ hz: Math.round(n.mhz * 1e6), mode: DIAL_MODES[n.name] }));
 }
 
-const key = (m: Ft8Message) => `${m.slot_ms}:${Math.round(m.hz)}:${m.text}`;
+/** The FT8 screen opens while USB is tuned to a frequency the band names FT8 or FT4. */
+export function ft8Here(band: Band | null | undefined, tuned: number, mode: Mode): boolean {
+  if (mode !== 'usb') return false;
+  return ft8Dials(band).some((d) => Math.abs(d.hz - tuned) <= FT8_DIAL_TOL_HZ);
+}
+
+/** Messages decoded on each dial within `ms` of the newest slot, by dial. */
+export function dialCounts(list: Ft8Message[], ms: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const newest = list[0]?.slot_ms ?? 0;
+  for (const m of list) {
+    if (m.slot_ms < newest - ms) break;
+    const hz = Math.round(m.dial_hz);
+    out.set(hz, (out.get(hz) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** A dial's card title with how many messages it gave lately: "FT8 · 23". */
+export function dialTitle(title: string, hz: number, counts: Map<number, number>): string {
+  if (!DIAL_MODES[title]) return title;
+  // a heard signal's centre sits in the passband above the dial, up to 3 kHz
+  const n = [...counts].find(([d]) => hz >= d - FT8_DIAL_TOL_HZ && hz <= d + 3_000)?.[1];
+  return n ? `${title} · ${n}` : title;
+}
+
+const key = (m: Ft8Message) => `${m.mode}:${Math.round(m.dial_hz)}:${m.slot_ms}:${Math.round(m.hz)}:${m.text}`;
 
 /** Adds the status's messages to the panel's list: newest slot first, then by audio offset; repeats dropped. */
 export function mergeFt8(list: Ft8Message[], incoming: Ft8Message[]): Ft8Message[] {

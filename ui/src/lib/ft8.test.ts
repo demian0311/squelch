@@ -3,7 +3,7 @@ import type { Band, Ft8Message } from './api';
 import { FT8_KEEP, ft8Here, ft8Summary, ft8Time, isCq, mergeFt8 } from './ft8';
 
 const band = { id: '20m', names: [{ mhz: 14.074, name: 'FT8' }, { mhz: 14.23, name: 'SSTV' }] } as unknown as Band;
-const msg = (slot_ms: number, hz: number, text: string): Ft8Message => ({ slot_ms, dial_hz: 14_074_000, hz, dt: 0.5, score: 20, text });
+const msg = (slot_ms: number, hz: number, text: string): Ft8Message => ({ mode: 'ft8', slot_ms, dial_hz: 14_074_000, hz, dt: 0.5, score: 20, text });
 
 describe('ft8Here', () => {
   it('is on for USB on the FT8 frequency only', () => {
@@ -40,7 +40,7 @@ describe('words', () => {
 });
 
 import { geoOrthographic } from 'd3-geo';
-import { EARTH_KM, globeAt, arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
+import { EARTH_KM, dialCounts, dialTitle, ft8Dials, globeAt, arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
 
 describe('squares and senders', () => {
   it('reads the square only where one ends the message', () => {
@@ -67,7 +67,7 @@ describe('squares and senders', () => {
 });
 
 describe('ft8Stations', () => {
-  const m = (slot_ms: number, text: string): Ft8Message => ({ slot_ms, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
+  const m = (slot_ms: number, text: string): Ft8Message => ({ mode: 'ft8', slot_ms, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
   it('keeps one per sender, newest first, placing a report by an older square', () => {
     const list = [m(45_000, 'W1AW K1ABC -10'), m(30_000, 'CQ N0CALL DM79'), m(15_000, 'CQ K1ABC FN42'), m(0, 'CQ OLD AA00')];
     const s = ft8Stations(list, 45_000, 40_000);
@@ -108,7 +108,7 @@ describe('readMessage', () => {
 });
 
 describe('filterFt8', () => {
-  const m = (text: string): Ft8Message => ({ slot_ms: 0, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
+  const m = (text: string): Ft8Message => ({ mode: 'ft8', slot_ms: 0, dial_hz: 14_074_000, hz: 1000, dt: 0.5, score: 20, text });
   const list = [m('KA0SPM KE8YOU R-09'), m('CQ W8HFZ EN90'), m('KA0SPM KE8YOU EM89'), m('WA9SUG VE3ODR +00'), m('CQ KA0SPM DN70')];
   const sq = squaresOf(list);
   const texts = (l: Ft8Message[]) => l.map((x) => x.text);
@@ -148,5 +148,23 @@ describe('globeAt', () => {
     expect(Math.round(Math.hypot(s.x, s.y))).toBe(EARTH_KM);
     expect(s.x).toBeLessThan(0);
     expect(s.y).toBeGreaterThan(0);
+  });
+});
+
+describe('dials', () => {
+  const band = { id: '20m', names: [{ mhz: 14.074, name: 'FT8' }, { mhz: 14.078, name: 'JS8Call' }, { mhz: 14.08, name: 'FT4' }, { mhz: 14.1, name: 'Beacons' }] } as unknown as Band;
+  it('decodes the FT8 and FT4 a band names', () => {
+    expect(ft8Dials(band)).toEqual([{ hz: 14_074_000, mode: 'ft8' }, { hz: 14_080_000, mode: 'ft4' }]);
+    expect(ft8Here(band, 14_080_000, 'usb')).toBe(true);
+    expect(ft8Here(band, 14_078_000, 'usb')).toBe(false);
+  });
+  it('counts each dial and puts the count on its card', () => {
+    const m = (slot_ms: number, dial_hz: number, mode: 'ft8' | 'ft4'): Ft8Message => ({ mode, slot_ms, dial_hz, hz: 1000, dt: 0.5, score: 20, text: 'CQ K1ABC FN42' });
+    const list = [m(150_000, 14_080_000, 'ft4'), m(150_000, 14_074_000, 'ft8'), m(135_000, 14_074_000, 'ft8'), m(0, 14_074_000, 'ft8')];
+    const c = dialCounts(list, 120_000);
+    expect(c.get(14_074_000)).toBe(2);
+    expect(dialTitle('FT8', 14_074_000, c)).toBe('FT8 · 2');
+    expect(dialTitle('FT4', 14_080_000, c)).toBe('FT4 · 1');
+    expect(dialTitle('JS8Call', 14_078_000, c)).toBe('JS8Call');
   });
 });

@@ -307,7 +307,14 @@ export interface AcarsMessage {
 }
 
 /** One FT8 message from one 15 s slot. */
+export type Ft8Mode = 'ft8' | 'ft4';
+/** One FT8 or FT4 dial (USB carrier) the engine decodes. */
+export interface Ft8Dial {
+  hz: number;
+  mode: Ft8Mode;
+}
 export interface Ft8Message {
+  mode: Ft8Mode;
   /** Start of the slot, UTC ms. */
   slot_ms: number;
   /** Dial (the USB carrier) while the slot was heard. */
@@ -573,7 +580,8 @@ export const setPlaying = (playing: boolean) => invoke('set_playing', { playing 
 export const setSondes = (on: boolean) => invoke('set_sondes', { on });
 /** Decode ACARS on the US channels in the capture. */
 /** Decode FT8 in the USB audio. */
-export const setFt8 = (on: boolean) => invoke('set_ft8', { on });
+/** Decode FT8/FT4 on these dials wherever they are in the capture; none stops it. */
+export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */
 export const setAdsb = (on: boolean) => invoke('set_adsb', { on });

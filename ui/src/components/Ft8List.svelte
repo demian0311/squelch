@@ -42,7 +42,7 @@
     {#each list as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
       {@const r = readMessage(m.text)}
       <div class="row" class:sel={!!picked && (r.from === picked || r.to === picked)} title="{m.text} · tone {Math.round(m.hz)} Hz above the dial">
-        <span class="time mono">{ft8Time(m.slot_ms)}</span>
+        <span class="time mono">{ft8Time(m.slot_ms)}{#if m.mode === 'ft4'}<span class="ft4" title="FT4: the faster cousin of FT8, 7.5 s turns">FT4</span>{/if}</span>
         <span class="main">
           <span class="who mono">
             {#if r.from}<button type="button" class="call" class:me={r.from === picked} onclick={() => onCall(r.from!)} title="Show only {r.from}">{r.from}</button>{:else}<span class="dim">{r.kind === 'text' ? m.text : 'someone'}</span>{/if}
@@ -112,6 +112,12 @@
   .time {
     font-size: 11px;
     color: var(--fg-dim);
+    display: flex;
+    flex-direction: column;
+  }
+  .ft4 {
+    font-size: 10px;
+    color: var(--pane, var(--accent));
   }
   .main {
     display: flex;

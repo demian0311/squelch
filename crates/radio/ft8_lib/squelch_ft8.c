@@ -1,4 +1,4 @@
-// Squelch's entry point into ft8_lib: one 15 s slot of 12 kHz audio in, decoded messages out.
+// Squelch's entry point into ft8_lib: one slot of 12 kHz audio in (FT8 15 s, FT4 7.5 s), decoded messages out.
 // The loop is ft8_lib's demo/decode_ft8.c `decode`, with its callsign table moved into a handle.
 #include <stdlib.h>
 #include <string.h>
@@ -99,7 +99,8 @@ static void age(sq_ft8* h)
 
 static const ftx_callsign_hash_interface_t hash_if = { .lookup_hash = lookup, .save_hash = save };
 
-sq_ft8* sq_ft8_new(void)
+/// `ft4`: decode FT4 (7.5 s slots) instead of FT8.
+sq_ft8* sq_ft8_new(int ft4)
 {
     sq_ft8* h = calloc(1, sizeof(sq_ft8));
     monitor_config_t cfg = {
@@ -108,7 +109,7 @@ sq_ft8* sq_ft8_new(void)
         .sample_rate = 12000,
         .time_osr = 2,
         .freq_osr = 2,
-        .protocol = FTX_PROTOCOL_FT8,
+        .protocol = ft4 ? FTX_PROTOCOL_FT4 : FTX_PROTOCOL_FT8,
     };
     monitor_init(&h->mon, &cfg);
     return h;

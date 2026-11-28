@@ -48,6 +48,14 @@ fn main() {
     let t = Instant::now();
     ac.process(&iq, 130_500_000.0);
     println!("acars x{}      {:>6.0} ms", ac.info().channels.len(), t.elapsed().as_secs_f64() * 1e3);
+    {
+        use radio::ft8::{Dial, Dials, Protocol};
+        let mut d = Dials::new(SAMPLE_RATE);
+        d.set(&[Dial { hz: 14_074_000.0, mode: Protocol::Ft8 }, Dial { hz: 14_080_000.0, mode: Protocol::Ft4 }]);
+        let t = Instant::now();
+        d.process(&iq, 14_175_000.0);
+        println!("ft8/ft4 x2     {:>6.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    }
     let mut a = Adsb::new(SAMPLE_RATE);
     let t = Instant::now();
     a.process(&iq);

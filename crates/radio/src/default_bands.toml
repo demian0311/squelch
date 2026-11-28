@@ -269,7 +269,10 @@ low_mhz = 3.5
 high_mhz = 4.0
 start_mhz = 3.85
 names = [
-  { mhz = 3.573, name = "FT8" },
+  { mhz = 3.573, name = "FT8", mode = "usb" },
+  { mhz = 3.5686, name = "WSPR", mode = "usb" },
+  { mhz = 3.575, name = "FT4", mode = "usb" },
+  { mhz = 3.578, name = "JS8Call", mode = "usb" },
   { mhz = 3.845, name = "Slow-scan TV" },
   { mhz = 3.885, name = "AM calling", mode = "am" },
 ]
@@ -284,7 +287,10 @@ low_mhz = 7.0
 high_mhz = 7.3
 start_mhz = 7.2
 names = [
-  { mhz = 7.074, name = "FT8" },
+  { mhz = 7.074, name = "FT8", mode = "usb" },
+  { mhz = 7.0386, name = "WSPR", mode = "usb" },
+  { mhz = 7.0475, name = "FT4", mode = "usb" },
+  { mhz = 7.078, name = "JS8Call", mode = "usb" },
   { mhz = 7.171, name = "Slow-scan TV" },
   { mhz = 7.290, name = "AM calling", mode = "am" },
 ]
@@ -299,7 +305,10 @@ low_mhz = 14.0
 high_mhz = 14.35
 start_mhz = 14.225
 names = [
-  { mhz = 14.074, name = "FT8" },
+  { mhz = 14.074, name = "FT8", mode = "usb" },
+  { mhz = 14.078, name = "JS8Call", mode = "usb" },
+  { mhz = 14.080, name = "FT4", mode = "usb" },
+  { mhz = 14.0956, name = "WSPR", mode = "usb" },
   { mhz = 14.100, name = "Beacons" },
   { mhz = 14.230, name = "Slow-scan TV" },
   { mhz = 14.286, name = "AM calling", mode = "am" },
