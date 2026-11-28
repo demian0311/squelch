@@ -1,6 +1,9 @@
 // What each part of a ham band is for, drawn as the ruler above the waterfall (BandPlanRuler.svelte).
-// Source: the ARRL band plan, https://www.arrl.org/band-plan, read 2026-11-06. Simplified where
-// the plan nests one use inside another (6 m digital repeaters, 2 m packet channels): the wider use wins.
+// Source: the ARRL band plan, https://www.arrl.org/band-plan, read 2026-11-06 (80, 40, 20 m on 2026-11-28). Simplified
+// where the plan nests one use inside another (6 m digital repeaters, 2 m packet channels): the wider use wins.
+// On 80, 40 and 20 m the ARRL lists only a few frequencies, so the blocks between them follow the FCC's split of each
+// band into CW and data below, voice above (47 CFR 97.305(c), 97.301 for 80 m ending at 3.600; read 2026-11-28 on
+// Cornell's LII). CW is allowed in the whole band; voice blocks take the band's sideband.
 // A segment's `mode` is what tuning inside it switches to (`modeAt`); none leaves the band's own.
 
 import type { Mode } from './api';
@@ -20,7 +23,7 @@ export interface Segment {
 /** What each colour means, for the tooltip and the guide. */
 export const USE_WORDS: Record<Use, string> = {
   weak: 'Weak signals: CW and SSB',
-  data: 'Data: RTTY, packet',
+  data: 'Data: RTTY, FT8, packet',
   beacon: 'Beacons',
   sat: 'Satellites',
   rout: 'Repeater outputs: what you hear',
@@ -35,6 +38,27 @@ type Row = [number, number, Use, string, Mode?];
 const seg = (rows: Row[]): Segment[] => rows.map(([lo, hi, use, name, mode]) => ({ lo: mhz(lo), hi: mhz(hi), use, name, mode }));
 
 export const BAND_PLANS: Record<string, Segment[]> = {
+  '80m': seg([
+    [3.5, 3.57, 'weak', 'CW', 'usb'],
+    [3.57, 3.6, 'data', 'RTTY, data', 'usb'],
+    [3.6, 3.79, 'weak', 'SSB voice', 'lsb'],
+    [3.79, 3.8, 'weak', 'DX window', 'lsb'],
+    [3.8, 4.0, 'weak', 'SSB voice', 'lsb'],
+  ]),
+  '40m': seg([
+    [7.0, 7.08, 'weak', 'CW', 'usb'],
+    [7.08, 7.125, 'data', 'RTTY, data', 'usb'],
+    [7.125, 7.3, 'weak', 'SSB voice', 'lsb'],
+  ]),
+  '20m': seg([
+    [14.0, 14.07, 'weak', 'CW', 'usb'],
+    [14.07, 14.095, 'data', 'RTTY, data', 'usb'],
+    [14.095, 14.0995, 'data', 'Packet', 'usb'],
+    [14.0995, 14.1005, 'beacon', 'Beacons', 'usb'],
+    [14.1005, 14.112, 'data', 'Packet', 'usb'],
+    [14.112, 14.15, 'weak', 'CW', 'usb'],
+    [14.15, 14.35, 'weak', 'SSB voice', 'usb'],
+  ]),
   '10m': seg([
     [28.0, 28.07, 'weak', 'CW', 'usb'],
     [28.07, 28.15, 'data', 'RTTY', 'usb'],
