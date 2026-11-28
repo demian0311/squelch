@@ -113,6 +113,17 @@ describe('out of band', () => {
 });
 
 describe('labels', () => {
+  it('names sideband traffic by the carrier it sits above', () => {
+    const hf: BandPlan = {
+      groups: [],
+      bands: [{ id: '20m', group: 'ham', name: '20 m', icon: 'tower', mode: 'usb', low_mhz: 14, high_mhz: 14.35, start_mhz: 14.2, bookmarks: [], names: [{ mhz: 14.074, name: 'FT8', mode: 'usb' }, { mhz: 14.078, name: 'JS8Call', mode: 'usb' }, { mhz: 14.08, name: 'FT4', mode: 'usb' }] }],
+    } as unknown as BandPlan;
+    const n = namedFrequencies(hf, []);
+    // FT8 traffic fills 14.0742-14.077: its middle is nearer JS8Call's dial than FT8's
+    expect(label(hf, n, { hz: 14_076_400, width_hz: 2_800, snr_db: 12 }).title).toBe('FT8');
+    expect(label(hf, n, { hz: 14_079_300, width_hz: 1_500, snr_db: 12 }).title).toBe('JS8Call');
+    expect(label(hf, n, { hz: 14_081_600, width_hz: 1_500, snr_db: 12 }).title).toBe('FT4');
+  });
   it('names a signal from a bookmark', () => {
     const s = label(plan, saved, { hz: 146_521_200, width_hz: 9_000, snr_db: 20 });
     expect(s.title).toBe('Simplex calling');

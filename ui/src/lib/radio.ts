@@ -169,9 +169,31 @@ export interface Signal {
 }
 
 /** Name each detected signal from the named frequencies, or describe it. */
+/**
+ * The name a heard signal belongs to. A sideband frequency is the carrier the signal sits beside, not its centre:
+ * USB voice and data (FT8, JS8Call) fill the 3 kHz above it, LSB the 3 kHz below, so each name is compared with the
+ * middle of its passband. Before 2026-11-28 FT8 traffic centred 1.5 kHz above 14.074 sat nearer JS8Call's 14.078
+ * and the card flipped between the two names.
+ */
+export const SIDEBAND_MID_HZ = 1_500;
+export function markForSignal(named: Saved[], hz: number, tolHz: number): Saved | undefined {
+  let best: Saved | undefined;
+  let bestD = tolHz;
+  for (const s of named) {
+    const m = s.mode ?? s.band.mode;
+    const mid = s.mhz * 1e6 + (m === 'usb' ? SIDEBAND_MID_HZ : m === 'lsb' ? -SIDEBAND_MID_HZ : 0);
+    const d = Math.abs(mid - hz);
+    if (d <= bestD) {
+      best = s;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 export function label(plan: BandPlan, named: Saved[], d: Detected): Signal {
   const tol = Math.max(d.width_hz / 2, 5_000);
-  const mark = bookmarkNear(named, d.hz, tol);
+  const mark = markForSignal(named, d.hz, tol);
   const band = bandAt(plan, d.hz);
   const mode = mark?.mode ?? band?.mode;
   const width = d.width_hz >= 100_000 ? `${Math.round(d.width_hz / 1000)} kHz wide` : `${(d.width_hz / 1000).toFixed(1)} kHz wide`;
