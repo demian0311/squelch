@@ -64,6 +64,8 @@ pub enum Command {
     SetAcars(bool),
     /// Decode FT8/FT4 on these dials wherever they sit in the capture, whatever is tuned; empty stops it.
     Ft8Dials(Vec<crate::ft8::Dial>),
+    /// Read CW (Morse) in the tuned USB or LSB audio.
+    SetCw(bool),
     /// Decode aircraft broadcasts (ADS-B) across the whole capture; the capture should sit on 1090 MHz.
     SetAdsb(bool),
     /// Share the dongle between aircraft broadcasts and aircraft messages, this many seconds on each, or stop.
@@ -143,6 +145,8 @@ pub struct Status {
     pub acars: Option<crate::acars::Info>,
     /// FT8 messages, while FT8 decoding is on.
     pub ft8: Option<crate::ft8::Info>,
+    /// CW read on the tuned frequency, while `SetCw(true)`.
+    pub cw: Option<crate::cw::Info>,
     /// Correction applied now.
     pub ppm: i32,
     pub crystal: Option<Crystal>,
@@ -322,6 +326,7 @@ fn run(
     let mut scanner: Option<Scanner> = None;
     let mut acars: Option<Acars> = None;
     let mut ft8: Option<crate::ft8::Dials> = None;
+    let mut cw: Option<crate::cw::Cw> = None;
     let mut adsb: Option<Adsb> = None;
     let mut turns: Option<Turns> = None;
     let mut look: Option<BandLook> = None;
@@ -370,6 +375,11 @@ fn run(
                     // the view moves the dongle but not what is playing: only a new frequency restarts the audio
                     let center_moved = (center_hz - center).abs() > 1.0;
                     let tuned_moved = (tuned_hz - tuned).abs() > 1.0;
+                    if tuned_moved {
+                        if let Some(c) = &mut cw {
+                            c.clear();
+                        }
+                    }
                     // the listener comes first: a look in progress gives the dongle straight back
                     if center_moved || tuned_moved {
                         if look.as_mut().is_some_and(BandLook::abort) && !center_moved {
@@ -447,6 +457,11 @@ fn run(
                 Ok(Command::SetAcars(on)) => {
                     if on != acars.is_some() {
                         acars = on.then(|| Acars::new(rate));
+                    }
+                }
+                Ok(Command::SetCw(on)) => {
+                    if on != cw.is_some() {
+                        cw = on.then(crate::cw::Cw::new);
                     }
                 }
                 Ok(Command::Ft8Dials(dials)) => {
@@ -603,7 +618,7 @@ fn run(
                 if let Some(l) = &mut look {
                     l.abort();
                 }
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
                 std::thread::sleep(Duration::from_millis(500));
                 // a sleep or a replug kills the USB handle: close it and open the dongle again
                 if !simulated {
@@ -660,7 +675,7 @@ fn run(
             }
             if last_status.elapsed() >= Duration::from_millis(200) {
                 last_status = Instant::now();
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), ft8.as_ref().map(crate::ft8::Dials::info), ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
             }
             prof.report();
             continue;
@@ -800,6 +815,11 @@ fn run(
         } else {
             demod.process_mixed(&iq, &mut mixer, &mut pcm);
             prof.lap("demod");
+            // CW is read before the squelch: a weak signal is still keyed
+            if let (Some(c), Mode::Usb | Mode::Lsb) = (&mut cw, mode) {
+                c.push(&pcm);
+                prof.lap("cw");
+            }
             // a strong station on the FM grid shows how far off the crystal is: its carrier is the discriminator's mean
             let on_grid = mode == Mode::Wfm && ((tuned / FM_GRID_HZ).round() * FM_GRID_HZ - tuned).abs() < 1.0;
             if !on_grid || snr < MEASURE_SNR_DB {
@@ -862,7 +882,7 @@ fn run(
                     crystal = Some(Crystal { ppm: ppm as f64 - p, hz });
                 }
             }
-            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), ft8.as_ref().map(crate::ft8::Dials::info), ppm, crystal, player.as_ref().map(Player::info));
+            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
         }
         prof.lap("status");
         prof.report();
@@ -962,6 +982,7 @@ fn send_status(
     look: Option<crate::look::Info>,
     acars: Option<crate::acars::Info>,
     ft8: Option<crate::ft8::Info>,
+    cw: Option<crate::cw::Info>,
     ppm: i32,
     crystal: Option<Crystal>,
     play: Option<crate::playback::Playing>,
@@ -995,6 +1016,7 @@ fn send_status(
         look,
         acars,
         ft8,
+        cw,
         ppm,
         crystal,
         play,

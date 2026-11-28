@@ -11,6 +11,8 @@
   import { dmrSummary } from './lib/dmr';
   import { MAP_KEEP_MS, dialCounts, dialTitle, filterFt8, ft8Dials, ft8Here, ft8Stations, ft8Summary, mergeFt8, squaresOf, type Ft8Filter, type Ft8Show } from './lib/ft8';
   import Ft8List from './components/Ft8List.svelte';
+  import CwPanel from './components/CwPanel.svelte';
+  import { cwHere, cwSummary, cwTail } from './lib/cw';
   import Ft8Screen from './components/Ft8Screen.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
@@ -797,6 +799,12 @@
     api.setAcars(acarsOn);
   });
   let ft8On = $derived(ft8Here(band, tuned, mode));
+  // Morse is read while a sideband sits in the band plan's CW or beacon blocks
+  let cwOn = $derived(cwHere(band?.id, tuned, mode));
+  $effect(() => {
+    api.setCw(cwOn);
+  });
+  let cw = $derived(cwOn ? (status?.cw ?? null) : null);
   let ft8List = $state.raw<api.Ft8Message[]>([]);
   $effect(() => {
     const incoming = status?.ft8?.messages;
@@ -1024,6 +1032,7 @@
     repScreen ? repSub :
     dmr ? dmrSummary(dmr) :
     airListen ? hearingSay(airHearing, nowS * 1000) :
+    cw?.text ? cwTail(cw.text) :
     muted ? 'Quiet · nothing above the mute line' :
     hd?.digital && hd.title ? [hd.title, hd.artist].filter(Boolean).join(' — ') :
     rds && rdsNow(rds) ? rdsNow(rds)! : listening ? listening.sub : listeningMark ? 'Quiet right now' : 'Between stations · → finds the next',
@@ -1037,6 +1046,7 @@
     repScreen ? (repPlayingRow ? 'speaker' : 'tower') :
     dmr ? 'users' :
     airListen ? 'headphones' :
+    cw?.text ? 'zap' :
     muted ? 'quiet' :
     hd?.digital && hd.title ? 'speaker' :
     rds && rdsNow(rds) ? 'speaker' : listening ? 'speaker' : listeningMark ? 'quiet' : 'search',
@@ -1066,7 +1076,7 @@
   // ── panels ──────────────────────────────────────────
   // One panel beside the waterfall: the most relevant one. Others that matter right now are tabs in its title.
 
-  type PanelId = 'ft8' | 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
+  type PanelId = 'cw' | 'ft8' | 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
   let panelPick = $state<PanelId | null>(null);
   // every saved frequency, over the waterfall and its panel
   let bookmarksOpen = $state(false);
@@ -1271,6 +1281,7 @@
   let panels = $derived.by(() => {
     const own: PanelId[] = [];
     if (band?.id === 'iss') own.push('iss');
+    if (cwOn) own.push('cw');
     if ((ft8On || ft8Heard) && !ft8Screen) own.push('ft8');
     if (decoding) own.push('sondes');
     if (band?.decoder === 'acars') own.push('acars');
@@ -1334,12 +1345,12 @@
     const t = setInterval(load, FLIGHT_REFRESH_MS);
     return () => clearInterval(t);
   });
-  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
+  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { cw: 'CW', ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
   const panelTitle = (id: PanelId) => (id === 'board' ? (board?.title ?? 'Channels') : PANEL_TITLE[id]);
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
   const panelHue = (id: PanelId) => (id === 'iss' ? issHue : hue);
   let panelSummary = $derived(
-    panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
+    panel === 'cw' ? (cw?.tone ? cwSummary(cw.wpm, cw.pitch_hz) : cwSummary(0, 0)) : panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
   );
 
   let wfSummary = $derived(
@@ -1902,6 +1913,8 @@
                 <p class="empty">Weather services launch around {launchTimes} your time. A balloon flies for about two hours and can be heard a few hundred kilometres away; an antenna outdoors helps.</p>
               {/each}
             </div>
+          {:else if panel === 'cw'}
+            <div class="pbody"><CwPanel {cw} /></div>
           {:else if panel === 'ft8'}
             <div class="pbody ft8"><Ft8List list={ft8Shown} squares={ft8Squares} site={iss?.site ?? null} picked={ft8Filter && 'call' in ft8Filter ? ft8Filter.call : null} onCall={ft8Call} show={ft8Show} onShow={(v) => (ft8Show = v)} /></div>
           {:else if panel === 'acars'}

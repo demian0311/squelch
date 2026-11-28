@@ -15,4 +15,17 @@ fn main() {
     b.file(dir.join("common/monitor.c")).file(dir.join("squelch_ft8.c"));
     b.compile("ft8");
     println!("cargo:rerun-if-changed=ft8_lib");
+    let m = std::path::Path::new("ggmorse");
+    cc::Build::new()
+        .cpp(true)
+        .std("c++17")
+        .include(m.join("include"))
+        .include(m.join("src"))
+        .opt_level(3)
+        .warnings(false)
+        .file(m.join("src/ggmorse.cpp"))
+        .file(m.join("src/resampler.cpp"))
+        .file(m.join("squelch_morse.cpp"))
+        .compile("ggmorse");
+    println!("cargo:rerun-if-changed=ggmorse");
 }

@@ -132,6 +132,7 @@ export interface Status {
   acars: Acars | null;
   /** FT8 messages, while USB sits on a band's FT8 frequency. */
   ft8: Ft8 | null;
+  cw: Cw | null;
   /** Crystal correction applied now, ppm; positive means the crystal runs fast. */
   ppm: number;
   /** The crystal error last measured, on a strong FM station or a P25 control channel. */
@@ -307,6 +308,19 @@ export interface AcarsMessage {
 }
 
 /** One FT8 message from one 15 s slot. */
+/** CW (Morse) read on the tuned frequency. */
+export interface Cw {
+  /** the newest characters read */
+  text: string;
+  /** characters read since the frequency was tuned */
+  count: number;
+  /** the tone, Hz of audio; 0 before one is found */
+  pitch_hz: number;
+  /** words per minute; 0 before it is known */
+  wpm: number;
+  /** a tone is keyed at the pitch now; without one, pitch and speed are guesses on noise */
+  tone: boolean;
+}
 export type Ft8Mode = 'ft8' | 'ft4';
 /** One FT8 or FT4 dial (USB carrier) the engine decodes. */
 export interface Ft8Dial {
@@ -581,6 +595,8 @@ export const setSondes = (on: boolean) => invoke('set_sondes', { on });
 /** Decode ACARS on the US channels in the capture. */
 /** Decode FT8 in the USB audio. */
 /** Decode FT8/FT4 on these dials wherever they are in the capture; none stops it. */
+/** Read CW (Morse) in the tuned sideband audio. */
+export const setCw = (on: boolean) => invoke('set_cw', { on });
 export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */

@@ -56,6 +56,13 @@ fn main() {
         d.process(&iq, 14_175_000.0);
         println!("ft8/ft4 x2     {:>6.0} ms", t.elapsed().as_secs_f64() * 1e3);
     }
+    {
+        let audio: Vec<f32> = (0..48_000).map(|i| (i as f32 * 0.09).sin() * if (i / 2_400) % 2 == 0 { 0.5 } else { 0.0 }).collect();
+        let mut c = radio::cw::Cw::new();
+        let t = Instant::now();
+        c.push(&audio);
+        println!("cw (1 s audio)  {:>6.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    }
     let mut a = Adsb::new(SAMPLE_RATE);
     let t = Instant::now();
     a.process(&iq);

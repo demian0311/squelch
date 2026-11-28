@@ -5,6 +5,7 @@ pub mod planeinfo;
 pub mod audio;
 pub mod bands;
 pub mod callinfo;
+pub mod cw;
 pub mod demod;
 pub mod detect;
 pub mod device;

@@ -38,6 +38,7 @@ A receiver for RTL-SDR dongles, built for [Omarchy](https://omarchy.org) on Hypr
 - **The repeaters near you**, from RepeaterBook's lists, on a map and in a list ordered by distance. The ones on the air light up. Click one to listen.
 - **DMR**: plays digital DMR repeaters as well as FM ones, with both time slots and talkgroups shown.
 - **FT8** on 80, 40, 20, 10 and 6 m: the weak-signal mode that fills the bottom of every ham band. Squelch decodes each 15-second slot and maps every station that gives its grid square, with an arc back to you. Each message is read out: who is calling whom, the signal report in dB, and "done, best regards". Click a station for its card: distance, direction, everything it said, and for US stations the name and city on their FCC licence, with links to QRZ and the FCC record.
+- **CW (Morse)**: tune a CW signal on the HF bands and its text scrolls under the frequency, with the sender's speed and tone. Machine-sent Morse reads best.
 - **Shortwave and HF** from 0.5 to 14.4 MHz, by direct sampling, on dongles that support it. You need a long wire for an antenna: 5–10 m of it, more is better.
 
 ### The space station
