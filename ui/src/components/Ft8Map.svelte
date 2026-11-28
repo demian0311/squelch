@@ -1,13 +1,16 @@
 <script lang="ts">
   // Where FT8 messages come from: each sender's square, a card with its newest message, and an arc from the square
-  // to the listener. Arcs sit under everything; cards over everything. Distance-true from the listener (azimuthal
-  // equidistant), in km, so it zooms and pans like the other maps; framed on every station until the user moves it.
-  import { geoAzimuthalEquidistant, geoPath } from 'd3-geo';
-  import { feature } from 'topojson-client';
+  // to the listener. Arcs sit under everything; cards over everything. A globe centred on the listener
+  // (orthographic) in km, so near the listener it zooms and pans like the other maps and zoomed out it is the earth
+  // seen from space, wherever the listener is; framed on every station until the user moves it. A station past the
+  // horizon sits on the rim in its direction (`globeAt`).
+  import { geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
+  import { feature, mesh } from 'topojson-client';
   import type { GeometryCollection, Topology } from 'topojson-specification';
+  import countries110 from 'world-atlas/countries-110m.json';
   import land110 from 'world-atlas/land-110m.json';
   import { placeLabels } from '../lib/airplanes';
-  import { arcPath, gridCorner, isCq, type Ft8Station } from '../lib/ft8';
+  import { EARTH_KM, arcPath, globeAt, gridCorner, isCq, type Ft8Station } from '../lib/ft8';
   import { clampView, mapGestures, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
 
@@ -30,29 +33,35 @@
   const CARD_H_PX = 17;
   const PAD_PX = 4;
   const SITE_PX = 4;
-  const LIMITS: MapLimits = { nearestKm: 150, widestKm: 10_000 };
+  const RIM_PX = 5;
+  // widest: the whole globe with a margin of space around it
+  const LIMITS: MapLimits = { nearestKm: 150, widestKm: EARTH_KM * 1.08 };
   // the frame never closes in past this, so a single near station still shows the country around it
   const MIN_FIT_KM = 600;
 
   const topo = land110 as unknown as Topology<{ land: GeometryCollection }>;
   const landShape = feature(topo, topo.objects.land);
-  let projection = $derived(geoAzimuthalEquidistant().rotate([-site.lon, -site.lat]).scale(6371).translate([0, 0]).precision(0.5));
+  const ctry = countries110 as unknown as Topology<{ countries: GeometryCollection }>;
+  // borders between countries only; coasts come from the land
+  const borderShape = mesh(ctry, ctry.objects.countries, (a, b) => a !== b);
+  let projection = $derived(geoOrthographic().rotate([-site.lon, -site.lat]).scale(EARTH_KM).translate([0, 0]).clipAngle(90).precision(0.5));
   let path = $derived(geoPath(projection));
+  let sphere = $derived(path({ type: 'Sphere' }) ?? '');
+  let grid = $derived(path(geoGraticule10()) ?? '');
   let land = $derived(path(landShape) ?? '');
+  let borders = $derived(path(borderShape) ?? '');
   let lines = $state<{ states: [number, number][][] } | null>(null);
   import('../lib/maplines.json').then((m) => (lines = m.default as unknown as { states: [number, number][][] }));
   let states = $derived(lines ? (path({ type: 'MultiLineString', coordinates: lines.states }) ?? '') : '');
 
-  const at = (lon: number, lat: number) => {
-    const p = projection([lon, lat]) ?? [0, 0];
-    return { x: p[0], y: p[1] };
-  };
+  const project = (p: [number, number]) => projection(p);
   let marks = $derived(
     stations.map((s) => {
       const c = gridCorner(s.grid);
-      const corners = [at(c.lon, c.lat), at(c.lon + 2, c.lat), at(c.lon + 2, c.lat + 1), at(c.lon, c.lat + 1)];
-      const mid = at(c.lon + 1, c.lat + 0.5);
-      return { s, mid, square: corners.map((p) => `${p.x},${p.y}`).join(' '), km: Math.hypot(mid.x, mid.y), age: newest - s.last.slot_ms };
+      // clockwise, as d3 reads a small spherical polygon; clipped at the horizon
+      const ring: [number, number][] = [[c.lon, c.lat], [c.lon, c.lat + 1], [c.lon + 2, c.lat + 1], [c.lon + 2, c.lat], [c.lon, c.lat]];
+      const mid = globeAt(project, site, c.lon + 1, c.lat + 0.5);
+      return { s, mid, square: mid.far ? '' : (path({ type: 'Polygon', coordinates: [ring] }) ?? ''), km: Math.hypot(mid.x, mid.y), age: newest - s.last.slot_ms };
     }),
   );
 
@@ -109,14 +118,24 @@
     if (!g.dragged() && !(e.target as Element).closest('.card, .square')) onpick(null);
   }}
 >
+  <path d={sphere} class="sea" />
+  <path d={grid} class="grid" />
   <path d={land} class="land" />
+  <path d={borders} class="state" />
   <path d={states} class="state" />
   <!-- arcs under every square and card -->
   {#each back as m (m.s.call)}
     <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={look(m, 0.6)} />
   {/each}
   {#each marks as m (m.s.call)}
-    <polygon points={m.square} class="square" class:sel={m.s.call === picked || m.s.grid === pickedSquare} style:opacity={look(m)} onclick={() => (onsquare ? onsquare(m.s.grid) : onpick(m.s.call))} role="presentation" />
+    {@const sel = m.s.call === picked || m.s.grid === pickedSquare}
+    {@const pick = () => (onsquare ? onsquare(m.s.grid) : onpick(m.s.call))}
+    {#if m.mid.far}
+      <!-- past the horizon: a dot on the rim in its direction -->
+      <circle cx={m.mid.x} cy={m.mid.y} r={RIM_PX * kmPerPx} class="square" class:sel style:opacity={look(m)} onclick={pick} role="presentation"><title>{m.s.grid}: over the horizon from here</title></circle>
+    {:else}
+      <path d={m.square} class="square" class:sel style:opacity={look(m)} onclick={pick} role="presentation" />
+    {/if}
   {/each}
   <circle r={SITE_PX * kmPerPx} class="site" />
   {#each back as m (m.s.call)}
@@ -138,13 +157,26 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    background: var(--bg);
     cursor: grab;
     touch-action: none;
     user-select: none;
   }
   svg.dragging {
     cursor: grabbing;
+  }
+  .sea {
+    fill: var(--bg-darker);
+    stroke: var(--muted);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .grid {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 0.5;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.35;
   }
   .land {
     fill: var(--bg-light);

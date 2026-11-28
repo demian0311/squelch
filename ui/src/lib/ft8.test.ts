@@ -39,7 +39,8 @@ describe('words', () => {
   });
 });
 
-import { arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
+import { geoOrthographic } from 'd3-geo';
+import { EARTH_KM, globeAt, arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
 
 describe('squares and senders', () => {
   it('reads the square only where one ends the message', () => {
@@ -128,5 +129,24 @@ describe('distanceBearing', () => {
     const d = distanceBearing({ lat: 39.74, lon: -104.99 }, { lat: 41.7147, lon: -72.7284 });
     expect(Math.round(d.km / 10) * 10).toBe(2710);
     expect(Math.round(d.deg)).toBe(75);
+  });
+});
+
+describe('globeAt', () => {
+  const den = { lat: 39.74, lon: -104.99 };
+  const proj = geoOrthographic().rotate([-den.lon, -den.lat]).scale(EARTH_KM).translate([0, 0]);
+  const p = (q: [number, number]) => proj(q);
+  it('is km near the listener', () => {
+    const a = globeAt(p, den, -104.99, 40.74);
+    expect(a.far).toBe(false);
+    expect(Math.round(-a.y)).toBe(111);
+  });
+  it('puts a place past the horizon on the rim, in its direction', () => {
+    // Sydney from Denver: about 13,400 km, west-south-west
+    const s = globeAt(p, den, 151.2, -33.9);
+    expect(s.far).toBe(true);
+    expect(Math.round(Math.hypot(s.x, s.y))).toBe(EARTH_KM);
+    expect(s.x).toBeLessThan(0);
+    expect(s.y).toBeGreaterThan(0);
   });
 });

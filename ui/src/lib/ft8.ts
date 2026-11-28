@@ -1,3 +1,4 @@
+import { geoDistance } from 'd3-geo';
 import type { Band, Ft8Message, Mode } from './api';
 
 /** The dial may sit this far from a band's FT8 frequency and FT8 still be decoded. */
@@ -194,3 +195,25 @@ export function distanceBearing(a: { lat: number; lon: number }, b: { lat: numbe
 
 /** QRZ's page for a call: details need a QRZ sign-in. */
 export const qrzUrl = (call: string) => `https://www.qrz.com/db/${encodeURIComponent(call)}`;
+
+// ---- the globe ----
+
+/** The earth's radius: the globe is drawn in km, so near the listener one unit is one km, like the other maps. */
+export const EARTH_KM = 6371;
+
+/**
+ * Where a place sits on the globe centred on the listener (orthographic, in km). A place past the horizon has no spot
+ * on the visible half: it goes on the rim in its direction (`far`), which an azimuthal projection keeps true.
+ */
+export function globeAt(
+  project: (p: [number, number]) => [number, number] | null,
+  site: { lat: number; lon: number },
+  lon: number,
+  lat: number,
+): { x: number; y: number; far: boolean } {
+  const [x, y] = project([lon, lat]) ?? [0, 0];
+  const far = geoDistance([site.lon, site.lat], [lon, lat]) > Math.PI / 2;
+  if (!far) return { x, y, far };
+  const r = Math.hypot(x, y) || 1;
+  return { x: (x / r) * EARTH_KM, y: (y / r) * EARTH_KM, far };
+}
