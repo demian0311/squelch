@@ -73,7 +73,18 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 
 ### On macOS
 
-Squelch builds from source on Apple silicon. Install [Homebrew](https://brew.sh) if you don't have it, then paste this in Terminal:
+Squelch runs on Apple silicon Macs (M1 and later), macOS 12 or newer.
+
+1. Download `Squelch-<version>-arm64.dmg` from the [latest release](https://github.com/demian0311/squelch/releases/latest).
+2. Open it and drag **Squelch** onto **Applications**.
+3. Open Squelch from Applications. macOS says *Apple could not verify "Squelch.app" is free of malware*. That is because Squelch is not signed with a paid Apple developer ID, not because anything was found. Click **Done**.
+4. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** beside the line about Squelch. Click **Open Anyway** again and enter your password.
+
+Squelch then opens normally from now on. Each new version you download asks once more. Recording works out of the box; no Homebrew needed.
+
+#### Or build it from source
+
+Install [Homebrew](https://brew.sh) if you don't have it, then paste this in Terminal:
 
 ```sh
 brew install librtlsdr opus rust pnpm
@@ -109,7 +120,7 @@ Open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a stat
 
 | For | macOS | Linux |
 |---|---|---|
-| Recording | included above (`opus`) | `sudo pacman -S opus` |
+| Recording | included in the download, or `brew install opus` from source | `sudo pacman -S opus` |
 | EMS voice and DMR voice | build [mbelib](https://github.com/szechyjs/mbelib), put `libmbe.dylib` in `~/.local/lib` | `sudo pacman -S mbelib` |
 | HD Radio | build [nrsc5](https://github.com/theori-io/nrsc5), put `libnrsc5.dylib` in `~/.local/lib` | `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib` |
 | Waking the computer for a plan | not yet | run `squelch --setup-wake` once; it asks for your password |
