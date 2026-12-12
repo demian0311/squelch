@@ -1,8 +1,8 @@
 # Squelch
 
-A receiver for RTL-SDR dongles, built for [Omarchy](https://omarchy.org) on Hyprland. Plug in a $30 USB radio, pick a band, and Squelch shows you what is on the air: aircraft on a map, the repeaters near you and who is talking on them, the space station's next pass, FT8 stations across the continent, and the plain old FM station with its song title.
+A receiver for RTL-SDR dongles, for macOS and Linux. Plug in a $30 USB radio, pick a band, and Squelch shows you what is on the air: aircraft on a map, the repeaters near you and who is talking on them, the space station's next pass, FT8 stations across the continent, and the plain old FM station with its song title.
 
-It also runs on macOS, built from source ([below](#on-macos)).
+On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows its theme. On a Mac it builds and runs from source in a few minutes ([Install](#install)).
 
 ![FT8 on 20 m: every station heard in the last five minutes, its grid square, and an arc to the listener](docs/img/ft8.webp)
 
@@ -16,9 +16,11 @@ It also runs on macOS, built from source ([below](#on-macos)).
 - **Every common mode**: wide FM, narrow FM, AM, USB and LSB.
 - **Ready-made bands** for broadcast FM and AM, shortwave, aircraft, NOAA weather, marine, CB, walkie-talkies, railroad, public safety, the ham bands and the space station. Each has a short guide (the book icon) that explains what you will hear and how to read it.
 - **Band plans** drawn above the waterfall on the 10 m, 6 m, 2 m and 70 cm ham bands. Click a block to tune into it.
-- **Follows your Omarchy theme**, and recolours when you change it.
+- **Follows your Omarchy theme** on Linux, and recolours when you change it. Elsewhere it wears its own dark theme.
 
-![FM radio: the waterfall beside every licensed station near you](docs/img/fm.webp)
+![FM radio on a Mac: live stations in the waterfall beside every licensed station near you](docs/img/fm.webp)
+
+*On a Mac with a real dongle near Denver: KKSE talk radio tuned, KAXV beside it, and every station the FCC lists in reach.*
 
 ### FM and AM radio
 
@@ -27,6 +29,8 @@ It also runs on macOS, built from source ([below](#on-macos)).
 - **HD Radio**: plays the digital channels of FM stations, and shows their traffic and weather pictures, through [nrsc5](https://github.com/theori-io/nrsc5). Optional.
 
 ### Airplanes
+
+![Airplanes: the map with trails and the plane's card, with the channel it probably talks to](docs/img/airplanes.webp)
 
 - **A live map of aircraft overhead** from their own broadcasts (ADS-B on 1090 MHz): height, speed, heading, trails, and a photo, type and airline looked up by the plane's address.
 - **Aircraft messages** (ACARS): the short text messages airliners send, decoded and matched to the plane that sent them, with positions read out where the message carries one.
@@ -48,7 +52,7 @@ It also runs on macOS, built from source ([below](#on-macos)).
 ![Space station passes: the next two days, how well each will be heard, and the map](docs/img/iss.webp)
 
 - **Every pass for the next two days**, computed offline from your location, coloured by how high it climbs and so how well you will hear it.
-- **Book a recording** from a pass card. Squelch tunes the station's voice channel for the pass and can wake the computer to do it.
+- **Book a recording** from a pass card. Squelch tunes the station's voice channel for the pass, keeps the computer awake through it, and on Linux can wake it from sleep to do it.
 
 ### Public safety and local radio
 
@@ -63,11 +67,25 @@ It also runs on macOS, built from source ([below](#on-macos)).
 
 - **Record** what you hear to small Opus files with one button, and play them back from the Recordings screen.
 - **Bookmarks** with notes, grouped like the band list.
-- **Plans**: remind you, tune, or record at set times, once or every week, and wake the computer from sleep to do it.
+- **Plans**: remind you, tune, or record at set times, once or every week. The computer stays awake through a plan; on Linux Squelch can also wake it from sleep.
 
 ## Install
 
-On Omarchy (or any Arch), paste this in a terminal:
+### On macOS
+
+Squelch builds from source on Apple silicon. Install [Homebrew](https://brew.sh) if you don't have it, then paste this in Terminal:
+
+```sh
+brew install librtlsdr opus rust pnpm
+git clone https://github.com/demian0311/squelch.git && cd squelch
+./run.sh
+```
+
+The first build takes a few minutes. After that, `./run.sh` starts Squelch, and rebuilds it only when the source has changed. To update, run `git pull`, then `./run.sh`.
+
+### On Linux (Omarchy or any Arch)
+
+Paste this in a terminal:
 
 ```sh
 sudo pacman -S --needed rtl-sdr fuse2
@@ -81,16 +99,20 @@ Plug in the dongle, then start Squelch from the app launcher (Super + Space) or 
 
 `rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run.
 
-Then open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a state, or a latitude and longitude. The maps, the repeaters, the nearby stations and the space station passes all start from it.
+### Then, on either
+
+Open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a state, or a latitude and longitude. The maps, the repeaters, the nearby stations and the space station passes all start from it.
+
+`./run.sh sim` (from a source checkout) starts a simulated receiver, so you can try Squelch with no dongle.
 
 ### Optional extras
 
-| For | Install |
-|---|---|
-| Recording | `sudo pacman -S opus` |
-| EMS voice and DMR voice | `sudo pacman -S mbelib` |
-| HD Radio | `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib` |
-| Waking the computer for a plan | run `squelch --setup-wake` once; it asks for your password |
+| For | macOS | Linux |
+|---|---|---|
+| Recording | included above (`opus`) | `sudo pacman -S opus` |
+| EMS voice and DMR voice | build [mbelib](https://github.com/szechyjs/mbelib), put `libmbe.dylib` in `~/.local/lib` | `sudo pacman -S mbelib` |
+| HD Radio | build [nrsc5](https://github.com/theori-io/nrsc5), put `libnrsc5.dylib` in `~/.local/lib` | `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib` |
+| Waking the computer for a plan | not yet | run `squelch --setup-wake` once; it asks for your password |
 
 Squelch starts without any of them; only the feature that needs one is missing.
 
@@ -101,7 +123,7 @@ Any RTL2832U dongle with an R820T or R820T2 tuner covers 24–1766 MHz. Squelch 
 - An indoor whip is enough for FM, aircraft, weather and the local repeaters. HF and FT8 need a long wire.
 - Only one program can use the dongle at a time, so close gqrx or SDR++ first.
 - If the dongle is missing when Squelch starts, Squelch keeps looking for it and picks it up when you plug it in.
-- If the kernel's DVB-T TV driver claims the dongle first, blacklist it, then unplug the dongle and plug it back in:
+- macOS needs no driver setup. On Linux, if the kernel's DVB-T TV driver claims the dongle first, blacklist it, then unplug the dongle and plug it back in:
 
   ```sh
   echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
@@ -109,7 +131,7 @@ Any RTL2832U dongle with an R820T or R820T2 tuner covers 24–1766 MHz. Squelch 
 
 ## Your files
 
-Everything you would want to edit, keep or share is plain text in `~/.config/squelch/` (on macOS, `~/Library/Application Support/squelch/`). Edits show up within a few seconds, with no restart, and Squelch keeps your comments when it saves.
+Everything you would want to edit, keep or share is plain text in one folder: `~/Library/Application Support/squelch/` on macOS, `~/.config/squelch/` on Linux. Edits show up within a few seconds, with no restart, and Squelch keeps your comments when it saves.
 
 - `bands.toml`: the band list. Written from the defaults on first start. After that, Squelch only adds bands that newer versions bring, and your edits and deletions are kept. [docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
 - `settings.toml`: your location, the waterfall, the crystal correction.
@@ -118,7 +140,7 @@ Everything you would want to edit, keep or share is plain text in `~/.config/squ
 
 Recordings go to `~/Music/squelch/`.
 
-## Build from source
+## Build from source on Linux
 
 On Arch:
 
@@ -128,22 +150,7 @@ git clone https://github.com/demian0311/squelch.git && cd squelch
 ./run.sh
 ```
 
-`./run.sh sim` starts a simulated receiver, so you can try Squelch with no dongle.
-
-### On macOS
-
-```sh
-brew install librtlsdr opus rust pnpm
-git clone https://github.com/demian0311/squelch.git && cd squelch
-./run.sh
-```
-
-What differs from Linux:
-
-- The theme is Squelch's own dark theme, since there is no Omarchy theme to follow.
-- Plans can tune and record while the Mac is awake, and keep it awake through a plan, but cannot wake it from sleep yet.
-- mbelib (EMS and DMR voice) and nrsc5 (HD Radio) have no Homebrew formula: build them from source and put `libmbe.dylib` or `libnrsc5.dylib` in `~/.local/lib`.
-- No DVB-T driver to blacklist: macOS does not claim the dongle.
+On macOS, building from source is the install above.
 
 ## Development
 
