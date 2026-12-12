@@ -135,6 +135,12 @@ fn save_schedule(slots: Vec<Slot>) -> Result<ScheduleFile, String> {
 /// Wake the computer at this time (seconds since the epoch), or at no time. The error says why it can't.
 #[tauri::command]
 fn set_wake(at: Option<i64>) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return match at {
+            Some(_) => Err("Waking from sleep is not built for macOS yet: keep the Mac awake for this plan".into()),
+            None => Ok(()),
+        };
+    }
     radio::wake::set_alarm(radio::wake::ALARM, at).map_err(|e| format!("{e:#}"))
 }
 
@@ -174,10 +180,19 @@ fn save_state(json: String) -> Result<(), String> {
     prefs::write_file(&path, &json).map_err(|e| format!("{e:#}"))
 }
 
-/// A desktop notification, best effort: no `notify-send`, no notice.
+/// A desktop notification, best effort: no `notify-send` (or `osascript` on macOS), no notice.
 #[tauri::command]
 fn notify(title: String, body: String) {
-    let _ = std::process::Command::new("notify-send").args(["--app-name=Squelch", "--urgency=normal", &title, &body]).spawn().map(|mut c| std::thread::spawn(move || c.wait()));
+    let mut c = if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("osascript");
+        c.args(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", &title, &body]);
+        c
+    } else {
+        let mut c = std::process::Command::new("notify-send");
+        c.args(["--app-name=Squelch", "--urgency=normal", &title, &body]);
+        c
+    };
+    let _ = c.spawn().map(|mut c| std::thread::spawn(move || c.wait()));
 }
 
 /// Repeaters near `location` (ZIP code, state or "lat, lon"), none without one; a state keeps its own.
@@ -448,7 +463,7 @@ async fn call_info(call: String) -> Option<radio::callinfo::CallInfo> {
 #[tauri::command]
 fn open_link(url: String) {
     if url.starts_with("https://") {
-        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+        let _ = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(url).spawn();
     }
 }
 

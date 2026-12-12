@@ -1,6 +1,7 @@
 //! Waking the computer for a plan and keeping it awake through it. The alarm is the RTC's one-shot wake alarm, writable
 //! after `squelch --setup-wake` (systemd's WakeSystem= timers need privileges a user manager does not have). The hold is a
 //! `systemd-inhibit` child: logind goes back to sleep on a closed lid after its holdoff unless something inhibits it.
+//! macOS: no alarm yet (`pmset schedule wake` needs root, issue "Run Squelch on macOS" #48); the hold is `caffeinate`.
 use anyhow::{bail, Context, Result};
 use std::io::Write;
 use std::path::Path;
@@ -39,6 +40,9 @@ fn sudo(args: &[&str]) -> Result<()> {
 
 /// `squelch --setup-wake`: let this user set the alarm, for good. Asks for the password in the terminal.
 pub fn setup() -> Result<()> {
+    if cfg!(target_os = "macos") {
+        bail!("waking from sleep is not built for macOS yet");
+    }
     if !Path::new(ALARM).exists() {
         bail!("this computer has no wake alarm ({ALARM})");
     }
@@ -84,12 +88,14 @@ pub fn hold(secs: u32) -> Result<()> {
         let _ = c.wait();
     }
     if secs > 0 {
-        let child = Command::new("systemd-inhibit")
-            .args(["--what=sleep:idle:handle-lid-switch", "--who=Squelch", "--why=Listening at a planned time", "--mode=block", "sleep", &secs.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .context("systemd-inhibit")?;
+        let secs = secs.to_string();
+        // macOS: -i idle sleep, -s system sleep on AC power, -t for this long. A closed lid still sleeps.
+        let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
+            ("caffeinate", vec!["-i", "-s", "-t", &secs])
+        } else {
+            ("systemd-inhibit", vec!["--what=sleep:idle:handle-lid-switch", "--who=Squelch", "--why=Listening at a planned time", "--mode=block", "sleep", &secs])
+        };
+        let child = Command::new(prog).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context(prog)?;
         *held = Some(child);
     }
     Ok(())

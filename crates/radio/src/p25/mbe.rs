@@ -41,10 +41,10 @@ struct Lib {
 fn lib() -> Result<&'static Lib, String> {
     static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
     LIB.get_or_init(|| unsafe {
-        let lib = ["libmbe.so.1", "libmbe.so"]
+        let lib = crate::native::lib_candidates("mbe", &["libmbe.so.1", "libmbe.so"])
             .into_iter()
             .find_map(|p| Library::new(p).ok())
-            .ok_or_else(|| "Digital voice needs mbelib — sudo pacman -S mbelib".to_string())?;
+            .ok_or_else(|| format!("Digital voice needs mbelib — {}", crate::native::install_hint("mbelib", None)))?;
         let imbe = *lib.get::<Imbe>(b"mbe_processImbe7200x4400Frame").map_err(|e| format!("mbelib: {e}"))?;
         let ambe = *lib.get::<Ambe>(b"mbe_processAmbe3600x2450Frame").map_err(|e| format!("mbelib: {e}"))?;
         let init = *lib.get::<Init>(b"mbe_initMbeParms").map_err(|e| format!("mbelib: {e}"))?;

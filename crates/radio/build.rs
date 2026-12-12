@@ -1,5 +1,11 @@
 fn main() {
     println!("cargo:rustc-link-lib=rtlsdr");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // Homebrew's librtlsdr: /opt/homebrew on Apple silicon, /usr/local on Intel
+        for dir in ["/opt/homebrew/lib", "/usr/local/lib"] {
+            println!("cargo:rustc-link-search=native={dir}");
+        }
+    }
     // ft8_lib (MIT, kgoba/ft8_lib at 9fec6ca) plus Squelch's slot entry point
     let dir = std::path::Path::new("ft8_lib");
     let mut b = cc::Build::new();

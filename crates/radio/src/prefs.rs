@@ -146,7 +146,7 @@ pub fn settings_path() -> Option<PathBuf> {
 }
 
 pub fn state_path() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::cache_dir).map(|d| d.join("squelch").join("state.json"))
+    dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("squelch").join("state.json"))
 }
 
 fn is_time(t: &str) -> bool {

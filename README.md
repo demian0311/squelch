@@ -2,6 +2,8 @@
 
 A receiver for RTL-SDR dongles, built for [Omarchy](https://omarchy.org) on Hyprland. Plug in a $30 USB radio, pick a band, and Squelch shows you what is on the air: aircraft on a map, the repeaters near you and who is talking on them, the space station's next pass, FT8 stations across the continent, and the plain old FM station with its song title.
 
+It also runs on macOS, built from source ([below](#on-macos)).
+
 ![FT8 on 20 m: every station heard in the last five minutes, its grid square, and an arc to the listener](docs/img/ft8.webp)
 
 *Live, from Colorado on a random wire: FT8 on 20 m, 27 stations in five minutes, from California to Quebec.*
@@ -107,7 +109,7 @@ Any RTL2832U dongle with an R820T or R820T2 tuner covers 24–1766 MHz. Squelch 
 
 ## Your files
 
-Everything you would want to edit, keep or share is plain text in `~/.config/squelch/`. Edits show up within a few seconds, with no restart, and Squelch keeps your comments when it saves.
+Everything you would want to edit, keep or share is plain text in `~/.config/squelch/` (on macOS, `~/Library/Application Support/squelch/`). Edits show up within a few seconds, with no restart, and Squelch keeps your comments when it saves.
 
 - `bands.toml`: the band list. Written from the defaults on first start. After that, Squelch only adds bands that newer versions bring, and your edits and deletions are kept. [docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
 - `settings.toml`: your location, the waterfall, the crystal correction.
@@ -128,6 +130,21 @@ git clone https://github.com/demian0311/squelch.git && cd squelch
 
 `./run.sh sim` starts a simulated receiver, so you can try Squelch with no dongle.
 
+### On macOS
+
+```sh
+brew install librtlsdr opus rust pnpm
+git clone https://github.com/demian0311/squelch.git && cd squelch
+./run.sh
+```
+
+What differs from Linux:
+
+- The theme is Squelch's own dark theme, since there is no Omarchy theme to follow.
+- Plans can tune and record while the Mac is awake, and keep it awake through a plan, but cannot wake it from sleep yet.
+- mbelib (EMS and DMR voice) and nrsc5 (HD Radio) have no Homebrew formula: build them from source and put `libmbe.dylib` or `libnrsc5.dylib` in `~/.local/lib`.
+- No DVB-T driver to blacklist: macOS does not claim the dongle.
+
 ## Development
 
 ```sh
@@ -139,6 +156,10 @@ pnpm check                      # type check
 Squelch is a Tauri 2 shell around a Rust engine (`crates/radio/`: the dongle, the DSP and every decoder) with a Svelte 5 page (`ui/`). `crates/radio/examples/` has command-line tools that work without the UI: they probe a station, scan for weather balloons, HD Radio or P25 sites, follow aircraft, and decode recordings.
 
 FT8 decoding uses [ft8_lib](https://github.com/kgoba/ft8_lib) by Kārlis Goba (MIT), compiled into the engine.
+
+## Issues and roadmap
+
+Work is tracked in GitHub issues, on the [Squelch board](https://github.com/users/demian0311/projects/1/views/1): Triage, Your turn, Ready for agent, In progress, Awaiting release, Done.
 
 ## License
 

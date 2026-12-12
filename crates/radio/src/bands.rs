@@ -128,12 +128,12 @@ impl BandPlan {
 
     /// Exists once `split_names` has run on this install's bands file.
     fn split_path() -> Option<PathBuf> {
-        dirs::state_dir().or_else(dirs::cache_dir).map(|d| d.join("squelch").join("names_split"))
+        dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("squelch").join("names_split"))
     }
 
     /// Default groups and bands this install has already offered, so one the user deleted stays deleted.
     fn seen_path() -> Option<PathBuf> {
-        dirs::state_dir().or_else(dirs::cache_dir).map(|d| d.join("squelch").join("default_bands_seen"))
+        dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("squelch").join("default_bands_seen"))
     }
 
     /// The band containing `mhz`, preferring the narrowest when bands overlap.

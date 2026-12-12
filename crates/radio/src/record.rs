@@ -86,10 +86,10 @@ unsafe impl Send for Opus {}
 impl Opus {
     fn open() -> Result<Self> {
         unsafe {
-            let lib = ["libopus.so.0", "libopus.so"]
+            let lib = crate::native::lib_candidates("opus", &["libopus.so.0", "libopus.so"])
                 .iter()
                 .find_map(|n| libloading::Library::new(n).ok())
-                .ok_or_else(|| anyhow!("libopus not found (pacman -S opus)"))?;
+                .ok_or_else(|| anyhow!("libopus not found ({})", crate::native::install_hint("opus", Some("opus"))))?;
             let create: unsafe extern "C" fn(c_int, c_int, c_int, *mut c_int) -> *mut u8 = *lib.get(b"opus_encoder_create\0")?;
             let ctl: unsafe extern "C" fn(*mut u8, c_int, ...) -> c_int = *lib.get(b"opus_encoder_ctl\0")?;
             let encode = *lib.get(b"opus_encode_float\0")?;

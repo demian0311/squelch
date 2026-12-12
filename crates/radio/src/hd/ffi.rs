@@ -226,11 +226,7 @@ struct Lib {
 
 /// Where libnrsc5 is looked for: the loader's own path first, then `~/.local/lib`.
 fn candidates() -> Vec<String> {
-    let mut v = vec!["libnrsc5.so".to_string()];
-    if let Some(home) = dirs::home_dir() {
-        v.push(home.join(".local/lib/libnrsc5.so").display().to_string());
-    }
-    v
+    crate::native::lib_candidates("nrsc5", &["libnrsc5.so"])
 }
 
 fn lib() -> Result<&'static Lib, String> {
@@ -239,7 +235,7 @@ fn lib() -> Result<&'static Lib, String> {
         let lib = candidates()
             .into_iter()
             .find_map(|p| Library::new(p).ok())
-            .ok_or_else(|| "HD Radio needs libnrsc5 — build nrsc5 and copy libnrsc5.so to ~/.local/lib".to_string())?;
+            .ok_or_else(|| format!("HD Radio needs libnrsc5 — build nrsc5 and copy libnrsc5.{} to ~/.local/lib", if cfg!(target_os = "macos") { "dylib" } else { "so" }))?;
         let sym = |name: &[u8]| -> Result<*const c_void, String> {
             lib.get::<*const c_void>(name).map(|s| *s).map_err(|e| format!("libnrsc5: {e}"))
         };
