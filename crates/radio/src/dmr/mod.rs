@@ -612,9 +612,11 @@ pub mod tests {
         assert!(info.slots.iter().all(|s| s.call.is_none()), "{:?}", info.slots);
         let call = info.recent.first().expect("one call ended");
         assert_eq!((call.slot, call.group, call.dst, call.src), (1, true, Some(31_088), Some(3_104_321)));
-        assert_eq!((call.frames, call.bad_frames), (18, 0));
         assert!(!call.encrypted);
         assert_eq!(info.slots[0].calls, 1);
+        // frames are counted as mbelib decodes them: with no mbelib there is nothing to count
+        let want = if info.voice_error.is_none() { (18, 0) } else { (0, 0) };
+        assert_eq!((call.frames, call.bad_frames), want, "{:?}", info.voice_error);
         if info.voice_error.is_none() {
             // 18 frames of 20 ms at 48 kHz, give or take the filter's delay
             assert!(audio.len() > 15_000, "{}", audio.len());
