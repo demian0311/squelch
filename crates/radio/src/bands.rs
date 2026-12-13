@@ -101,6 +101,10 @@ impl BandPlan {
             std::fs::write(&path, &merged)?;
             text = merged;
         }
+        if let Some(named) = add_new_names(&text, DEFAULT_BANDS, seen.as_ref()) {
+            std::fs::write(&path, &named)?;
+            text = named;
+        }
         if let Some(renamed) = rename_groups(&text, DEFAULT_BANDS) {
             std::fs::write(&path, &renamed)?;
             text = renamed;
@@ -267,10 +271,53 @@ pub fn edit_file(edit: impl FnOnce(&str) -> Result<String>) -> Result<()> {
     Ok(())
 }
 
-/// `group:<id>` and `band:<id>` for every entry of a bands file, in file order.
+/// `group:<id>`, `band:<id>` and `name:<band id>@<MHz>` for every entry of a bands file, in file order.
 fn default_ids(text: &str) -> Vec<String> {
     let Ok(plan) = BandPlan::parse(text) else { return Vec::new() };
-    plan.groups.iter().map(|g| format!("group:{}", g.id)).chain(plan.bands.iter().map(|b| format!("band:{}", b.id))).collect()
+    let names = plan.bands.iter().flat_map(|b| b.names.iter().map(move |n| name_key(&b.id, n.mhz)));
+    plan.groups.iter().map(|g| format!("group:{}", g.id)).chain(plan.bands.iter().map(|b| format!("band:{}", b.id))).chain(names).collect()
+}
+
+fn name_key(band_id: &str, mhz: f64) -> String {
+    format!("name:{band_id}@{}", (mhz * 1e6).round() / 1e6)
+}
+
+/// Add default `names` that `seen` (what earlier runs offered) does not list to the matching band of
+/// the user's file, in frequency order, so a dial shipped later (2 m FT8, 2026-12-13) reaches a file
+/// that already lists names; a band without `names` takes them all at load (`add_default_names`).
+/// A name the user deleted is not offered again once seen. With no record yet nothing is added.
+/// The first run after names were recorded offers every missing default name once.
+/// Returns the new text, or `None` when nothing changes or the result would not parse.
+pub fn add_new_names(user: &str, defaults: &str, seen: Option<&HashSet<String>>) -> Option<String> {
+    let seen = seen?;
+    let defs: DocumentMut = defaults.parse().ok()?;
+    let mut doc: DocumentMut = user.parse().ok()?;
+    let mut added = false;
+    for d in defs.get("band")?.as_array_of_tables()?.iter() {
+        let (Some(id), Some(wanted)) = (d.get("id").and_then(Item::as_str), d.get("names").and_then(Item::as_array)) else { continue };
+        let Some(list) = doc
+            .get_mut("band")
+            .and_then(Item::as_array_of_tables_mut)
+            .and_then(|bs| bs.iter_mut().find(|b| b.get("id").and_then(Item::as_str) == Some(id)))
+            .and_then(|b| b.get_mut("names"))
+            .and_then(Item::as_array_mut)
+        else {
+            continue;
+        };
+        for v in wanted.iter() {
+            let Some(mhz) = mhz_of(v) else { continue };
+            if seen.contains(&name_key(id, mhz)) || list.iter().any(|u| mhz_of(u).is_some_and(|m| same_mhz(m, mhz))) {
+                continue;
+            }
+            let at = list.iter().position(|u| mhz_of(u).is_some_and(|m| m > mhz)).unwrap_or(list.len());
+            let mut fresh = v.clone();
+            fresh.decor_mut().set_prefix(if list.iter().next().is_some_and(|u| u.decor().prefix().and_then(|p| p.as_str()).is_some_and(|s| s.contains('\n'))) { "\n  " } else { " " });
+            list.insert_formatted(at, fresh);
+            added = true;
+        }
+    }
+    let out = doc.to_string();
+    (added && BandPlan::parse(&out).is_ok()).then_some(out)
 }
 
 /// The text of each `[[group]]` / `[[band]]` table in a file, keyed by kind and id.
@@ -453,6 +500,20 @@ mod tests {
         // with no record yet, a lone missing band is taken as deleted
         let no_cb = DEFAULT_BANDS.replace("id = \"cb\"", "id = \"cb-mine\"");
         assert_eq!(add_new_defaults(&no_cb, DEFAULT_BANDS, None), None);
+    }
+
+    #[test]
+    fn a_name_new_since_the_last_run_joins_a_band_that_lists_names() {
+        let ft8 = "  { mhz = 144.174, name = \"FT8\", mode = \"usb\" },\n";
+        let user = DEFAULT_BANDS.replace(ft8, "");
+        let mut seen: HashSet<String> = default_ids(DEFAULT_BANDS).into_iter().collect();
+        seen.remove("name:2m@144.174");
+        let new = add_new_names(&user, DEFAULT_BANDS, Some(&seen)).unwrap();
+        assert_eq!(new, DEFAULT_BANDS, "in frequency order, written as the defaults write it");
+        assert_eq!(add_new_names(&new, DEFAULT_BANDS, Some(&seen)), None, "second run changes nothing");
+        let all: HashSet<String> = default_ids(DEFAULT_BANDS).into_iter().collect();
+        assert_eq!(add_new_names(&user, DEFAULT_BANDS, Some(&all)), None, "a name the user deleted stays deleted");
+        assert_eq!(add_new_names(&user, DEFAULT_BANDS, None), None, "no record, nothing added");
     }
 
     #[test]
