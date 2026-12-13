@@ -14,7 +14,7 @@ export const GUIDES: Record<string, string> = Object.fromEntries(Object.entries(
 export const DIAGRAMS: Record<string, string> = Object.fromEntries(Object.entries(diagrams).map(([p, s]) => [nameOf(p), s]));
 
 /** The ham bands below the tuner, one guide between them. */
-export const HF_HAM_IDS = ['80m', '40m', '20m'];
+export const HF_HAM_IDS = ['80m', '60m', '40m', '30m', '20m'];
 
 /** The guide a band belongs to: the four EMS bands share one, the aircraft bands share the Airplanes one, the HF ham bands theirs. */
 export function guideFor(bandId: string | null | undefined): string | null {

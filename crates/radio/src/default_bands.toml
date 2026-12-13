@@ -278,6 +278,23 @@ names = [
 ]
 
 [[band]]
+id = "60m"
+group = "ham"
+name = "60 m"
+icon = "wave"
+mode = "usb"
+low_mhz = 5.33
+high_mhz = 5.41
+start_mhz = 5.357
+names = [
+  { mhz = 5.3305, name = "Channel 1" },
+  { mhz = 5.3465, name = "Channel 2" },
+  { mhz = 5.357, name = "FT8" },
+  { mhz = 5.3715, name = "Channel 3" },
+  { mhz = 5.4035, name = "Channel 4" },
+]
+
+[[band]]
 id = "40m"
 group = "ham"
 name = "40 m"
@@ -293,6 +310,21 @@ names = [
   { mhz = 7.078, name = "JS8Call", mode = "usb" },
   { mhz = 7.171, name = "Slow-scan TV" },
   { mhz = 7.290, name = "AM calling", mode = "am" },
+]
+
+[[band]]
+id = "30m"
+group = "ham"
+name = "30 m"
+icon = "wave"
+mode = "usb"
+low_mhz = 10.1
+high_mhz = 10.15
+start_mhz = 10.136
+names = [
+  { mhz = 10.136, name = "FT8" },
+  { mhz = 10.1387, name = "WSPR" },
+  { mhz = 10.140, name = "FT4" },
 ]
 
 [[band]]

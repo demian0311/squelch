@@ -5,7 +5,7 @@ import type { BandPlan } from './api';
 
 describe('band plans', () => {
   it('keeps every plan in order, inside its band, without overlaps', () => {
-    const edges: Record<string, [number, number]> = { '80m': [3.5e6, 4e6], '40m': [7e6, 7.3e6], '20m': [14e6, 14.35e6], '10m': [28e6, 29.7e6], '6m': [50e6, 54e6], '2m': [144e6, 148e6], '70cm': [420e6, 450e6] };
+    const edges: Record<string, [number, number]> = { '80m': [3.5e6, 4e6], '40m': [7e6, 7.3e6], '30m': [10.1e6, 10.15e6], '20m': [14e6, 14.35e6], '10m': [28e6, 29.7e6], '6m': [50e6, 54e6], '2m': [144e6, 148e6], '70cm': [420e6, 450e6] };
     for (const [id, segs] of Object.entries(BAND_PLANS)) {
       const [lo, hi] = edges[id];
       segs.forEach((s, i) => {

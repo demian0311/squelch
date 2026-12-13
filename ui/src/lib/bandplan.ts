@@ -1,5 +1,5 @@
 // What each part of a ham band is for, drawn as the ruler above the waterfall (BandPlanRuler.svelte).
-// Source: the ARRL band plan, https://www.arrl.org/band-plan, read 2026-11-06 (80, 40, 20 m on 2026-11-28). Simplified
+// Source: the ARRL band plan, https://www.arrl.org/band-plan, read 2026-11-06 (80, 40, 20 m on 2026-11-28; 30 m on 2026-12-13). Simplified
 // where the plan nests one use inside another (6 m digital repeaters, 2 m packet channels): the wider use wins.
 // On 80, 40 and 20 m the ARRL lists only a few frequencies, so the blocks between them follow the FCC's split of each
 // band into CW and data below, voice above (47 CFR 97.305(c), 97.301 for 80 m ending at 3.600; read 2026-11-28 on
@@ -49,6 +49,12 @@ export const BAND_PLANS: Record<string, Segment[]> = {
     [7.0, 7.08, 'weak', 'CW', 'usb'],
     [7.08, 7.125, 'data', 'RTTY, data', 'usb'],
     [7.125, 7.3, 'weak', 'SSB voice', 'lsb'],
+  ]),
+  // 30 m: RTTY and data only, no voice (97.305(c)); ARRL lists 10.130-10.140 RTTY, 10.140-10.150 packet.
+  '30m': seg([
+    [10.1, 10.13, 'weak', 'CW', 'usb'],
+    [10.13, 10.14, 'data', 'RTTY, data', 'usb'],
+    [10.14, 10.15, 'data', 'Packet', 'usb'],
   ]),
   '20m': seg([
     [14.0, 14.07, 'weak', 'CW', 'usb'],
