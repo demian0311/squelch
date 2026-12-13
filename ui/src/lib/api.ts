@@ -634,6 +634,16 @@ export const iss = (location: string) => invoke<Iss>('iss', { location });
 
 /** The station's ground track, 45 min back to 100 min ahead. */
 export const issTrack = () => invoke<GroundPoint[]>('iss_track');
+/** One scheduled number-station transmission (`numbers::Event`); `khz` null for a search. */
+export interface NumberEvent {
+  station: string;
+  khz: number | null;
+  mode: string;
+  note: string;
+  /** Unix seconds. */
+  start: number;
+}
+export const numberStations = () => invoke<NumberEvent[]>('number_stations');
 /** One elevation tile (terrarium PNG) as a data URL, or null when neither cached nor downloadable. */
 export interface PlaneInfo {
   known: boolean;

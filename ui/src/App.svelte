@@ -42,6 +42,8 @@
   import { bookingOf, earlyMinutes, followPasses, passWindow, recordSpan, slotWindow, toggleBooking, VOICE_MHZ } from './lib/passbook';
   import * as store from './lib/store';
   import IssMap from './components/IssMap.svelte';
+  import NumberStations from './components/NumberStations.svelte';
+  import { numberNames, numberRows, numbersSummary } from './lib/numbers';
   import RepeaterMap from './components/RepeaterMap.svelte';
   import AircraftMap from './components/AircraftMap.svelte';
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, trailPath, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, trackPath, type Trails } from './lib/adsb';
@@ -176,7 +178,9 @@
   let showSteady = $state(false);
 
   let saved = $derived<Saved[]>(allBookmarks(plan));
-  let named = $derived(namedFrequencies(plan, saved));
+  // number stations name their frequency from an hour before a start to the end of its on-air window (`numberNames`)
+  let numSaved = $state.raw<Saved[]>([]);
+  let named = $derived(numSaved.length ? [...namedFrequencies(plan, saved), ...numSaved.filter((n) => !bookmarkNear(saved, n.mhz * 1e6, 1_000))].sort((a, b) => a.mhz - b.mhz) : namedFrequencies(plan, saved));
   let band = $derived(plan.bands.find((b) => b.id === bandId));
   // All of EMS above the waterfall: the engine hops across it now and then, and a line comes back in the status
   let emsLook = $derived(emsRanges(plan, band));
@@ -487,7 +491,7 @@
       ? []
       : band.id === 'fm'
         ? stripTicks(heard.fm ?? [], saved.filter((x) => x.band.id === 'fm'), startedAt, band.low_mhz * 1e6, band.high_mhz * 1e6)
-        : stripTicks(band.id === 'am' ? amStripStations(amNearby, heard.am ?? []) : (heard[band.id] ?? []), [...(band.names ?? []), ...saved.filter((x) => x.band.id === band!.id)], startedAt, band.low_mhz * 1e6, band.high_mhz * 1e6, AM_SLACK_HZ),
+        : stripTicks(band.id === 'am' ? amStripStations(amNearby, heard.am ?? []) : (heard[band.id] ?? []), [...(band.names ?? []), ...saved.filter((x) => x.band.id === band!.id), ...(band.id === 'sw' ? numSaved : [])], startedAt, band.low_mhz * 1e6, band.high_mhz * 1e6, AM_SLACK_HZ),
   );
 
   function step(dir: 1 | -1) {
@@ -556,6 +560,35 @@
       : `Over ${Math.abs(issHere.lat).toFixed(0)}° ${issHere.lat >= 0 ? 'N' : 'S'}, ${Math.abs(issHere.lon).toFixed(0)}° ${issHere.lon >= 0 ? 'E' : 'W'}` +
           (issLocal ? ' · zoomed to you while it is heard' : issUp ? ' · overhead, nothing heard yet' : ''),
   );
+
+  // ── number stations (Shortwave) ─────────────────
+  // Priyom's calendar, asked for once Shortwave opens and every NUM_RELOAD_MS while it stays open; the shell fetches
+  // stale days itself (`numbers.rs`), so a reload is cheap.
+  const NUM_RELOAD_MS = 30 * 60_000;
+  let numEvents = $state.raw<api.NumberEvent[]>([]);
+  let numLoaded = $state(false);
+  let numFetchedAt = $state<number | null>(null);
+  async function loadNumbers() {
+    try {
+      numEvents = await api.numberStations();
+      numFetchedAt = Date.now() / 1000;
+    } finally {
+      numLoaded = true;
+    }
+  }
+  let onSw = $derived(band?.id === 'sw');
+  $effect(() => {
+    if (!onSw) return;
+    loadNumbers();
+    const t = setInterval(loadNumbers, NUM_RELOAD_MS);
+    return () => clearInterval(t);
+  });
+  let numMinute = $derived(Math.floor(nowS / 60));
+  $effect(() => {
+    const sw = plan.bands.find((b) => b.id === 'sw');
+    numSaved = sw ? numberNames(numEvents, numMinute * 60).map((n) => ({ ...n, band: sw })) : [];
+  });
+  let numRows = $derived(numberRows(numEvents, nowS));
 
   async function loadIss() {
     issTrack = await api.issTrack();
@@ -1084,7 +1117,7 @@
   // ── panels ──────────────────────────────────────────
   // One panel beside the waterfall: the most relevant one. Others that matter right now are tabs in its title.
 
-  type PanelId = 'cw' | 'ft8' | 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
+  type PanelId = 'numbers' | 'cw' | 'ft8' | 'sondes' | 'acars' | 'aircraft' | 'flights' | 'stations' | 'hd' | 'p25' | 'dmr' | 'iss' | 'repeaters' | 'board' | 'activity' | 'channels';
   let panelPick = $state<PanelId | null>(null);
   // every saved frequency, over the waterfall and its panel
   let bookmarksOpen = $state(false);
@@ -1306,6 +1339,7 @@
   let panels = $derived.by(() => {
     const own: PanelId[] = [];
     if (band?.id === 'iss') own.push('iss');
+    if (onSw) own.push('numbers');
     if (cwOn) own.push('cw');
     if ((ft8On || ft8Heard) && !ft8Screen) own.push('ft8');
     if (decoding) own.push('sondes');
@@ -1370,12 +1404,12 @@
     const t = setInterval(load, FLIGHT_REFRESH_MS);
     return () => clearInterval(t);
   });
-  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { cw: 'CW', ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
+  const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { numbers: 'Number stations', cw: 'CW', ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
   const panelTitle = (id: PanelId) => (id === 'board' ? (board?.title ?? 'Channels') : PANEL_TITLE[id]);
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
   const panelHue = (id: PanelId) => (id === 'iss' ? issHue : hue);
   let panelSummary = $derived(
-    panel === 'cw' ? (cw?.tone ? cwSummary(cw.wpm, cw.pitch_hz) : cwSummary(0, 0)) : panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
+    panel === 'numbers' ? numbersSummary(numRows, nowS, numLoaded) : panel === 'cw' ? (cw?.tone ? cwSummary(cw.wpm, cw.pitch_hz) : cwSummary(0, 0)) : panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
   );
 
   let wfSummary = $derived(
@@ -2105,6 +2139,8 @@
             <div class="pbody">
               <DmrPanel {dmr} onFm={() => tuneSaved(tuned, 'nfm')} />
             </div>
+          {:else if panel === 'numbers'}
+            <NumberStations events={numEvents} loaded={numLoaded} fetchedAt={numFetchedAt} now={nowS} site={iss?.site ?? null} {slots} recordingId={onPlan?.slot.id ?? null} tunedHz={tuned} share={panelSplit} onShare={setPanelSplit} onTune={tuneSaved} onSlots={setSlots} onStopRecording={endPlan} onLink={api.openLink} />
           {:else if panel === 'iss'}
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}<div class="mapbox">

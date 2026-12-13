@@ -1,6 +1,6 @@
 # Shortwave
 
-International broadcasters, time signals and utility stations between 2.3 and 14 MHz. The signals bounce off the sky, so what you hear changes with the hour and the season.
+International broadcasters, time signals, number stations and utility stations between 0.5 and 14.4 MHz. The signals bounce off the sky, so what you hear changes with the hour and the season.
 
 ## What you will hear
 
@@ -11,7 +11,13 @@ International broadcasters, time signals and utility stations between 2.3 and 14
 
 ## How this radio reads it
 
-Below 24 MHz the dongle samples the antenna straight (direct sampling), with no tuner gain or filter in front: the antenna sets the level, and a whip hears little. Direct sampling reads true only up to 14.4 MHz, half the dongle's clock, so the 19 m band and everything above it is out of reach; the band here stops at 13.9 MHz. AM is the mode for broadcasters; switch to USB or LSB for voices that sound like ducks.
+Below 24 MHz the dongle samples the antenna straight (direct sampling), with no tuner gain or filter in front: the antenna sets the level, and a whip hears little. Direct sampling reads true only up to 14.4 MHz, half the dongle's clock, so the 19 m band and everything above it is out of reach; the band here stops at 14.4 MHz. AM is the mode for broadcasters; switch to USB or LSB for voices that sound like ducks.
+
+## Number stations
+
+Some stations read out groups of digits, send them in Morse, or send data, at set UTC minutes, and never say who they are. Listeners have traced most of them: [E11 "Oblique"](https://priyom.org/number-stations/english/e11) (a woman reading English) transmits from near Warsaw, [S06 "Russian Man"](https://priyom.org/number-stations/slavic/s06) from Moscow, Orenburg and Chita, [V13 "New Star"](https://priyom.org/number-stations/other/v13) (Mandarin) from Taiwan. A broadcast usually lasts a few minutes.
+
+The Number stations tab beside the waterfall lists what is on air and next, from [Priyom's calendar](https://priyom.org) (CC BY-NC-SA 4.0), fetched while the band is open. A click tunes a station in its mode; the record pill books a recording. Stations above 14.4 MHz are listed but out of reach.
 
 ## Band plan
 

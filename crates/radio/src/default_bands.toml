@@ -57,8 +57,8 @@ group = "listen"
 name = "Shortwave"
 icon = "dish"
 mode = "am"
-low_mhz = 2.3
-high_mhz = 13.9
+low_mhz = 0.5
+high_mhz = 14.4
 start_mhz = 9.6
 names = [
   { mhz = 2.5, name = "WWV time signal" },
