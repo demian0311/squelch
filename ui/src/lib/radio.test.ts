@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Band, BandPlan } from './api';
-import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters } from './radio';
+import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters, antennaMissing, bandNeeds } from './radio';
 import type { Rds, Sonde } from './api';
 import { channelAt, channelList, channelTicks, quietChannels, setRepeaters } from './channels';
 
@@ -394,5 +394,24 @@ describe('readFrequency', () => {
     expect(readFrequency('146.')).toEqual({ hz: 146_000_000 });
     expect(readFrequency('abc')).toEqual({});
     expect(readFrequency('0')).toEqual({});
+  });
+});
+
+describe('antenna', () => {
+  const b = (low_mhz: number, high_mhz: number) => ({ id: 'x', group: 'g', name: 'x', icon: 'x', mode: 'am' as const, low_mhz, high_mhz, start_mhz: low_mhz, bookmarks: [] });
+  it('splits bands at 24 MHz, where the dongle switches to direct sampling', () => {
+    expect(bandNeeds(b(0.53, 1.71))).toBe('hf');
+    expect(bandNeeds(b(7, 7.3))).toBe('hf');
+    expect(bandNeeds(b(26.96, 27.41))).toBe('vhf');
+    expect(bandNeeds(b(144, 148))).toBe('vhf');
+    expect(bandNeeds(b(20, 30))).toBeNull();
+  });
+  it('shrinks only what the connected antenna cannot hear', () => {
+    expect(antennaMissing(b(7, 7.3), 'vhf')).toBe('hf');
+    expect(antennaMissing(b(144, 148), 'hf')).toBe('vhf');
+    expect(antennaMissing(b(144, 148), 'vhf')).toBeNull();
+    expect(antennaMissing(b(7, 7.3), 'both')).toBeNull();
+    expect(antennaMissing(b(7, 7.3), null)).toBeNull();
+    expect(antennaMissing(b(20, 30), 'hf')).toBeNull();
   });
 });

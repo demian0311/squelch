@@ -26,8 +26,11 @@
     settingsOpen: boolean;
     onSettings: () => void;
     settings: Snippet;
+    /** Per band: the antenna it needs that isn't connected. Such a band takes a single short line. */
+    needs?: (b: Band) => 'hf' | 'vhf' | null;
   }
-  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, bookmarksOpen, bookmarkCount, onBookmarks, recordingsOpen, recordingCount, onRecordings, settingsOpen, onSettings, settings }: Props = $props();
+  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, bookmarksOpen, bookmarkCount, onBookmarks, recordingsOpen, recordingCount, onRecordings, settingsOpen, onSettings, settings, needs = () => null }: Props = $props();
+  const NEEDS = { hf: 'needs an HF antenna (long wire)', vhf: 'needs a VHF/UHF antenna (whip)' };
 
   let folded = $state<Record<string, boolean>>({});
 
@@ -80,7 +83,8 @@
         {/if}
         {#each g.bands as { band, key } (band.id)}
           {#if !open || !folded[g.id] || band.id === current}
-            <button class="band" class:sel={band.id === current} class:outside={band.id === current && outside} onclick={() => onPick(band)} title={marks[band.id] ? `${marks[band.id].title} · ${range(band)}` : `${band.name} · ${range(band)}`} aria-label={marks[band.id]?.live ? `${band.name}, overhead now` : band.name}>
+            {@const need = band.id === current ? null : needs(band)}
+            <button class="band" class:small={need} class:sel={band.id === current} class:outside={band.id === current && outside} onclick={() => onPick(band)} title={`${marks[band.id] ? `${marks[band.id].title} · ${range(band)}` : `${band.name} · ${range(band)}`}${need ? ` · ${NEEDS[need]}` : ''}`} aria-label={marks[band.id]?.live ? `${band.name}, overhead now` : band.name}>
               <span class="icon" class:txt={bandShort(band)}>
                 {#if bandShort(band)}{bandShort(band)}{:else}<Icon name={band.icon} size={18} />{/if}
                 {#if marks[band.id]?.live}<span class="live"></span>{/if}
@@ -88,7 +92,7 @@
               {#if open}
                 <span class="text">
                   <span class="name">{band.name}</span>
-                  <span class="range mono">{marks[band.id]?.line ?? band.sub ?? range(band)}</span>
+                  {#if !need}<span class="range mono">{marks[band.id]?.line ?? band.sub ?? range(band)}</span>{/if}
                 </span>
                 <span class="key mono">{key}</span>
               {/if}
@@ -201,6 +205,31 @@
     background: transparent;
     color: var(--fg);
     text-align: left;
+  }
+  /* a band the connected antenna can't hear: one short, dimmed line, still one click away */
+  .band.small {
+    min-height: 24px;
+    padding-block: 1px;
+    color: var(--fg-dim, var(--fg));
+    opacity: 0.6;
+  }
+  .band.small:hover {
+    opacity: 1;
+  }
+  .band.small .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .band.small .icon :global(svg) {
+    width: 13px;
+    height: 13px;
+  }
+  .band.small .icon.txt {
+    font-size: 8px;
+  }
+  .band.small .name {
+    font-size: 0.9em;
+    font-weight: 400;
   }
   nav.closed .band {
     justify-content: center;

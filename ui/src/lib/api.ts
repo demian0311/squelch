@@ -491,6 +491,9 @@ export interface Row {
 
 export type Theme = Record<string, string>;
 
+/** `hf`: a long wire, hears below 24 MHz. `vhf`: a whip, hears 24 MHz and up. `both`: a wideband antenna. */
+export type Antenna = 'hf' | 'vhf' | 'both';
+
 /** settings.toml; a missing key takes the app's default. */
 export interface Settings {
   location?: string | null;
@@ -498,6 +501,8 @@ export interface Settings {
   /** Set by hand; without it the measured error applies. */
   crystal_ppm?: number | null;
   show_dead_air?: boolean | null;
+  /** Which bands the connected antenna hears; missing means both. */
+  antenna?: Antenna | null;
   /** `cpu` forces the 2D renderer, to check it on a machine that has WebGL. */
   waterfall?: string | null;
 }

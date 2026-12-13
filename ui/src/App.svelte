@@ -4,7 +4,7 @@
   import * as api from './lib/api';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
-  import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
+  import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
   import { apply as applyTheme, groupHue, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
@@ -140,6 +140,12 @@
   // bookmarks keep the two EMS bands apart; the rail and its shortcuts show one entry
   let bookmarkPlan = $derived(oneAirplanes(showDeadAir ? plan : withoutDeadAir(plan)));
   let railPlan = $derived(oneEms(bookmarkPlan));
+  // bands the connected antenna can't hear shrink to one line on the rail; none are hidden
+  let antenna = $state<api.Antenna>(store.getSettings().antenna ?? 'both');
+  function setAntenna(a: api.Antenna) {
+    antenna = a;
+    store.setSetting('antenna', a === 'both' ? null : a);
+  }
   function toggleDeadAir() {
     showDeadAir = !showDeadAir;
     store.setSetting('show_dead_air', showDeadAir);
@@ -319,6 +325,8 @@
   });
 
   let outside = $derived(!!band && (tuned < band.low_mhz * 1e6 || tuned > band.high_mhz * 1e6));
+  // the current band is one the connected antenna can't hear: a hint by the frequency points at Settings
+  let antennaNeed = $derived(band ? antennaMissing(band, antenna) : null);
 
   function pickBand(picked: Band) {
     // the one EMS entry goes back to the side of EMS last tuned
@@ -1119,6 +1127,7 @@
     const s = f.settings;
     squelch = s.squelch ?? DEFAULT_SQUELCH;
     showDeadAir = s.show_dead_air ?? false;
+    antenna = s.antenna ?? 'both';
     ppmByHand = s.crystal_ppm != null;
     if (s.crystal_ppm != null) ppm = s.crystal_ppm;
     if ((s.location ?? '') !== location) setLocation(s.location ?? '');
@@ -1672,7 +1681,7 @@
 
 <div class="app" style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
-    <BandRail plan={railPlan} current={bookmarksOpen || recordingsOpen ? null : railId(railPlan, bandId)} {recordingsOpen} recordingCount={recordingsList.length} onRecordings={() => (recordingsOpen ? (leaveRecordings()) : openRecordings())} {bookmarksOpen} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} onBookmarks={() => { leaveRecordings(); guideOpen = false; bookmarksOpen = !bookmarksOpen; }} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} {settingsOpen} onSettings={() => (settingsOpen = !settingsOpen)} {settings} />
+    <BandRail plan={railPlan} current={bookmarksOpen || recordingsOpen ? null : railId(railPlan, bandId)} {recordingsOpen} recordingCount={recordingsList.length} onRecordings={() => (recordingsOpen ? (leaveRecordings()) : openRecordings())} {bookmarksOpen} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} onBookmarks={() => { leaveRecordings(); guideOpen = false; bookmarksOpen = !bookmarksOpen; }} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} {settingsOpen} onSettings={() => (settingsOpen = !settingsOpen)} {settings} needs={(b) => antennaMissing(b, antenna)} />
   {/if}
 
   <div class="right">
@@ -1686,7 +1695,8 @@
         {:else}
           <button class="digits mono" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}><em>{fmtHz(shownHz).split('.')[0]}</em>.{fmtHz(shownHz).split('.').slice(1).join('.')}</button>
           <span class="unit mono">MHz</span>
-          {#if outside}<span class="outside mono">outside {band?.name}</span>{/if}
+          {#if outside}<span class="outside mono">outside {band?.name}</span>
+          {:else if antennaNeed}<button class="outside mono hint" onclick={() => (settingsOpen = true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
         {/if}
       </div>
       <div class="now">
@@ -2217,6 +2227,15 @@
           ? 'Measured earlier. A few seconds on a strong FM station measures it again.'
           : 'Not measured yet. A few seconds on a strong FM station measures it.'} Every dongle's clock runs a little off; this is the correction.</small>
   </label>
+  <label class="field">
+    <span class="lbl"><Icon name="tower" size={14} />Antenna</span>
+    <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
+      <option value="both">Both, or not sure</option>
+      <option value="vhf">VHF/UHF whip (24 MHz and up)</option>
+      <option value="hf">HF long wire (below 24 MHz)</option>
+    </select>
+    <small>Bands the antenna can't hear shrink to one line in the band list. They still tune with a click.</small>
+  </label>
   <label class="field toggle">
     <span>Show quiet bands<small>Data and tracking, MURS, railroad, military aircraft and ham except 2 m and 70 cm: bands that have given us nothing so far</small></span>
     <input type="checkbox" checked={showDeadAir} onchange={toggleDeadAir} />
@@ -2326,6 +2345,11 @@
     color: var(--yellow);
     font-size: 11px;
     white-space: nowrap;
+  }
+  .outside.hint {
+    background: transparent;
+    font-family: var(--mono);
+    cursor: pointer;
   }
   .unit {
     color: var(--fg-dim);

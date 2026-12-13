@@ -1,6 +1,6 @@
 // Pure helpers: frequency text, band lookup, labelling detected signals and placing their cards.
 import { ACARS_CENTRE_HZ } from './acars';
-import type { Band, BandPlan, Bookmark, Detected, Mode, Rds, Sonde } from './api';
+import type { Antenna, Band, BandPlan, Bookmark, Detected, Mode, Rds, Sonde } from './api';
 import { segmentAt } from './bandplan';
 import { channelAt } from './channels';
 
@@ -88,6 +88,22 @@ export interface Saved extends Bookmark {
  * `keep` are in such a group but do have signals: both aircraft decoders, heard live 2026-11-02.
  */
 export const DEAD_AIR = { groups: ['data'], bands: ['rail', 'mil', 'murs', '10m', '6m', '125', '33cm', '23cm'], keep: ['adsb', 'acars'] };
+
+/** Where the dongle switches to direct sampling, its HF antenna path (`device::DIRECT_BELOW_HZ`). */
+export const HF_BELOW_MHZ = 24;
+
+/** The kind of antenna a band needs, or null when it reaches both sides of the split. */
+export function bandNeeds(b: Band): 'hf' | 'vhf' | null {
+  if (b.high_mhz <= HF_BELOW_MHZ) return 'hf';
+  if (b.low_mhz >= HF_BELOW_MHZ) return 'vhf';
+  return null;
+}
+
+/** The antenna this band needs, when the connected one can't hear it; null when it can. */
+export function antennaMissing(b: Band, antenna: Antenna | null | undefined): 'hf' | 'vhf' | null {
+  const need = bandNeeds(b);
+  return need && antenna && antenna !== 'both' && antenna !== need ? need : null;
+}
 
 /** The band list without the dead-air bands, and without any group left empty. */
 export function withoutDeadAir(plan: BandPlan): BandPlan {
