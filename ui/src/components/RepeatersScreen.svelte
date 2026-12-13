@@ -3,6 +3,7 @@
   // what goes on: the ruler shows where the capture sits, the row's place says whether it is heard, the
   // glyph and the level bar say what it carries, and the open row holds the squelch mark and the facts.
   import MapSplit from './MapSplit.svelte';
+  import MiniWaterfall from './MiniWaterfall.svelte';
   import type { Snippet } from 'svelte';
   import { fmtMHz } from '../lib/radio';
   import { shortAgo, type RepRow } from '../lib/repscreen';
@@ -23,8 +24,11 @@
     share: number;
     onShare: (share: number, save: boolean) => void;
     map: Snippet;
+    /** the radio's waterfall, a strip under the list; a click there opens it whole */
+    waterfall?: Snippet;
+    onSeeRadio?: () => void;
   }
-  let { rows, band, capture, squelch, meterDb, onSquelch, onRow, map, share, onShare }: Props = $props();
+  let { rows, band, capture, squelch, meterDb, onSquelch, onRow, map, share, onShare, waterfall, onSeeRadio }: Props = $props();
 
   const STATE_ICON = { playing: 'speaker', talking: 'zap', under: 'mute', quiet: 'quiet', away: 'arrowRight' } as const;
   let heard = $derived(rows.filter((r) => r.p.reach && r.heard));
@@ -129,6 +133,7 @@
           <p class="empty">No repeater this radio can play is listed near you on this band.</p>
         {/if}
       </div>
+      {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} onOpen={onSeeRadio} />{/if}
     </div>
 {/snippet}
 {#snippet mapCell()}
@@ -213,6 +218,7 @@
     opacity: 0.35;
   }
   .rows {
+    flex: 1;
     min-height: 0;
     overflow: auto;
     display: flex;

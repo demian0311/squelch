@@ -7,6 +7,8 @@
   import Ft8Map from './Ft8Map.svelte';
   import Ft8StationCard from './Ft8Station.svelte';
   import MapSplit from './MapSplit.svelte';
+  import MiniWaterfall from './MiniWaterfall.svelte';
+  import type { Snippet } from 'svelte';
 
   interface Props {
     /** the list after the filter */
@@ -25,8 +27,11 @@
     hue: string;
     share: number;
     onShare: (v: number, save: boolean) => void;
+    /** the radio's waterfall, a strip under the list; a click there opens it whole */
+    waterfall?: Snippet;
+    onSeeRadio?: () => void;
   }
-  let { list, all, stations, squares, site, newest, filter, onFilter, show, onShow, hue, share, onShare }: Props = $props();
+  let { list, all, stations, squares, site, newest, filter, onFilter, show, onShow, hue, share, onShare, waterfall, onSeeRadio }: Props = $props();
 
   let call = $derived(filter && 'call' in filter ? filter.call : null);
   let square = $derived(filter && 'square' in filter ? filter.square : null);
@@ -53,7 +58,10 @@
   </div>
 {/snippet}
 {#snippet rowsCell()}
-  <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} />
+  <div class="rows">
+    <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} />
+    {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} onOpen={onSeeRadio} />{/if}
+  </div>
 {/snippet}
 
 <div class="ft8" style:--pane={hue}>
@@ -70,6 +78,15 @@
     padding: 14px 18px;
     background: var(--bg);
     overflow: hidden;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .rows > :global(:first-child) {
+    flex: 1;
   }
   .map {
     position: relative;

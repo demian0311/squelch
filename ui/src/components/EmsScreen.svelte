@@ -3,6 +3,8 @@
   // this tower is worth waiting on, the tower as a board of channels, ten minutes of calls, then the talkgroups.
   // Covers `main` on the EMS bands; App owns the radio. Mockup 2026-11-05: https://claude.ai/artifact/SNURAma44ZLDBp4hdziFgk
   import Icon from './Icon.svelte';
+  import MiniWaterfall from './MiniWaterfall.svelte';
+  import type { Snippet } from 'svelte';
   import Steps, { type Step } from './Steps.svelte';
   import Talkgroups from './Talkgroups.svelte';
   import type { P25, P25Talkgroup } from '../lib/api';
@@ -22,6 +24,8 @@
     onSkip: (group: number) => void;
     onOtherBand: () => void;
     onSeeRadio: () => void;
+    /** the radio's waterfall, a strip at the foot; a click there opens it whole */
+    waterfall?: Snippet;
     /** The look's kept lines, newest first: where plain voice is found. */
     lines: LookLine[];
     /** Named frequencies, for the national interoperability channels. */
@@ -31,7 +35,7 @@
     onListen: (hz: number) => void;
     onTowers: () => void;
   }
-  let { p25, picks, lockSecs, rows, fold, otherBand, onHold, onSkip, onOtherBand, onSeeRadio, lines, named, analog, onListen, onTowers }: Props = $props();
+  let { p25, picks, lockSecs, rows, fold, otherBand, onHold, onSkip, onOtherBand, onSeeRadio, waterfall, lines, named, analog, onListen, onTowers }: Props = $props();
   let voices = $derived(voiceHeard(lines));
   /** A name within half a channel of the frequency. */
   const nameOf = (hz: number) => named.find((n) => Math.abs(n.mhz * 1e6 - hz) <= 7_000)?.name ?? null;
@@ -153,7 +157,11 @@
       {/if}
     </div>
   </div>
-  <p class="foot"><button class="link" onclick={onSeeRadio} title="The waterfall and the whole band. A click there tunes by hand and leaves the tower.">See the radio</button> · the waterfall</p>
+  {#if waterfall}
+    <MiniWaterfall {waterfall} onOpen={onSeeRadio} />
+  {:else}
+    <p class="foot"><button class="link" onclick={onSeeRadio} title="The waterfall and the whole band. A click there tunes by hand and leaves the tower.">See the radio</button> · the waterfall</p>
+  {/if}
 </div>
 
 <style>
