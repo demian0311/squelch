@@ -1093,6 +1093,11 @@
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
   let wfMini = $derived((ft8Screen || repScreen || emsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
+  // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
+  // (above the dial) at the narrowest view, else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
+  const MINI_SPAN_HZ = 200_000;
+  let miniMid = $derived(ft8Screen ? tuned + 1_500 : tuned);
+  let miniHalf = $derived((ft8Screen ? MIN_SPAN : MINI_SPAN_HZ) / 2);
   let guideDoc = $derived.by(() => {
     const id = guideFor(bandId);
     return id ? guide(id) : null;
@@ -1769,19 +1774,25 @@
             {/if}
           {:else if ft8On && iss?.site && !bookmarksOpen}
             {#if ft8Screen}
-              <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the FT8 messages"><Icon name="waterfall" size={14} />See the radio</button>
+              {#if !wfMini}
+                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the FT8 messages"><Icon name="waterfall" size={14} />See the radio</button>
+              {/if}
             {:else}
               <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="map" size={14} />Back to the map</button>
             {/if}
           {:else if repReachKm !== undefined && iss?.site && !bookmarksOpen}
             {#if repScreen}
-              <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
+              {#if !wfMini}
+                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
+              {/if}
             {:else}
               <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="tower" size={14} />Back to the repeaters</button>
             {/if}
           {:else if isEms(band) && !bookmarksOpen}
             {#if emsScreen}
-              <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
+              {#if !wfMini}
+                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
+              {/if}
             {:else}
               <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="tower" size={14} />Back to the tower</button>
             {/if}
@@ -1814,8 +1825,8 @@
     {#snippet wfView()}
       <Waterfall
         bind:this={waterfall}
-        vs={airWatching ? airVs : vs}
-        ve={airWatching ? airVe : ve}
+        vs={airWatching ? airVs : wfMini ? miniMid - miniHalf : vs}
+        ve={airWatching ? airVe : wfMini ? miniMid + miniHalf : ve}
         {rate}
         {stops}
         {tuned}
@@ -1824,7 +1835,7 @@
         colors={wfColors}
         onTune={(hz, pxHz) => tuneClick(snapTune(hz, status?.signals ?? [], named, pxHz, mode, band?.id))}
         onView={(a, b) => {
-          if (airWatching) return;
+          if (airWatching || wfMini) return;
           cancelAnimationFrame(slideFrame);
           setView(a, b);
         }}

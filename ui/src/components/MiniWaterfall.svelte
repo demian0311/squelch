@@ -14,7 +14,6 @@
 <div class="mini">
   {@render waterfall()}
   <button type="button" class="open" onclick={onOpen} title="Open the waterfall and the whole band" aria-label="Open the waterfall">
-    <span>Waterfall · click to open</span>
   </button>
 </div>
 
@@ -43,12 +42,5 @@
   .open:focus-visible {
     outline: 2px solid var(--pane, var(--accent));
     outline-offset: -2px;
-  }
-  .open span {
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
-    font-size: 12px;
-    color: var(--fg);
-    background: color-mix(in srgb, var(--bg-darker) 82%, transparent);
   }
 </style>
