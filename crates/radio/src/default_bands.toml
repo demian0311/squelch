@@ -354,6 +354,7 @@ low_mhz = 144.0
 high_mhz = 148.0
 start_mhz = 146.52
 names = [
+  { mhz = 144.174, name = "FT8", mode = "usb" },
   { mhz = 144.390, name = "APRS" },
   { mhz = 145.800, name = "Space station" },
   { mhz = 146.520, name = "Simplex calling" },
