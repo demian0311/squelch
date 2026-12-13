@@ -325,6 +325,7 @@ high_mhz = 29.7
 start_mhz = 28.4
 names = [
   { mhz = 28.074, name = "FT8" },
+  { mhz = 28.180, name = "FT4" },
   { mhz = 28.400, name = "Voice calling" },
   { mhz = 29.600, name = "FM calling", mode = "nfm" },
 ]
@@ -341,6 +342,8 @@ start_mhz = 50.2
 names = [
   { mhz = 50.125, name = "Voice calling" },
   { mhz = 50.313, name = "FT8" },
+  { mhz = 50.318, name = "FT4" },
+  { mhz = 50.323, name = "FT8" },
   { mhz = 52.525, name = "FM simplex", mode = "nfm" },
 ]
 
@@ -354,6 +357,7 @@ low_mhz = 144.0
 high_mhz = 148.0
 start_mhz = 146.52
 names = [
+  { mhz = 144.170, name = "FT4", mode = "usb" },
   { mhz = 144.174, name = "FT8", mode = "usb" },
   { mhz = 144.390, name = "APRS" },
   { mhz = 145.800, name = "Space station" },
