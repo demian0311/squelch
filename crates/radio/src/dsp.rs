@@ -204,6 +204,8 @@ pub struct Decimator<T> {
     factor: usize,
     /// inputs taken since the last kept one
     phase: usize,
+    // read only on x86_64, where the AVX2 kernels exist
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     avx: bool,
     _t: std::marker::PhantomData<T>,
 }
@@ -333,6 +335,7 @@ impl Decimate<C32> {
 pub struct Mixer {
     phase: f64,
     step: f64,
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     avx: bool,
 }
 
