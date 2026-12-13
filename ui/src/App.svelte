@@ -23,6 +23,7 @@
   import { BAND_PLANS } from './lib/bandplan';
   import EmsStrip from './components/EmsStrip.svelte';
   import { addLine, emsRanges, isEms, oneEms, railId, type LookLine } from './lib/ems';
+  import { bandBlurb, railGroups } from './lib/nav';
   import StationList from './components/StationList.svelte';
   import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, noteCarriers, withAmNames, dialRows, localName, localStations, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
   import Pane from './components/Pane.svelte';
@@ -269,7 +270,7 @@
 
   function tuneTo(hz: number, keepMode = false) {
     // anything tuning by hand while the planes screen owns the radio means they want the radio
-    if (airWatching) seeRadio = true;
+    if (airWatching) rememberView('radio');
     tuned = Math.round(hz);
     if (tuned < vs || tuned > ve) {
       // `span` follows `vs`: read once, or a long jump turns the view backwards
@@ -335,9 +336,7 @@
   function pickBand(picked: Band) {
     // the one EMS entry goes back to the side of EMS last tuned
     const b = isEms(picked) ? (plan.bands.find((x) => x.id === emsSide) ?? picked) : picked;
-    bookmarksOpen = false;
-    leaveRecordings();
-    seeRadio = false;
+    closeYours();
     airListen = null;
     bandId = b.id;
     panelPick = null;
@@ -634,7 +633,7 @@
   let locationInput = $state<HTMLInputElement | undefined>();
   /** The map title's pin: Settings, with the location ready to type over. */
   async function changeLocation() {
-    settingsOpen = true;
+    openYours('settings', true);
     await tick();
     locationInput?.focus({ preventScroll: true });
     locationInput?.select();
@@ -653,8 +652,7 @@
   // ── aircraft messages ───────────────────────────
 
   // The Airplanes screen, on the voice band's entry. Watching, the dongle takes turns between planes and messages;
-  // listening, it sits on one channel and the screen says the map is paused; `seeRadio` is the ordinary voice band.
-  let seeRadio = $state(false);
+  // listening, it sits on one channel and the screen says the map is paused; the Radio view is the ordinary voice band.
   let airListen = $state<Talk | null>(null);
   /** What the channel has given since Listen: the squelch opening is a call. The screen's strip and the sub-line say it. */
   let airHearing = $state<Hearing>({ talking: false, calls: 0, lastAt: null });
@@ -664,12 +662,67 @@
     if (open && !h.talking) airHearing = { talking: true, calls: h.calls + 1, lastAt: Date.now() };
     else if (!open && h.talking) airHearing = { ...h, talking: false };
   });
-  let planesScreen = $derived(band?.id === 'air' && !seeRadio);
-  // The EMS screen: the receiver's steps, a verdict, the tower's channels and the talkgroups; `seeRadio` is the waterfall.
-  let emsScreen = $derived(isEms(band) && !seeRadio);
+  // ── views ───────────────────────────────────────
+  // Every band has the same bar of views under the top bar: its own screen when it has one (Map, Towers, Repeaters,
+  // FT8 map), Radio (the waterfall and its panel) and About (the guide). The view is the user's: it is remembered per
+  // band and nothing switches it by itself. Esc goes from Radio back to the band's own screen.
+  type BandView = 'air' | 'ems' | 'rep' | 'ft8' | 'radio';
+  const VIEW_TAB: Record<BandView, { name: string; icon: string; tip: string }> = {
+    air: { name: 'Map', icon: 'map', tip: 'Planes overhead on a map, their messages, and the channels pilots talk on' },
+    ems: { name: 'Towers', icon: 'tower', tip: 'The receiver finds the trunked system, reads it and follows calls' },
+    rep: { name: 'Repeaters', icon: 'tower', tip: 'Every repeater near you, nearest first; whoever talks plays' },
+    ft8: { name: 'FT8 map', icon: 'map', tip: 'Hams around the world sending FT8, on a globe; tunes the FT8 frequency' },
+    radio: { name: 'Radio', icon: 'waterfall', tip: 'The waterfall: every signal in the band, click one to listen' },
+  };
+  let viewBy = $state<Record<string, BandView>>(store.getState('view', {}));
+  let viewKey = $derived(railId(railPlan, bandId) ?? '');
+  /** The band as the band list shows it: one Airplanes, one EMS. */
+  let railBand = $derived(railPlan.bands.find((b) => b.id === viewKey) ?? band ?? null);
+  let bandViews = $derived.by<BandView[]>(() => {
+    const out: BandView[] = [];
+    if (band?.id === 'air') out.push('air');
+    if (isEms(band)) out.push('ems');
+    if (repReachKm !== undefined) out.push('rep');
+    if (ft8DialList.length) out.push('ft8');
+    out.push('radio');
+    return out;
+  });
+  /** What a view needs before it can show: a location for the maps, the FT8 dial tuned for FT8. */
+  function viewReady(v: BandView): boolean {
+    if ((v === 'rep' || v === 'ft8') && !iss?.site) return false;
+    if (v === 'ft8' && !ft8On) return false;
+    return bandViews.includes(v);
+  }
+  // a band opens on its own screen, except FT8, which needs a tune first
+  let wantView = $derived<BandView>(viewBy[viewKey] ?? (bandViews[0] === 'ft8' ? 'radio' : bandViews[0]));
+  let view = $derived<BandView>(viewReady(wantView) ? wantView : 'radio');
+  let seeRadio = $derived(view === 'radio');
+  /** The band's own screen, where Esc goes back to from Radio. */
+  let homeView = $derived<BandView>(bandViews.find((v) => v !== 'radio' && v !== 'ft8' && viewReady(v)) ?? 'radio');
+  function rememberView(v: BandView) {
+    viewBy = { ...viewBy, [viewKey]: v };
+    store.setState('view', viewBy);
+  }
+  /** A click on a view's tab: closes your own screens, and does what the view needs first. */
+  function showView(v: BandView) {
+    closeYours();
+    if ((v === 'rep' || v === 'ft8') && !iss?.site) {
+      changeLocation();
+      return;
+    }
+    if (v === 'ft8' && !ft8On) {
+      const dial = ft8DialList.find((d) => d.mode === 'ft8') ?? ft8DialList[0];
+      if (dial) tuneSaved(dial.hz, 'usb');
+    }
+    if (v === 'air') airListen = null;
+    rememberView(v);
+  }
+  let planesScreen = $derived(view === 'air');
+  // The EMS screen: the receiver's steps, a verdict, the tower's channels and the talkgroups.
+  let emsScreen = $derived(view === 'ems');
   // The Repeaters screen: every repeater in reach as a row, every one in the capture heard at once, the held one or
-  // whoever talks first plays; `seeRadio` is the waterfall. Issue #34, mockup https://claude.ai/artifact/P4XjQ1zc3Bg5BS71oJxeFM
-  let repScreen = $derived(repReachKm !== undefined && !!iss?.site && !seeRadio);
+  // whoever talks first plays. Issue #34, mockup https://claude.ai/artifact/P4XjQ1zc3Bg5BS71oJxeFM
+  let repScreen = $derived(view === 'rep');
   let repShown = $derived(repPoints.filter((p) => p.km <= WIDEST_KM));
   /** Where the capture sits while the screen is open: over the most repeaters, or over a clicked row. */
   let repCentre = $state<number | null>(null);
@@ -875,14 +928,8 @@
     ft8Share = v;
     if (save) store.setState('ft8.split', v);
   }
-  // FT8 with a location is a screen: the map over `main`, like the Repeaters screen; `seeRadio` is the waterfall
-  let ft8Screen = $derived(ft8On && !!iss?.site && !seeRadio);
-  // reaching the FT8 frequency opens the map, however it was reached
-  let ft8Was = false;
-  $effect(() => {
-    if (ft8On && !ft8Was) untrack(() => (seeRadio = false));
-    ft8Was = ft8On;
-  });
+  // FT8 with a location is a screen: the map over `main`, like the Repeaters screen; the band bar's FT8 map tab opens it
+  let ft8Screen = $derived(view === 'ft8');
 
   // ── aircraft ────────────────────────────────────
 
@@ -1123,6 +1170,24 @@
   let bookmarksOpen = $state(false);
   // the category's guide (`?`), under the top bar; it follows the rail while open
   let guideOpen = $state(false);
+  // Your own screens, at the foot of the band list: one at a time, over the band's view, which stays as it was.
+  type Yours = 'recordings' | 'bookmarks' | 'settings';
+  let yours = $derived<Yours | null>(bookmarksOpen ? 'bookmarks' : recordingsOpen ? 'recordings' : settingsOpen ? 'settings' : null);
+  function closeYours() {
+    bookmarksOpen = false;
+    settingsOpen = false;
+    guideOpen = false;
+    leaveRecordings();
+  }
+  /** Opens one of your screens; a second click on the open one goes back to the band. */
+  function openYours(y: Yours, stay = false) {
+    const was = yours === y;
+    closeYours();
+    if (was && !stay) return;
+    if (y === 'bookmarks') bookmarksOpen = true;
+    else if (y === 'recordings') openRecordings();
+    else settingsOpen = true;
+  }
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
   let wfMini = $derived((ft8Screen || repScreen || emsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
@@ -1146,6 +1211,7 @@
   function toggleGuide() {
     if (!guideOpen) {
       bookmarksOpen = false;
+      settingsOpen = false;
       leaveRecordings();
     }
     guideOpen = !guideOpen;
@@ -1542,13 +1608,14 @@
   function openRecordings(file: string | null = null) {
     recFocus = file;
     bookmarksOpen = false;
+    settingsOpen = false;
     guideOpen = false;
     recordingsOpen = true;
     loadRecordings();
   }
   /** Closes the screen; a recording playing pauses where it is, and the live sound comes back. */
   function leaveRecordings() {
-    if (play && !play.paused) api.playPause(true);
+    if (recordingsOpen && play && !play.paused) api.playPause(true);
     recordingsOpen = false;
   }
   async function removeRecording(file: string) {
@@ -1583,7 +1650,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-    const keyed = railPlan.groups.flatMap((g) => railPlan.bands.filter((b) => b.group === g.id)).slice(0, 9);
+    const keyed = railGroups(railPlan).flatMap((g) => g.bands).slice(0, 9);
     if (/^[1-9]$/.test(e.key) && keyed[+e.key - 1]) pickBand(keyed[+e.key - 1]);
     else if (repScreen && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) repStepHold(e.key === 'ArrowRight' ? 1 : -1);
     else if (e.key === 'ArrowRight') step(1);
@@ -1594,14 +1661,8 @@
     else if (e.key === '=' || e.key === '+') zoom(1 / 1.5);
     else if (e.key === 'f') toggleMax('panel');
     else if (e.key === 't') startTyping();
-    else if (e.key === 'b') {
-      leaveRecordings();
-      guideOpen = false;
-      bookmarksOpen = !bookmarksOpen;
-    } else if (e.key === 'r') {
-      if (recordingsOpen) leaveRecordings();
-      else openRecordings();
-    }
+    else if (e.key === 'b') openYours('bookmarks');
+    else if (e.key === 'r') openYours('recordings');
     else if (e.key === '?') toggleGuide();
     else if (e.key === 'p' && hasPlan) togglePlan();
     else if (e.key === 'F11') toggleFull();
@@ -1611,8 +1672,11 @@
     else if (e.key === 'Escape' && recordingsOpen) leaveRecordings();
     else if (e.key === 'Escape' && recOwns) api.playRecording(null);
     else if (e.key === 'Escape' && maxPane) maxed = null;
+    // back one step more: from Radio to the band's own screen
+    else if (e.key === 'Escape' && view === 'radio' && homeView !== 'radio') showView(homeView);
     else if (e.key === ' ') togglePlay();
-    else if (e.key === 's') settingsOpen = !settingsOpen;
+    else if (e.key === 's') openYours('settings');
+    else if (e.key === 'v') showView(bandViews[(bandViews.indexOf(view) + 1) % bandViews.length]);
     else return;
     e.preventDefault();
   }
@@ -1731,7 +1795,7 @@
 
 <div class="app" style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
-    <BandRail plan={railPlan} current={bookmarksOpen || recordingsOpen ? null : railId(railPlan, bandId)} {recordingsOpen} recordingCount={recordingsList.length} onRecordings={() => (recordingsOpen ? (leaveRecordings()) : openRecordings())} {bookmarksOpen} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} onBookmarks={() => { leaveRecordings(); guideOpen = false; bookmarksOpen = !bookmarksOpen; }} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} {settingsOpen} onSettings={() => (settingsOpen = !settingsOpen)} {settings} needs={(b) => antennaMissing(b, antenna)} />
+    <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} />
   {/if}
 
   <div class="right">
@@ -1746,14 +1810,13 @@
           <button class="digits mono" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}><em>{fmtHz(shownHz).split('.')[0]}</em>.{fmtHz(shownHz).split('.').slice(1).join('.')}</button>
           <span class="unit mono">MHz</span>
           {#if outside}<span class="outside mono">outside {band?.name}</span>
-          {:else if antennaNeed}<button class="outside mono hint" onclick={() => (settingsOpen = true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
+          {:else if antennaNeed}<button class="outside mono hint" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
         {/if}
       </div>
       <div class="now">
         <span class="titleline">
           <span class="title">{typing ? 'Type a frequency' : nowTitle}</span>
           <button class="keep" class:on={tunedMark} aria-pressed={!!tunedMark} disabled={!tunedMark && !bandAt(plan, tuned)} onclick={toggleBookmark} aria-label={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency'} title={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency (b lists them all)'}><Icon name="bookmark" size={14} filled={!!tunedMark} /></button>
-          <button class="keep about" class:on={guideOpen} aria-pressed={guideOpen} disabled={!guideDoc} onclick={toggleGuide} aria-label={guideDoc ? `About ${guideDoc.title}` : 'No guide for this band'} title={guideOpen ? 'Back to the radio (Esc)' : guideDoc ? `About ${guideDoc.title}: what it is for, the band plan, the rules (?)` : 'No guide for this band'}><Icon name="book" size={14} /></button>
         </span>
         <span class="sub copy" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : undefined}><Icon name={typing ? 'arrowRight' : nowGlyph} size={13} /><span>{typing ? `Enter tunes · Esc keeps ${fmtHz(shownHz)}` : nowSub}</span></span>
       </div>
@@ -1807,38 +1870,7 @@
             </span>
           {/each}
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
-          {#if status?.error || bandsError || fileError}<button class="chip err" onclick={() => (settingsOpen = true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
-          {#if band?.id === 'air' && !bookmarksOpen}
-            {#if planesScreen}
-              <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and every aircraft frequency"><Icon name="waterfall" size={14} />See the radio</button>
-            {:else}
-              <button class="chip view" onclick={() => { seeRadio = false; airListen = null; }}><Icon name="map" size={14} />Back to the map</button>
-            {/if}
-          {:else if ft8On && iss?.site && !bookmarksOpen}
-            {#if ft8Screen}
-              {#if !wfMini}
-                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the FT8 messages"><Icon name="waterfall" size={14} />See the radio</button>
-              {/if}
-            {:else}
-              <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="map" size={14} />Back to the map</button>
-            {/if}
-          {:else if repReachKm !== undefined && iss?.site && !bookmarksOpen}
-            {#if repScreen}
-              {#if !wfMini}
-                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
-              {/if}
-            {:else}
-              <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="tower" size={14} />Back to the repeaters</button>
-            {/if}
-          {:else if isEms(band) && !bookmarksOpen}
-            {#if emsScreen}
-              {#if !wfMini}
-                <button class="chip view" onclick={() => (seeRadio = true)} title="The waterfall and the whole band"><Icon name="waterfall" size={14} />See the radio</button>
-              {/if}
-            {:else}
-              <button class="chip view" onclick={() => (seeRadio = false)}><Icon name="tower" size={14} />Back to the tower</button>
-            {/if}
-          {/if}
+          {#if status?.error || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
           <div class="clocks mono" title="Local time and UTC">
             <span>{localTime(nowS)}</span>
             <span>{utcTime(nowS)} <small>UTC</small></span>
@@ -1848,6 +1880,30 @@
           </button>
       </div>
     </header>
+
+    <!-- the band bar: which band, what it is for, and the same row of views on every band -->
+    {#if railBand}
+      <div class="bandbar" style:--c={hue}>
+        <span class="bicon"><Icon name={railBand.icon} size={15} /></span>
+        <span class="bname">{railBand.name}</span>
+        <span class="bblurb">{bandBlurb(railBand)}</span>
+        <div class="views" role="tablist" aria-label="Views of {railBand.name}">
+          {#each bandViews as v (v)}
+            {@const on = !yours && !guideOpen && view === v}
+            <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
+              <Icon name={VIEW_TAB[v].icon} size={14} />{VIEW_TAB[v].name}
+              {#if v === 'ft8' && ft8List.length}<span class="n mono">{ft8List.length}</span>{/if}
+              {#if v === homeView && view === 'radio' && homeView !== 'radio' && !yours && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
+            </button>
+          {/each}
+          {#if guideDoc}
+            <button role="tab" aria-selected={guideOpen && !yours} class:on={guideOpen && !yours} onclick={() => { if (!guideOpen || yours) { closeYours(); guideOpen = true; } }} title="What this band is for, what you hear, the rules, what to try first (?)">
+              <Icon name="book" size={14} />About
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
 
     {#if onPlan}
       <div class="planbar">
@@ -2227,7 +2283,7 @@
         <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={iss?.site ?? null} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
       {#if repScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => (seeRadio = true)}>
+        <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')}>
           {#snippet map()}
             {#if iss?.site}
               <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} live={repLive} onTune={repRowClick} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} />
@@ -2236,10 +2292,10 @@
         </RepeatersScreen>
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => (seeRadio = true)} />
+        <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if emsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => (seeRadio = true)} waterfall={wfView} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
+        <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => showView('radio')} waterfall={wfView} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
       {/if}
       {#if recordingsOpen}
         <RecordingsScreen recordings={recordingsList} playing={play} now={nowS} focus={recFocus} {hues} nameOf={recordingName} bandOf={(hz) => bandAt(plan, hz)} onPlay={(f) => api.playRecording(f)} onPause={(p) => api.playPause(p)} onSeek={(s) => api.playSeek(s)} onDelete={removeRecording} onLive={hearLive} onClose={() => (leaveRecordings())} />
@@ -2250,91 +2306,115 @@
       {#if bookmarksOpen}
         <BookmarksScreen plan={bookmarkPlan} {saved} {hues} {tuned} {slots} now={nowS} {wakeError} onTune={tuneBookmark} onTuneAt={(t) => tuneSaved(Math.round(t.mhz * 1e6), t.mode)} onBand={pickBand} onSave={saveBookmark} onDelete={deleteBookmark} onSlots={setSlots} onClose={() => (bookmarksOpen = false)} />
       {/if}
+      {#if settingsOpen}
+        <section class="setscreen" aria-label="Settings">
+          <div class="sethead">
+            <h1><Icon name="gear" size={16} />Settings</h1>
+            <span class="setnote">Saved as you change them, in a file you can edit too.</span>
+            <button class="close" onclick={() => (settingsOpen = false)} title="Back to {railBand?.name ?? 'the radio'} (Esc)"><Icon name="close" size={14} />Close</button>
+          </div>
+          {#if status?.error || bandsError || fileError}
+            <div class="setcard problems">
+              <h2 class="sect"><Icon name="zap" size={14} />Something needs a look</h2>
+              {#if status?.error}<p class="err copy">{status.error}</p>{/if}
+              {#if bandsError}<p class="err copy">Bands file: {bandsError}</p>{/if}
+              {#if settingsError}<p class="err copy">{settingsError}</p>{/if}
+              {#if scheduleError}<p class="err copy">{scheduleError}</p>{/if}
+            </div>
+          {/if}
+          <div class="setgrid">
+            <div class="setcard">
+              <h2 class="sect"><Icon name="pin" size={14} />Where you are</h2>
+              <label class="field">
+                <input class="loc" bind:this={locationInput} value={location} placeholder="80302, Colorado, or 39.74, -104.99" class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
+                <small class:err={iss?.bad_location}>{iss?.bad_location ? 'Not a US ZIP code, state or “lat, lon”.' : 'A ZIP code, a state, or lat, lon. It draws the maps, finds repeaters and stations near you, and times the space station.'}</small>
+              </label>
+              {#if !iss?.site}
+                <p class="unlock">Without it: no Airplanes map distances, no Repeaters screen, no FT8 map, no space station times.</p>
+              {/if}
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="tower" size={14} />Antenna</h2>
+              <label class="field">
+                <span class="lbl">What is plugged in</span>
+                <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
+                  <option value="both">Both, or not sure</option>
+                  <option value="vhf">Whip, the stick that came with it (24 MHz and up)</option>
+                  <option value="hf">Long wire (below 24 MHz)</option>
+                </select>
+                <small>Bands this antenna can't hear get a “wire” or “whip” tag in the band list. They still tune.</small>
+              </label>
+              <label class="field">
+                <span class="lbl">Signal boost</span>
+                {#if status?.direct}
+                  <small>None below 24 MHz: the dongle samples the antenna straight, so the antenna sets the level. A long wire hears far more than a whip.</small>
+                {:else}
+                  <select bind:value={gain}>
+                    <option value="auto">Auto</option>
+                    {#each status?.gains ?? [] as g}
+                      <option value={String(g)}>{(g / 10).toFixed(1)} dB</option>
+                    {/each}
+                  </select>
+                  <small>Auto suits most antennas. More helps a weak signal; less helps when strong stations bleed across the band.</small>
+                {/if}
+              </label>
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="gauge" size={14} />Receiver</h2>
+              <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
+              <label class="field">
+                <span class="lbl">Tuning accuracy<small class="mono">ppm</small></span>
+                <input class="loc" type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} />
+                <small>{ppmByHand
+                  ? 'Set by hand. Clear it to measure again.'
+                  : status?.crystal
+                    ? `Measured on ${fmtMHz(status.crystal.hz)} MHz: the dongle runs ${Math.abs(status.crystal.ppm).toFixed(0)} ppm ${status.crystal.ppm > 0 ? 'fast' : 'slow'}.`
+                    : ppm
+                      ? 'Measured earlier. A few seconds on a strong FM station measures it again.'
+                      : 'Not measured yet. A few seconds on a strong FM station measures it.'} Every dongle's clock runs a little off; this is the correction. Leave it empty unless you know better.</small>
+              </label>
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="search" size={14} />Band list</h2>
+              <label class="field toggle">
+                <span>Show quiet bands<small>Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.</small></span>
+                <input type="checkbox" checked={showDeadAir} onchange={toggleDeadAir} />
+              </label>
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="note" size={14} />Your files</h2>
+              <p class="copy" title={bandsPath ?? ''}><b>Bands</b> {bandsPath?.replace(/^\/(home|Users)\/[^/]+/, '~') ?? 'built-in list'}</p>
+              {#if schedulePath}<p class="copy" title={schedulePath}><b>Times to tune in</b> {schedulePath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
+              {#if settingsPath}<p class="copy" title={settingsPath}><b>Settings</b> {settingsPath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
+              <p><b>Colours</b> {theme.name ?? 'Omarchy theme'}</p>
+            </div>
+            <div class="setcard keys">
+              <h2 class="sect"><Icon name="key" size={14} />Keys</h2>
+              <dl>
+                <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>the first nine bands</dd>
+                <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd>
+                <dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd>
+                <dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd>
+                <dt><kbd>space</kbd></dt><dd>listen or pause</dd>
+                <dt><kbd>t</kbd></dt><dd>type a frequency</dd>
+                <dt><kbd>v</kbd></dt><dd>the band's next view</dd>
+                <dt><kbd>f</kbd></dt><dd>panel takes the screen</dd>
+                <dt><kbd>b</kbd></dt><dd>bookmarks</dd>
+                <dt><kbd>r</kbd></dt><dd>recordings</dd>
+                <dt><kbd>?</kbd></dt><dd>about this band</dd>
+                <dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd>
+                <dt><kbd>s</kbd></dt><dd>settings</dd>
+                <dt><kbd>F11</kbd></dt><dd>full screen</dd>
+                <dt><kbd>Esc</kbd></dt><dd>back one step</dd>
+              </dl>
+            </div>
+          </div>
+        </section>
+      {/if}
     </main>
   </div>
 </div>
 
-{#snippet settings()}
-  <label class="field">
-    <span class="lbl"><Icon name="pin" size={14} />Where you are</span>
-    <input class="loc" bind:this={locationInput} value={location} placeholder="80302, Colorado, or 39.74, -104.99" class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} />
-    <small class:err={iss?.bad_location}>{iss?.bad_location ? 'Not a US ZIP code, state or “lat, lon”.' : 'A ZIP code, a state, or lat, lon. Sets the maps, nearby repeaters and stations, and space station times.'}</small>
-  </label>
-  <label class="field">
-    <span class="lbl"><Icon name="zap" size={14} />Signal boost</span>
-    {#if status?.direct}
-      <small>None below 24 MHz: the dongle samples the antenna straight, so the antenna sets the level. A long wire hears far more than a whip.</small>
-    {:else}
-      <select bind:value={gain}>
-        <option value="auto">Auto</option>
-        {#each status?.gains ?? [] as g}
-          <option value={String(g)}>{(g / 10).toFixed(1)} dB</option>
-        {/each}
-      </select>
-      <small>Auto suits most antennas. More helps a weak signal; less helps when strong stations bleed across the band.</small>
-    {/if}
-  </label>
-  <label class="field">
-    <span class="lbl"><Icon name="gauge" size={14} />Tuning accuracy<small class="mono">ppm</small></span>
-    <input class="loc" type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} />
-    <small>{ppmByHand
-      ? 'Set by hand. Clear it to measure again.'
-      : status?.crystal
-        ? `Measured on ${fmtMHz(status.crystal.hz)} MHz: the dongle runs ${Math.abs(status.crystal.ppm).toFixed(0)} ppm ${status.crystal.ppm > 0 ? 'fast' : 'slow'}.`
-        : ppm
-          ? 'Measured earlier. A few seconds on a strong FM station measures it again.'
-          : 'Not measured yet. A few seconds on a strong FM station measures it.'} Every dongle's clock runs a little off; this is the correction.</small>
-  </label>
-  <label class="field">
-    <span class="lbl"><Icon name="tower" size={14} />Antenna</span>
-    <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
-      <option value="both">Both, or not sure</option>
-      <option value="vhf">VHF/UHF whip (24 MHz and up)</option>
-      <option value="hf">HF long wire (below 24 MHz)</option>
-    </select>
-    <small>Bands the antenna can't hear shrink to one line in the band list. They still tune with a click.</small>
-  </label>
-  <label class="field toggle">
-    <span>Show quiet bands<small>Data and tracking, MURS, railroad, military aircraft and ham except 2 m and 70 cm: bands that have given us nothing so far</small></span>
-    <input type="checkbox" checked={showDeadAir} onchange={toggleDeadAir} />
-  </label>
-  {#if status?.error || bandsError || fileError}
-    <div class="field">
-      <span class="lbl">Problems</span>
-      {#if status?.error}<small class="err copy">{status.error}</small>{/if}
-      {#if bandsError}<small class="err copy">Bands file: {bandsError}</small>{/if}
-      {#if settingsError}<small class="err copy">{settingsError}</small>{/if}
-      {#if scheduleError}<small class="err copy">{scheduleError}</small>{/if}
-    </div>
-  {/if}
-  <div class="field">
-    <span class="lbl">Receiver</span>
-    <small class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</small>
-    <small class="copy" title={bandsPath ?? ''}>Bands from {bandsPath?.replace(/^\/home\/[^/]+/, '~') ?? 'built-in list'}</small>
-    {#if schedulePath}<small class="copy" title={schedulePath}>Times to tune in in {schedulePath.replace(/^\/home\/[^/]+/, '~')}</small>{/if}
-    {#if settingsPath}<small class="copy" title={settingsPath}>Settings in {settingsPath.replace(/^\/home\/[^/]+/, '~')}</small>{/if}
-    <small>Colours: {theme.name ?? 'Omarchy theme'}</small>
-  </div>
-  <div class="field keys">
-    <span class="lbl">Keys</span>
-    <dl>
-      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>a band</dd>
-      <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd>
-      <dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd>
-      <dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd>
-      <dt><kbd>space</kbd></dt><dd>listen or pause</dd>
-      <dt><kbd>t</kbd></dt><dd>type a frequency</dd>
-      <dt><kbd>f</kbd></dt><dd>panel takes the screen</dd>
-      <dt><kbd>b</kbd></dt><dd>bookmarks</dd>
-      <dt><kbd>r</kbd></dt><dd>recordings</dd>
-      <dt><kbd>?</kbd></dt><dd>about this band</dd>
-      <dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd>
-      <dt><kbd>s</kbd></dt><dd>settings</dd>
-      <dt><kbd>F11</kbd></dt><dd>full screen</dd>
-      <dt><kbd>Esc</kbd></dt><dd>back</dd>
-    </dl>
-  </div>
-{/snippet}
 
 <style>
   .app {
@@ -2582,6 +2662,179 @@
   }
   .levels .ctl {
     width: 170px;
+  }
+  /* ── band bar ── */
+  .bandbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--muted);
+    background: var(--bg-dark);
+    min-width: 0;
+  }
+  .bicon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-sm);
+    color: var(--bg-darker);
+    background: var(--c);
+    flex: none;
+  }
+  .bname {
+    font-weight: 600;
+    color: var(--fg-bright);
+    white-space: nowrap;
+  }
+  .bblurb {
+    color: var(--fg-dim);
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .views {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+    padding: 3px;
+    border-radius: var(--r);
+    background: var(--bg-darker);
+    flex: none;
+  }
+  .views button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--fg-dim);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .views button:hover {
+    color: var(--fg);
+    background: var(--bg-light);
+  }
+  .views button.on {
+    color: var(--fg-bright);
+    background: color-mix(in srgb, var(--c) 26%, var(--bg-light));
+    box-shadow: inset 0 -2px 0 var(--c);
+  }
+  .views .n {
+    font-size: 11px;
+    padding: 0 5px;
+    border-radius: var(--r-sm);
+    background: var(--bg-light);
+  }
+  .views kbd {
+    font-size: 10px;
+    opacity: 0.7;
+  }
+  /* ── settings page ── */
+  .setscreen {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 20px 20px;
+    background: var(--bg);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sethead {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .sethead h1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--fg-bright);
+  }
+  .setnote {
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .sethead .close {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--muted);
+    border-radius: var(--r);
+    background: transparent;
+    color: var(--fg-dim);
+  }
+  .sethead .close:hover {
+    color: var(--fg);
+    background: var(--bg-light);
+  }
+  .setgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    align-items: start;
+    max-width: 1200px;
+  }
+  .setcard {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px 16px;
+    border-radius: var(--r-lg);
+    background: var(--bg-dark);
+    border: 1px solid var(--muted);
+    font-size: 13px;
+  }
+  .setcard h2 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+  }
+  .setcard p {
+    margin: 0;
+    color: var(--fg-dim);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .setcard p b {
+    color: var(--fg);
+    font-weight: 500;
+    margin-right: 6px;
+  }
+  .setcard .device {
+    color: var(--fg);
+  }
+  .setcard .device.warn {
+    color: var(--yellow);
+  }
+  .setcard .unlock {
+    color: var(--yellow);
+  }
+  .setcard.problems {
+    max-width: 1200px;
+    border-color: color-mix(in srgb, var(--red) 60%, var(--muted));
+  }
+  .setcard .err {
+    color: var(--red);
   }
   .corner {
     display: flex;
