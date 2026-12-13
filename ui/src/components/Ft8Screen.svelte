@@ -29,9 +29,11 @@
     onShare: (v: number, save: boolean) => void;
     /** the radio's waterfall, a strip under the list; a click there opens it whole */
     waterfall?: Snippet;
+    /** names in the strip's view, `at` 0–1 across it */
+    marks?: { at: number; title: string }[];
     onSeeRadio?: () => void;
   }
-  let { list, all, stations, squares, site, newest, filter, onFilter, show, onShow, hue, share, onShare, waterfall, onSeeRadio }: Props = $props();
+  let { list, all, stations, squares, site, newest, filter, onFilter, show, onShow, hue, share, onShare, waterfall, marks = [], onSeeRadio }: Props = $props();
 
   let call = $derived(filter && 'call' in filter ? filter.call : null);
   let square = $derived(filter && 'square' in filter ? filter.square : null);
@@ -57,13 +59,13 @@
     {#if call}
       <Ft8StationCard {call} square={squares.get(call) ?? null} {site} {said} onClose={() => onFilter(null)} />
     {/if}
-    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes · click a card for the station, a square for everyone in it · outlined: heard in the newest slot</span>
+    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes · hover a square to read it, click its card for the station, the square for everyone in it · outlined: heard in the newest slot</span>
   </div>
 {/snippet}
 {#snippet rowsCell()}
   <div class="rows">
     <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} {hover} {onhover} />
-    {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} onOpen={onSeeRadio} />{/if}
+    {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} {marks} onOpen={onSeeRadio} />{/if}
   </div>
 {/snippet}
 

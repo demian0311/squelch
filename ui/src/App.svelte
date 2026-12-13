@@ -1098,6 +1098,14 @@
   const MINI_SPAN_HZ = 200_000;
   let miniMid = $derived(ft8Screen ? tuned + 1_500 : tuned);
   let miniHalf = $derived((ft8Screen ? MIN_SPAN : MINI_SPAN_HZ) / 2);
+  // on FT8 the strip names what is in its view (the dial, `FT8 · n`), as the full waterfall's cards do
+  let miniMarks = $derived(
+    ft8Screen
+      ? named
+          .filter((m) => Math.abs(m.mhz * 1e6 - miniMid) <= miniHalf)
+          .map((m) => ({ at: (m.mhz * 1e6 - (miniMid - miniHalf)) / (2 * miniHalf), title: dialTitle(m.name, m.mhz * 1e6, ft8Counts) }))
+      : [],
+  );
   let guideDoc = $derived.by(() => {
     const id = guideFor(bandId);
     return id ? guide(id) : null;
@@ -2192,7 +2200,7 @@
         </RepeatersScreen>
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} onSeeRadio={() => (seeRadio = true)} />
+        <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => (seeRadio = true)} />
       {/if}
       {#if emsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => (seeRadio = true)} waterfall={wfView} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
