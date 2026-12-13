@@ -10,7 +10,9 @@
   import countries110 from 'world-atlas/countries-110m.json';
   import land110 from 'world-atlas/land-110m.json';
   import { placeLabels } from '../lib/airplanes';
-  import { EARTH_KM, arcPath, globeAt, gridCorner, isCq, type Ft8Station } from '../lib/ft8';
+  import type { Ft8Message } from '../lib/api';
+  import { EARTH_KM, FAMILIES, arcPath, distanceBearing, familyColour, familyOf, ft8Time, globeAt, gridCentre, gridCorner, messagesOf, placeGrid, readMessage, type Ft8Station } from '../lib/ft8';
+  import { compassLetters } from '../lib/radio';
   import { clampView, mapGestures, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
 
@@ -25,8 +27,13 @@
     pickedSquare?: string | null;
     onpick: (call: string | null) => void;
     onsquare?: (grid: string) => void;
+    /** every message, newest first: a hovered station's tooltip shows its last few */
+    messages?: Ft8Message[];
+    /** calls under the pointer, here or in the list; the rest dim */
+    hover?: string[] | null;
+    onhover?: (calls: string[] | null) => void;
   }
-  let { stations, site, newest, picked, pickedSquare = null, onpick, onsquare }: Props = $props();
+  let { stations, site, newest, picked, pickedSquare = null, onpick, onsquare, messages = [], hover = null, onhover = () => {} }: Props = $props();
 
   const LABEL_PX = 11;
   const CHAR_PX = 6.7;
@@ -61,9 +68,50 @@
       // clockwise, as d3 reads a small spherical polygon; clipped at the horizon
       const ring: [number, number][] = [[c.lon, c.lat], [c.lon, c.lat + 1], [c.lon + 2, c.lat + 1], [c.lon + 2, c.lat], [c.lon, c.lat]];
       const mid = globeAt(project, site, c.lon + 1, c.lat + 0.5);
-      return { s, mid, square: mid.far ? '' : (path({ type: 'Polygon', coordinates: [ring] }) ?? ''), km: Math.hypot(mid.x, mid.y), age: newest - s.last.slot_ms };
+      const read = readMessage(s.last.text);
+      const colour = familyColour(familyOf(read.kind));
+      return { s, mid, square: mid.far ? '' : (path({ type: 'Polygon', coordinates: [ring] }) ?? ''), km: Math.hypot(mid.x, mid.y), age: newest - s.last.slot_ms, colour, to: read.to };
     }),
   );
+  let byCall = $derived(new Map(marks.map((m) => [m.s.call, m])));
+
+  // ---- the listener's own square ----
+  let myGrid = $derived(placeGrid(site.lat, site.lon, 4));
+  let myLabel = $derived(`${myGrid} · you`);
+  let mySquare = $derived.by(() => {
+    const c = gridCorner(myGrid);
+    const ring: [number, number][] = [[c.lon, c.lat], [c.lon, c.lat + 1], [c.lon + 2, c.lat + 1], [c.lon + 2, c.lat], [c.lon, c.lat]];
+    return path({ type: 'Polygon', coordinates: [ring] }) ?? '';
+  });
+
+  // ---- hover: what is lit, and who talks to whom ----
+  // one or two calls: a station, or a row's sender and recipient; more: a kind from the legend
+  let few = $derived(!!hover && hover.length <= 2);
+  let pairs = $derived(
+    few ? hover!.flatMap((c) => { const a = byCall.get(c); const b = a?.to ? byCall.get(a.to) : undefined; return a && b ? [{ a: a.mid, b: b.mid, id: c }] : []; }) : [],
+  );
+  let hot = $derived(hover ? new Set([...hover, ...(few ? hover.map((c) => byCall.get(c)?.to ?? '') : [])]) : null);
+  // the newest slot outlined, the one before more thinly: each decode changes the picture in one step
+  const slotMs = (m: { s: Ft8Station }) => (m.s.last.mode === 'ft4' ? 7_500 : 15_000);
+  const fresh = (m: { s: Ft8Station; age: number }) => (m.age <= 0 ? 2 : m.age <= slotMs(m) ? 1 : 0);
+
+  // ---- the tooltip: HTML at the pointer ----
+  let tip = $state<{ what: string; x: number; y: number } | null>(null);
+  const enter = (what: string, e: PointerEvent) => {
+    tip = { what, x: e.clientX, y: e.clientY };
+    onhover(what === '' ? null : [what]);
+  };
+  const move = (e: PointerEvent) => tip && (tip = { ...tip, x: e.clientX, y: e.clientY });
+  const leave = () => {
+    tip = null;
+    onhover(null);
+  };
+  const where = (grid: string) => {
+    const d = distanceBearing(site, gridCentre(grid));
+    return `${Math.round(d.km).toLocaleString()} km ${compassLetters(d.deg)}`;
+  };
+  let farthest = $derived(marks.filter((m) => !m.s.grid.startsWith(myGrid)).reduce<(typeof marks)[number] | null>((a, b) => (!a || b.km > a.km ? b : a), null));
+  const legendHover = (f: string | null) => onhover(f ? marks.filter((m) => familyOf(readMessage(m.s.last.text).kind) === f).map((m) => m.s.call) : null);
 
   // ---- zoom and pan; null = framed on every station ----
   let box = $state<DOMRectReadOnly | undefined>();
@@ -85,7 +133,8 @@
   let back = $derived([...order].reverse());
   let cards = $derived(
     placeLabels(
-      order.map((m) => ({ id: m.s.call, x: m.mid.x, y: m.mid.y, text: m.s.last.text, r: 3 })),
+      // the listener's own label first: it is the one place that never moves
+      [{ id: '', x: 0, y: 0, text: myLabel, r: SITE_PX }, ...order.map((m) => ({ id: m.s.call, x: m.mid.x, y: m.mid.y, text: m.s.last.text, r: 3 }))],
       kmPerPx,
       CHAR_PX,
       CARD_H_PX,
@@ -96,7 +145,8 @@
   // outside the filter: still there, but faint
   const OUT = 0.15;
   const kept = (m: { s: Ft8Station }) => (!picked || m.s.call === picked) && (!pickedSquare || m.s.grid === pickedSquare);
-  const look = (m: { s: Ft8Station; age: number }, k = 1) => (m.s.call === picked ? 1 : kept(m) ? fade(m.age) * k : OUT);
+  const look = (m: { s: Ft8Station; age: number }, k = 1) =>
+    hot ? (hot.has(m.s.call) ? 1 : OUT) : m.s.call === picked ? 1 : kept(m) ? fade(m.age) * k : OUT;
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -125,31 +175,63 @@
   <path d={states} class="state" />
   <!-- arcs under every square and card -->
   {#each back as m (m.s.call)}
-    <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={look(m, 0.6)} />
+    <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:sel={m.s.call === picked} class:hot={hot?.has(m.s.call)} style:stroke={m.colour} style:opacity={look(m, 0.6)} />
   {/each}
   {#each marks as m (m.s.call)}
     {@const sel = m.s.call === picked || m.s.grid === pickedSquare}
     {@const pick = () => (onsquare ? onsquare(m.s.grid) : onpick(m.s.call))}
     {#if m.mid.far}
       <!-- past the horizon: a dot on the rim in its direction -->
-      <circle cx={m.mid.x} cy={m.mid.y} r={RIM_PX * kmPerPx} class="square" class:sel style:opacity={look(m)} onclick={pick} role="presentation"><title>{m.s.grid}: over the horizon from here</title></circle>
+      <circle cx={m.mid.x} cy={m.mid.y} r={RIM_PX * kmPerPx} class="square fresh{fresh(m)}" class:sel style:--c={m.colour} style:opacity={look(m)} onclick={pick} onpointerenter={(e) => enter(m.s.call, e)} onpointermove={move} onpointerleave={leave} role="presentation" />
     {:else}
-      <path d={m.square} class="square" class:sel style:opacity={look(m)} onclick={pick} role="presentation" />
+      <path d={m.square} class="square fresh{fresh(m)}" class:sel style:--c={m.colour} style:opacity={look(m)} onclick={pick} onpointerenter={(e) => enter(m.s.call, e)} onpointermove={move} onpointerleave={leave} role="presentation" />
     {/if}
   {/each}
-  <circle r={SITE_PX * kmPerPx} class="site" />
+  <!-- the listener's own square, under the stations' cards -->
+  <g class="me" onpointerenter={(e) => enter('', e)} onpointermove={move} onpointerleave={leave} role="presentation">
+    <path d={mySquare} class="mysq" />
+    <circle r={SITE_PX * kmPerPx} class="site" />
+  </g>
+  {#each pairs as p (p.id)}
+    <line x1={p.a.x} y1={p.a.y} x2={p.b.x} y2={p.b.y} class="pair" />
+  {/each}
   {#each back as m (m.s.call)}
     {@const l = cards.get(m.s.call)}
     {#if l}
       {@const w = m.s.last.text.length * CHAR_PX * kmPerPx}
       {@const h = CARD_H_PX * kmPerPx}
-      <g class="card" class:cq={isCq(m.s.last.text)} class:sel={m.s.call === picked} style:opacity={look(m)} onclick={() => onpick(m.s.call)} role="presentation">
+      <g class="card" class:sel={m.s.call === picked} style:--c={m.colour} style:opacity={look(m)} onclick={() => onpick(m.s.call)} onpointerenter={(e) => enter(m.s.call, e)} onpointermove={move} onpointerleave={leave} role="presentation">
         <rect x={l.x - PAD_PX * kmPerPx} y={l.y - h * 0.78} width={w + 2 * PAD_PX * kmPerPx} height={h} rx={3 * kmPerPx} />
         <text x={l.x} y={l.y - h * 0.12} font-size={LABEL_PX * kmPerPx}>{m.s.last.text}</text>
       </g>
     {/if}
   {/each}
+  {#if cards.get('')}
+    {@const l = cards.get('')!}
+    <text x={l.x} y={l.y - CARD_H_PX * kmPerPx * 0.12} font-size={LABEL_PX * kmPerPx} class="mylabel">{myLabel}</text>
+  {/if}
 </svg>
+<div class="legend" role="group" aria-label="Colours: what each station last sent">
+  {#each FAMILIES as f (f.family)}
+    <span role="presentation" onpointerenter={() => legendHover(f.family)} onpointerleave={() => legendHover(null)}><i style:background={f.colour}></i>{f.words}</span>
+  {/each}
+</div>
+{#if tip}
+  {@const m = tip.what ? byCall.get(tip.what) : undefined}
+  <div class="tip" style:left="{Math.min(tip.x + 14, innerWidth - 340)}px" style:top="{Math.min(tip.y + 14, innerHeight - 140)}px">
+    {#if m}
+      <b class="mono">{m.s.call}</b> <span class="dim">{m.s.grid} · {where(m.s.grid)}</span>
+      {#each messagesOf(messages, m.s.call, 3) as said (said.slot_ms + said.text)}
+        <span class="said"><span class="dim mono">{ft8Time(said.slot_ms)}</span><span class="mono" style:color={familyColour(familyOf(readMessage(said.text).kind))}>{said.text}</span></span>
+      {/each}
+      {#if m.to && byCall.has(m.to)}<span class="dim">Talking to {m.to}: the dashed line</span>{/if}
+    {:else if !tip.what}
+      <b class="mono">{placeGrid(site.lat, site.lon, 6)} · you</b>
+      <span class="dim">{stations.length} station{stations.length === 1 ? '' : 's'} heard in the last 5 minutes</span>
+      {#if farthest}<span class="dim">Farthest: {farthest.s.call}, {where(farthest.s.grid)}</span>{/if}
+    {/if}
+  </div>
+{/if}
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every station: the map follows them again', onFit: () => (user = null) }} />
 
 <style>
@@ -197,25 +279,100 @@
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
   }
-  .arc.cq {
-    stroke: var(--pane);
+  .arc.hot {
+    stroke-width: 2.4;
   }
   .arc.sel {
     stroke: var(--fg);
     stroke-width: 2;
   }
   .square {
-    fill: color-mix(in srgb, var(--pane) 30%, transparent);
-    stroke: var(--pane);
+    fill: color-mix(in srgb, var(--c) 30%, transparent);
+    stroke: var(--c);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
     cursor: pointer;
   }
   .square.sel {
-    fill: color-mix(in srgb, var(--pane) 60%, transparent);
+    fill: color-mix(in srgb, var(--c) 60%, transparent);
+  }
+  .square.fresh2 {
+    stroke-width: 3;
+  }
+  .square.fresh1 {
+    stroke-width: 2;
+  }
+  .mysq {
+    fill: color-mix(in srgb, var(--orange) 22%, transparent);
+    stroke: var(--orange);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .me {
+    cursor: default;
+  }
+  .mylabel {
+    pointer-events: none;
+    fill: var(--orange);
+    font-family: var(--mono, monospace);
+    font-weight: 600;
+  }
+  .pair {
+    stroke: var(--fg);
+    stroke-width: 1.3;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  .legend {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 60%;
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--muted);
+    background: color-mix(in srgb, var(--bg-darker) 85%, transparent);
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+  .tip {
+    position: fixed;
+    z-index: 50;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 320px;
+    padding: 8px 10px;
+    border-radius: var(--r);
+    border: 1px solid var(--muted);
+    background: var(--bg-darker);
+    font-size: 13px;
+  }
+  .tip .said {
+    display: flex;
+    gap: 8px;
+  }
+  .dim {
+    color: var(--fg-dim);
   }
   .site {
-    fill: var(--yellow);
+    fill: var(--orange);
     stroke: var(--bg-darker);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
@@ -225,12 +382,11 @@
   }
   .card rect {
     fill: var(--bg-dark);
-    stroke: var(--muted);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
-  .card.cq rect {
-    stroke: var(--pane);
+  .card rect {
+    stroke: var(--c);
   }
   .card.sel rect {
     stroke: var(--fg);

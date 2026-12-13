@@ -39,12 +39,15 @@
   const pickCall = (c: string | null) => onFilter(c && c !== call ? { call: c } : null);
   const pickSquare = (g: string) => onFilter(g !== square ? { square: g } : null);
   let said = $derived(call ? all.filter((m) => m.text.split(/\s+/).includes(call!)) : []);
+  // calls under the pointer, on the map or in the list: both light them
+  let hover = $state<string[] | null>(null);
+  const onhover = (c: string[] | null) => (hover = c);
   let inSquare = $derived(square ? stations.filter((s) => s.grid === square).length : 0);
 </script>
 
 {#snippet mapCell()}
   <div class="map">
-    <Ft8Map {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} />
+    <Ft8Map {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} messages={all} {hover} {onhover} />
     {#if square}
       <div class="kept">
         <span>Square <b class="mono">{square}</b> · {inSquare} station{inSquare === 1 ? '' : 's'}</span>
@@ -54,12 +57,12 @@
     {#if call}
       <Ft8StationCard {call} square={squares.get(call) ?? null} {site} {said} onClose={() => onFilter(null)} />
     {/if}
-    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes · click a card for the station, a square for everyone in it</span>
+    <span class="label">{stations.length} station{stations.length === 1 ? '' : 's'} that gave a square in the last {MAP_KEEP_MS / 60_000} minutes · click a card for the station, a square for everyone in it · outlined: heard in the newest slot</span>
   </div>
 {/snippet}
 {#snippet rowsCell()}
   <div class="rows">
-    <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} />
+    <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} {hover} {onhover} />
     {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} onOpen={onSeeRadio} />{/if}
   </div>
 {/snippet}

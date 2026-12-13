@@ -40,7 +40,7 @@ describe('words', () => {
 });
 
 import { geoOrthographic } from 'd3-geo';
-import { EARTH_KM, dialCounts, dialTitle, ft8Dials, globeAt, arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
+import { EARTH_KM, familyOf, messagesOf, placeGrid, dialCounts, dialTitle, ft8Dials, globeAt, arcPath, dbText, distanceBearing, filterFt8, ft8Stations, gridCentre, gridCorner, gridOf, readMessage, senderOf, squaresOf } from './ft8';
 
 describe('squares and senders', () => {
   it('reads the square only where one ends the message', () => {
@@ -166,5 +166,27 @@ describe('dials', () => {
     expect(dialTitle('FT8', 14_074_000, c)).toBe('FT8 · 2');
     expect(dialTitle('FT4', 14_080_000, c)).toBe('FT4 · 1');
     expect(dialTitle('JS8Call', 14_078_000, c)).toBe('JS8Call');
+  });
+});
+
+describe('colours and places', () => {
+  it('names the square and subsquare a place is in', () => {
+    expect(placeGrid(39.7, -104.9, 4)).toBe('DM79');
+    expect(placeGrid(39.7, -104.9)).toBe('DM79nq');
+    expect(placeGrid(25.77, -80.19)).toBe('EL95vs');
+    expect(placeGrid(-33.87, 151.21)).toBe('QF56od');
+  });
+  it('folds nine kinds into five colours', () => {
+    expect(familyOf(readMessage('CQ K1ABC FN42').kind)).toBe('cq');
+    expect(familyOf(readMessage('K1ABC W9XYZ EN61').kind)).toBe('answer');
+    expect(familyOf(readMessage('K1ABC W9XYZ R-08').kind)).toBe('report');
+    expect(familyOf(readMessage('K1ABC W9XYZ RR73').kind)).toBe('bye');
+    expect(familyOf(readMessage('TNX FER QSO').kind)).toBe('text');
+  });
+  it('finds the newest messages naming a call, as sender or recipient', () => {
+    const m = (text: string, slot_ms: number) => ({ text, slot_ms }) as Parameters<typeof messagesOf>[0][number];
+    const list = [m('K1ABC W9XYZ 73', 3), m('CQ N0AAA DM79', 2), m('W9XYZ K1ABC R-05', 1), m('CQ W9XYZ EN61', 0)];
+    expect(messagesOf(list, 'W9XYZ', 2).map((x) => x.slot_ms)).toEqual([3, 1]);
+    expect(messagesOf(list, 'W9XY', 3)).toEqual([]);
   });
 });

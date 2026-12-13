@@ -121,6 +121,26 @@ export function squaresOf(list: Ft8Message[]): Map<string, string> {
   return squares;
 }
 
+/** A place's Maidenhead locator: 4 characters (a square, 2° by 1°) or 6 (a subsquare, 5' by 2.5'). */
+export function placeGrid(lat: number, lon: number, chars: 4 | 6 = 6): string {
+  const x = Math.min(359.9999, Math.max(0, lon + 180));
+  const y = Math.min(179.9999, Math.max(0, lat + 90));
+  const A = (n: number, base: number) => String.fromCharCode(base + Math.floor(n));
+  let g = A(x / 20, 65) + A(y / 10, 65) + A((x % 20) / 2, 48) + A(y % 10, 48);
+  if (chars === 6) g += A(((x % 2) * 60) / 5, 97) + A(((y % 1) * 60) / 2.5, 97);
+  return g;
+}
+
+/** The messages that name a call, as sender or recipient, newest first. */
+export function messagesOf(list: Ft8Message[], call: string, n: number): Ft8Message[] {
+  const out: Ft8Message[] = [];
+  for (const m of list) {
+    if (m.text.split(/\s+/).includes(call)) out.push(m);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 /** Stations kept on the map. */
 export const MAP_KEEP_MS = 5 * 60_000;
 
@@ -136,6 +156,22 @@ export function arcPath(a: { x: number; y: number }, b: { x: number; y: number }
 // ---- reading a message ----
 
 export type Ft8Kind = 'cq' | 'answer' | 'call' | 'report' | 'roger' | 'rrr' | 'done' | 'bye' | 'text';
+
+/** Five kinds a colour can carry, from the nine a message reads as: who calls, who answers, reports, sign-offs,
+ *  free text. The map's squares, arcs and cards and the list's rows wear the same one. */
+export type Ft8Family = 'cq' | 'answer' | 'report' | 'bye' | 'text';
+const FAMILY: Record<Ft8Kind, Ft8Family> = { cq: 'cq', answer: 'answer', call: 'answer', report: 'report', roger: 'report', rrr: 'bye', done: 'bye', bye: 'bye', text: 'text' };
+export const familyOf = (kind: Ft8Kind): Ft8Family => FAMILY[kind];
+/** In legend order, with its words and its colour. CQ wears the band's colour, as it did before families. */
+export const FAMILIES: { family: Ft8Family; words: string; colour: string }[] = [
+  { family: 'cq', words: 'Calling anyone', colour: 'var(--pane, var(--accent))' },
+  { family: 'answer', words: 'Answering', colour: 'var(--blue, #5b9bd5)' },
+  { family: 'report', words: 'Reports', colour: 'var(--yellow)' },
+  { family: 'bye', words: 'Signing off', colour: 'var(--magenta, #a585c9)' },
+  { family: 'text', words: 'Free text', colour: 'var(--fg-dim)' },
+];
+const COLOURS = Object.fromEntries(FAMILIES.map((f) => [f.family, f.colour])) as Record<Ft8Family, string>;
+export const familyColour = (f: Ft8Family) => COLOURS[f];
 
 /** A message taken apart: who sent it, whom it is for (null = anyone), what it says in words, a report in dB. */
 export interface Reading {

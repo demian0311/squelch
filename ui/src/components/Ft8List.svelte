@@ -2,7 +2,7 @@
   // FT8 messages, newest slot first, read out: who sent it to whom, what it says, where the sender is, the report.
   // A call sign keeps only that station (its card opens); the chips keep calls for anyone or reports.
   import type { Ft8Message } from '../lib/api';
-  import { dbText, distanceBearing, ft8Time, gridCentre, readMessage, type Ft8Show } from '../lib/ft8';
+  import { dbText, distanceBearing, familyColour, familyOf, ft8Time, gridCentre, readMessage, type Ft8Show } from '../lib/ft8';
   import { compassLetters } from '../lib/radio';
 
   interface Props {
@@ -13,8 +13,13 @@
     onCall: (call: string) => void;
     show: Ft8Show;
     onShow: (s: Ft8Show) => void;
+    /** calls under the pointer, here or on the map: their rows light, the rest dim */
+    hover?: string[] | null;
+    onhover?: (calls: string[] | null) => void;
   }
-  let { list, squares, site, picked, onCall, show, onShow }: Props = $props();
+  let { list, squares, site, picked, onCall, show, onShow, hover = null, onhover }: Props = $props();
+  // a row's sender, or (for one or two calls) its recipient too
+  const lit = (from: string | null, to: string | null) => !!hover && ((!!from && hover.includes(from)) || (hover.length <= 2 && !!to && hover.includes(to)));
 
   const SHOWS: [Ft8Show, string][] = [
     ['all', 'Everything'],
@@ -41,7 +46,18 @@
   <div class="list">
     {#each list as m (m.slot_ms + ':' + Math.round(m.hz) + ':' + m.text)}
       {@const r = readMessage(m.text)}
-      <div class="row" class:sel={!!picked && (r.from === picked || r.to === picked)} title="{m.text} · tone {Math.round(m.hz)} Hz above the dial">
+      {@const c = familyColour(familyOf(r.kind))}
+      <div
+        class="row"
+        class:sel={!!picked && (r.from === picked || r.to === picked)}
+        class:hl={lit(r.from, r.to)}
+        class:lo={!!hover && !lit(r.from, r.to)}
+        style:--k={c}
+        title="{m.text} · tone {Math.round(m.hz)} Hz above the dial"
+        role="presentation"
+        onpointerenter={() => onhover?.(r.from ? [r.from, ...(r.to ? [r.to] : [])] : null)}
+        onpointerleave={() => onhover?.(null)}
+      >
         <span class="time mono">{ft8Time(m.slot_ms)}{#if m.mode === 'ft4'}<span class="ft4" title="FT4: the faster cousin of FT8, 7.5 s turns">FT4</span>{/if}</span>
         <span class="main">
           <span class="who mono">
@@ -51,7 +67,7 @@
               {#if r.to}<button type="button" class="call to" class:me={r.to === picked} onclick={() => onCall(r.to!)} title="Show only {r.to}">{r.to}</button>{:else}<span class="dim">anyone</span>{/if}
             {/if}
           </span>
-          <span class="what"><span class="kind {r.kind}">{r.words}</span>{#if where(r.from)}<span class="dim">{' · ' + where(r.from)}</span>{/if}</span>
+          <span class="what"><span class="kind" style:color={c}>{r.words}</span>{#if where(r.from)}<span class="dim">{' · ' + where(r.from)}</span>{/if}</span>
         </span>
         <span class="rep mono" class:weak={r.report !== null && r.report <= WEAK_DB}>{r.report === null ? '' : dbText(r.report)}</span>
       </div>
@@ -100,11 +116,16 @@
     grid-template-columns: 6ch 1fr 7ch;
     gap: 10px;
     align-items: center;
-    padding: 4px 6px;
+    padding: 4px 6px 4px 8px;
     border-radius: var(--r-sm);
+    border-left: 3px solid var(--k, transparent);
   }
-  .row:hover {
+  .row:hover,
+  .row.hl {
     background: var(--bg-light);
+  }
+  .row.lo {
+    opacity: 0.4;
   }
   .row.sel {
     background: color-mix(in srgb, var(--pane, var(--accent)) 16%, transparent);
@@ -151,19 +172,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .kind.cq {
-    color: var(--pane, var(--accent));
-  }
-  .kind.report,
-  .kind.roger {
-    color: var(--yellow);
-  }
-  .kind.done,
-  .kind.bye,
-  .kind.rrr,
-  .kind.text {
-    color: var(--fg-dim);
   }
   .rep {
     text-align: right;
