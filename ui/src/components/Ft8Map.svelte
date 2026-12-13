@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Where FT8 messages come from: each sender's square, a card with its newest message, and an arc from the square
-  // to the listener. Arcs sit under everything; cards over everything. A globe centred on the listener
+  // Where FT8 messages come from: each sender's square, an arc from the square to the listener, and (only while
+  // hovered or kept) a card with its newest message. Arcs sit under everything; cards over everything. A globe centred on the listener
   // (orthographic) in km, so near the listener it zooms and pans like the other maps and zoomed out it is the earth
   // seen from space, wherever the listener is; framed on every station until the user moves it. A station past the
   // horizon sits on the rim in its direction (`globeAt`).
@@ -77,7 +77,6 @@
 
   // ---- the listener's own square ----
   let myGrid = $derived(placeGrid(site.lat, site.lon, 4));
-  let myLabel = $derived(`${myGrid} · you`);
   let mySquare = $derived.by(() => {
     const c = gridCorner(myGrid);
     const ring: [number, number][] = [[c.lon, c.lat], [c.lon, c.lat + 1], [c.lon + 2, c.lat + 1], [c.lon + 2, c.lat], [c.lon, c.lat]];
@@ -97,14 +96,23 @@
 
   // ---- the tooltip: HTML at the pointer ----
   let tip = $state<{ what: string; x: number; y: number } | null>(null);
+  // a card shows only for a station under the pointer (and its partner), the kept one, or those in the kept square
+  const showsCard = (m: { s: Ft8Station }) => m.s.call === picked || m.s.grid === pickedSquare || (few && !!hot?.has(m.s.call));
+  // leaving a square for its card must not drop the card in between: the hover ends a moment later
+  const LEAVE_MS = 150;
+  let leaving: ReturnType<typeof setTimeout> | undefined;
   const enter = (what: string, e: PointerEvent) => {
+    clearTimeout(leaving);
     tip = { what, x: e.clientX, y: e.clientY };
     onhover(what === '' ? null : [what]);
   };
   const move = (e: PointerEvent) => tip && (tip = { ...tip, x: e.clientX, y: e.clientY });
   const leave = () => {
-    tip = null;
-    onhover(null);
+    clearTimeout(leaving);
+    leaving = setTimeout(() => {
+      tip = null;
+      onhover(null);
+    }, LEAVE_MS);
   };
   const where = (grid: string) => {
     const d = distanceBearing(site, gridCentre(grid));
@@ -133,8 +141,7 @@
   let back = $derived([...order].reverse());
   let cards = $derived(
     placeLabels(
-      // the listener's own label first: it is the one place that never moves
-      [{ id: '', x: 0, y: 0, text: myLabel, r: SITE_PX }, ...order.map((m) => ({ id: m.s.call, x: m.mid.x, y: m.mid.y, text: m.s.last.text, r: 3 }))],
+      order.filter(showsCard).map((m) => ({ id: m.s.call, x: m.mid.x, y: m.mid.y, text: m.s.last.text, r: 3 })),
       kmPerPx,
       CHAR_PX,
       CARD_H_PX,
@@ -206,10 +213,6 @@
       </g>
     {/if}
   {/each}
-  {#if cards.get('')}
-    {@const l = cards.get('')!}
-    <text x={l.x} y={l.y - CARD_H_PX * kmPerPx * 0.12} font-size={LABEL_PX * kmPerPx} class="mylabel">{myLabel}</text>
-  {/if}
 </svg>
 <div class="legend" role="group" aria-label="Colours: what each station last sent">
   {#each FAMILIES as f (f.family)}
@@ -310,12 +313,6 @@
   }
   .me {
     cursor: default;
-  }
-  .mylabel {
-    pointer-events: none;
-    fill: var(--orange);
-    font-family: var(--mono, monospace);
-    font-weight: 600;
   }
   .pair {
     stroke: var(--fg);
