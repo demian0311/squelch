@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
-  import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
+  import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
   import { PATHS } from './Icon.svelte';
@@ -106,7 +106,10 @@
     const seen = new Set<number>();
     return points.filter((p) => live.has(p.hz) && !seen.has(p.hz) && seen.add(p.hz));
   });
-  let marks = $derived(mapMarks(inView, kmPerPx, nearest, new Set([tunedId, ...onAir.map((p) => p.id)])));
+  // the tower whose badge was opened: its repeaters fan out where they stand and the view stays put
+  let fanned = $state<{ x: number; y: number } | null>(null);
+  let marks = $derived(mapMarks(inView, kmPerPx, nearest, new Set([tunedId, ...onAir.map((p) => p.id)]), fanned));
+  const dim = (m: Mark) => fanned !== null && !(m.from && Math.abs(m.from.x - fanned.x) < 0.05 && Math.abs(m.from.y - fanned.y) < 0.05);
   // the tuned repeater draws last, on top
   let ordered = $derived([...marks].sort((a, b) => Number(a.kind === 'one' && a.p.id === tunedId) - Number(b.kind === 'one' && b.p.id === tunedId)));
   const radius = (m: Mark) => (m.kind === 'many' ? badgeRadius(m.points.length) : m.p.id === tunedId ? APART_PX : DOT_PX);
@@ -155,8 +158,21 @@
     if (g.dragged()) return;
     go();
   }
-  // one click takes a badge apart: the view closes on it just enough, and its tower comes to the centre
-  const open = (m: Extract<Mark, { kind: 'many' }>) => onView(clampView({ x: m.from?.x ?? m.x, y: m.from?.y ?? m.y, halfKm: openHalfKm(m.points, kmPerPx, halfKm) }, limits));
+  // one click takes a badge apart: one tower fans out in place; towers apart close the view on it just enough, and it comes to the centre
+  function open(m: Extract<Mark, { kind: 'many' }>) {
+    if (oneSite(m.points)) fanned = { x: m.points[0].x, y: m.points[0].y };
+    else onView(clampView({ x: m.from?.x ?? m.x, y: m.from?.y ?? m.y, halfKm: openHalfKm(m.points, kmPerPx, halfKm) }, limits));
+  }
+  // a click on the map itself, or Esc, folds an opened tower
+  function fold(e: MouseEvent) {
+    if (fanned && !g.dragged() && !(e.target as Element).closest('[role=button]')) fanned = null;
+  }
+  function foldKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !fanned) return;
+    fanned = null;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
 </script>
 
 <script lang="ts" module>
@@ -171,6 +187,8 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={foldKey} />
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc folds, on the window) -->
 <svg
   bind:this={svg}
   bind:contentRect={box}
@@ -185,6 +203,7 @@
   onpointerup={g.onpointerup}
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
+  onclick={fold}
 >
   <rect x={-frame.halfWKm} y={-frame.halfHKm} width={2 * frame.halfWKm} height={2 * frame.halfHKm} class="ground" />
   {#if ground}
@@ -204,9 +223,9 @@
   {#each ordered as m (m.kind === 'one' ? m.p.id : m.points[0].id)}
     {#if m.kind === 'one'}
       {#if m.from}
-        <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" />
+        <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" class:dim={dim(m)} />
       {/if}
-      <g role="button" tabindex="0" aria-label={title(m.p)} onclick={() => pick(() => onTune(m.p.hz))} onkeydown={(e) => onKey(e, () => onTune(m.p.hz))} class="rep {tone(m.p)}" class:tuned={m.p.id === tunedId} class:hl={m.p.id === hoverId} onpointerenter={() => onHover?.(m.p.id)} onpointerleave={() => onHover?.(null)}>
+      <g role="button" tabindex="0" aria-label={title(m.p)} onclick={() => pick(() => onTune(m.p.hz))} onkeydown={(e) => onKey(e, () => onTune(m.p.hz))} class="rep {tone(m.p)}" class:dim={dim(m)} class:tuned={m.p.id === tunedId} class:hl={m.p.id === hoverId} onpointerenter={() => onHover?.(m.p.id)} onpointerleave={() => onHover?.(null)}>
         <title>{title(m.p)}</title>
         <circle cx={m.x} cy={m.y} r={Math.max(HIT_PX, radius(m) + 2) * kmPerPx} class="hit" />
         {#if m.p.id === tunedId}
@@ -224,9 +243,9 @@
       </g>
     {:else}
       {#if m.from}
-        <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" />
+        <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" class:dim={dim(m)} />
       {/if}
-      <g role="button" tabindex="0" aria-label={badgeTitle(m.points)} onclick={() => pick(() => open(m))} onkeydown={(e) => onKey(e, () => open(m))} class="badge {m.hue}" class:hl={hoverId !== null && m.points.some((p) => p.id === hoverId)}>
+      <g role="button" tabindex="0" aria-label={badgeTitle(m.points)} onclick={() => pick(() => open(m))} onkeydown={(e) => onKey(e, () => open(m))} class="badge {m.hue}" class:dim={dim(m)} class:hl={hoverId !== null && m.points.some((p) => p.id === hoverId)}>
         <title>{badgeTitle(m.points)}</title>
         <circle cx={m.x} cy={m.y} r={radius(m) * kmPerPx} class="dot" />
         <text x={m.x} y={m.y} dy="0.36em" font-size={11 * kmPerPx} class="count">{m.points.length}</text>
@@ -242,7 +261,7 @@
   {#each ordered as m (markId(m))}
     {@const at = labels.get(markId(m))}
     {#if at}
-      <text x={at.x} y={at.y} font-size={LABEL_PX * kmPerPx} class="call {m.kind === 'one' ? tone(m.p) : m.hue}" class:tuned={m.kind === 'one' && m.p.id === tunedId} class:hl={m.kind === 'one' ? m.p.id === hoverId : hoverId !== null && m.points.some((p) => p.id === hoverId)}>{markWord(m)}</text>
+      <text x={at.x} y={at.y} font-size={LABEL_PX * kmPerPx} class="call {m.kind === 'one' ? tone(m.p) : m.hue}" class:dim={dim(m)} class:tuned={m.kind === 'one' && m.p.id === tunedId} class:hl={m.kind === 'one' ? m.p.id === hoverId : hoverId !== null && m.points.some((p) => p.id === hoverId)}>{markWord(m)}</text>
     {/if}
   {/each}
   <circle r={DOT_PX * kmPerPx} class="site" />
@@ -364,6 +383,9 @@
   .badge:focus-visible .dot,
   .badge:hover .dot {
     stroke: var(--fg-bright);
+  }
+  .dim {
+    opacity: 0.35;
   }
   .fan {
     stroke: var(--fg-dim);

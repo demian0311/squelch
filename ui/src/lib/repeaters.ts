@@ -124,16 +124,22 @@ export const clampView = (v: MapView) => clampMapView(v, REP_LIMITS);
 /** `mapview`'s zoom with this map's limits. */
 export const zoomView = (v: MapView, factor: number, at?: { x: number; y: number }) => zoomMapView(v, factor, REP_LIMITS, at);
 
+/** Within this many km two repeaters are taken to share one tower. */
+const SAME_SITE_KM = 0.05;
+const sameSite = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < SAME_SITE_KM && Math.abs(a.y - b.y) < SAME_SITE_KM;
+/** Every repeater on one tower: no zoom takes them apart, so a click fans them out where they stand (`mapMarks`' `fanAt`). */
+export const oneSite = (points: { x: number; y: number }[]) => points.every((p) => sameSite(p, points[0]));
+
 /**
  * How far in to go, in km above and below the centre, for a badge's repeaters to come apart: one click opens it.
- * The closest pair sets it, with room to spare; a badge whose repeaters all share one tower goes to the nearest zoom, where they fan out.
+ * The closest pair on different towers sets it, with room to spare; repeaters sharing a tower are left to fan out.
  */
 export function openHalfKm(points: RepeaterPoint[], kmPerPx: number, halfKm: number, bunchPx = BUNCH_PX): number {
   let closest = Infinity;
   for (let i = 0; i < points.length; i++)
     for (let j = i + 1; j < points.length; j++) {
       const d = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y);
-      if (d >= 0.05 && d < closest) closest = d;
+      if (d >= SAME_SITE_KM && d < closest) closest = d;
     }
   if (closest === Infinity) return NEAREST_KM;
   const want = (halfKm * closest) / (kmPerPx * bunchPx * 1.5);
@@ -160,35 +166,44 @@ export type Mark =
  * Repeaters folded into badges wherever two sit within `bunchPx` of each other on screen, nearest first so a
  * badge forms around the nearest. At the nearest zoom nothing folds: repeaters on one tower fan out around it
  * instead, each a target of its own. Those in `apart` (the tuned one, those on air) never fold: they are what
- * the map is showing. Positions are in km.
+ * the map is showing. The tower at `fanAt` (a badge the user opened) fans out at any zoom, all of it, kept
+ * ones included. Positions are in km.
  */
-export function mapMarks(points: RepeaterPoint[], kmPerPx: number, nearest: boolean, apart: Set<string | null> = new Set(), bunchPx = BUNCH_PX, fanPx = FAN_PX): Mark[] {
+export function mapMarks(points: RepeaterPoint[], kmPerPx: number, nearest: boolean, apart: Set<string | null> = new Set(), fanAt: { x: number; y: number } | null = null, bunchPx = BUNCH_PX, fanPx = FAN_PX): Mark[] {
   const out: Mark[] = [];
   const used = new Set<number>();
   const cell = bunchPx * kmPerPx;
+  const fan = (group: RepeaterPoint[], at: { x: number; y: number }) => {
+    const r = fanPx * kmPerPx;
+    group.forEach((p, k) => {
+      const ang = -Math.PI / 2 + (k * 2 * Math.PI) / group.length;
+      out.push({ kind: 'one', p, x: at.x + r * Math.cos(ang), y: at.y + r * Math.sin(ang), from: { x: at.x, y: at.y } });
+    });
+  };
+  if (fanAt) {
+    const opened = points.flatMap((p, i) => (sameSite(p, fanAt) ? [i] : []));
+    if (opened.length > 1) {
+      opened.forEach((i) => used.add(i));
+      fan(opened.map((i) => points[i]), points[opened[0]]);
+    }
+  }
   for (let i = 0; i < points.length; i++) {
     if (used.has(i)) continue;
     const a = points[i];
     const group = [a];
     used.add(i);
-    const sameSite = (b: RepeaterPoint) => Math.abs(a.x - b.x) < 0.05 && Math.abs(a.y - b.y) < 0.05;
     for (let j = i + 1; j < points.length && !apart.has(a.id); j++) {
       if (used.has(j)) continue;
       const b = points[j];
       if (apart.has(b.id)) continue;
-      if (nearest ? sameSite(b) : Math.hypot(a.x - b.x, a.y - b.y) < cell) {
+      if (nearest ? sameSite(a, b) : Math.hypot(a.x - b.x, a.y - b.y) < cell) {
         group.push(b);
         used.add(j);
       }
     }
     if (group.length === 1) out.push({ kind: 'one', p: a, x: a.x, y: a.y });
-    else if (nearest) {
-      const r = fanPx * kmPerPx;
-      group.forEach((p, k) => {
-        const ang = -Math.PI / 2 + (k * 2 * Math.PI) / group.length;
-        out.push({ kind: 'one', p, x: a.x + r * Math.cos(ang), y: a.y + r * Math.sin(ang), from: { x: a.x, y: a.y } });
-      });
-    } else {
+    else if (nearest) fan(group, a);
+    else {
       const x = group.reduce((s, p) => s + p.x, 0) / group.length;
       const y = group.reduce((s, p) => s + p.y, 0) / group.length;
       const hue: Hue = group.some((p) => p.reach && !p.digital) ? 'green' : group.some((p) => p.digital === PLAYS) ? 'blue' : 'red';

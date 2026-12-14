@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Band, Repeater } from './api';
-import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint } from './repeaters';
+import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, oneSite, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint } from './repeaters';
 
 const twoM: Band = { id: '2m', group: 'ham', name: '2 m', icon: 'tower', mode: 'nfm', low_mhz: 144, high_mhz: 148, start_mhz: 146.52, bookmarks: [] };
 const rep = (call: string, city: string, mhz: number, lat: number, lon: number, modes: string[] = []): Repeater => ({ id: `${call}-${mhz}`, call, city, mhz, lat, lon, shift: '-', tone: '100.0', modes });
@@ -135,8 +135,16 @@ describe('marks', () => {
     expect(openHalfKm([pt('a', 0, 0), pt('b', 1, 0)], 0.1, 75)).toBeCloseTo((75 * 10) / 18);
     // far apart already (folded only by the margin): at least a step closer
     expect(openHalfKm([pt('a', 0, 0), pt('b', 1.1, 0)], 0.1, 75)).toBe(75 * 0.6);
-    // one tower: all the way in, where they fan out
-    expect(openHalfKm([pt('a', 0, 0), pt('b', 0, 0)], 0.1, 75)).toBe(NEAREST_KM);
+    // one tower: no zoom parts them, so the map never decides it for them
+    expect(oneSite([pt('a', 0, 0), pt('b', 0.01, 0)])).toBe(true);
+    expect(oneSite([pt('a', 0, 0), pt('b', 0.5, 0)])).toBe(false);
+  });
+  it('an opened tower fans out at any zoom, kept ones too, and the rest still fold', () => {
+    const marks = mapMarks([pt('t', 0, 0), pt('a', 0, 0), pt('b', 0, 0), pt('c', 30, 0), pt('d', 30.5, 0)], 1, false, new Set(['t']), { x: 0, y: 0 });
+    const fanned = marks.filter((m) => m.kind === 'one' && m.from);
+    expect(fanned.map((m) => (m as { p: RepeaterPoint }).p.id)).toEqual(['t', 'a', 'b']);
+    expect(new Set(fanned.map((m) => `${m.x},${m.y}`)).size).toBe(3);
+    expect(marks.filter((m) => m.kind === 'many').map((m) => (m as { points: RepeaterPoint[] }).points.length)).toEqual([2]);
   });
   it('at the nearest zoom nothing folds, and a shared tower fans out', () => {
     const marks = mapMarks([pt('a', 0, 0), pt('b', 0, 0), pt('c', 0.5, 0)], 0.01, true);
