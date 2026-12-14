@@ -73,6 +73,11 @@ export interface FmStation {
   city: string;
   state: string;
   km: number;
+  /** Where the transmitter stands. */
+  lat: number;
+  lon: number;
+  /** How far it should carry, km: a guess from its power and antenna height. */
+  reach_km: number;
   /** A guess from its power and antenna height. */
   in_reach: boolean;
 }

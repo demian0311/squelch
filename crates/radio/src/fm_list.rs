@@ -18,6 +18,11 @@ pub struct FmStation {
     pub city: &'static str,
     pub state: &'static str,
     pub km: f64,
+    /// Where the transmitter stands, for the station map.
+    pub lat: f64,
+    pub lon: f64,
+    /// How far it should carry, km: a guess from its power and antenna height (`reach_km`).
+    pub reach_km: f64,
     /// A guess from its power and antenna height. A station beyond it still lists once it has been heard.
     pub in_reach: bool,
 }
@@ -47,7 +52,8 @@ fn parse(line: &'static str, at: (f64, f64), home: Option<&str>) -> Option<FmSta
     if km > LOOK_KM && !own {
         return None;
     }
-    Some(FmStation { hz: (mhz * 10.0).round() * 100_000.0, call, city, state, km, in_reach: own || km <= reach_km(kw, haat) })
+    let reach = reach_km(kw, haat);
+    Some(FmStation { hz: (mhz * 10.0).round() * 100_000.0, call, city, state, km, lat, lon, reach_km: reach, in_reach: own || km <= reach })
 }
 
 #[cfg(test)]
@@ -72,6 +78,7 @@ mod tests {
         let wkis = list.iter().find(|s| s.call == "WKIS").unwrap();
         assert_eq!(wkis.hz, 99_900_000.0);
         assert!(wkis.in_reach, "{wkis:?}");
+        assert!(wkis.km <= wkis.reach_km && (wkis.lat - MIAMI.0).abs() < 1.0 && (wkis.lon - MIAMI.1).abs() < 1.0, "{wkis:?}");
         assert!(!list.iter().any(|s| s.call == "KOSI"));
     }
 

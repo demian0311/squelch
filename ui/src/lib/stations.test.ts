@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Rds } from './api';
-import { amStationAt, amStripStations, withAmNames, AM_GRID, AM_SLACK_HZ, SW_GRID, noteCarriers, MAX_AGE_MS, TOUCH_MS, HOLD_DB, heardType, noteHeard, pickTick, stripLabels, stripTicks, withHeard, dialRows, sortDial, holdSignals, localStations, localName, localType, heardName, type Heard } from './stations';
+import { amStationAt, amStripStations, withAmNames, AM_GRID, AM_SLACK_HZ, SW_GRID, noteCarriers, MAX_AGE_MS, TOUCH_MS, HOLD_DB, heardType, noteHeard, pickTick, stripLabels, stripTicks, withHeard, dialRows, sortDial, holdSignals, localStations, stationPoints, localName, localType, heardName, type Heard } from './stations';
 import type { FmStation } from './api';
 
 const rds = (ps: string): Rds => ({ ps, call: null, radiotext: null, pty: null, title: null, artist: null }) as unknown as Rds;
@@ -126,7 +126,7 @@ describe('stripLabels', () => {
 });
 
 describe('the dial', () => {
-  const st = (mhz: number, call: string, km: number, in_reach = true): FmStation => ({ hz: mhz * 1e6, call, city: 'Miami', state: 'FL', km, in_reach });
+  const st = (mhz: number, call: string, km: number, in_reach = true): FmStation => ({ hz: mhz * 1e6, call, city: 'Miami', state: 'FL', km, lat: 25.77, lon: -80.19, reach_km: 60, in_reach });
   const old = (mhz: number, name: string | undefined, snrDb = 20, at = 1): Heard => ({ hz: mhz * 1e6, at, snrDb, name, type: 'Country' });
 
   it('takes the nearest station in reach on a shared channel, unless the radio named another', () => {
@@ -232,5 +232,24 @@ describe('sortDial', () => {
   it('leaves its input alone', () => {
     sortDial(rows, 'call', false);
     expect(rows[0].title).toBe('WKIS');
+  });
+});
+
+describe('stationPoints', () => {
+  const at = (call: string, mhz: number, lat: number, lon: number, km: number, in_reach: boolean): FmStation => ({ hz: mhz * 1e6, call, city: 'Denver', state: 'CO', km, lat, lon, reach_km: 50, in_reach });
+  const site = { lat: 39.74, lon: -104.99 };
+  it('puts a station west and south of the listener left and below, nearest first', () => {
+    const far = at('KFAR', 97.3, 40.5, -104.99, 84, false);
+    const near = at('KOSI', 101.1, 39.67, -105.22, 21, true);
+    const pts = stationPoints([far, near], new Map(), site);
+    expect(pts.map((p) => p.call)).toEqual(['KOSI', 'KFAR']);
+    expect(pts[0].x).toBeLessThan(-15);
+    expect(pts[0].y).toBeGreaterThan(5);
+    expect(pts[1].y).toBeCloseTo(-84.5, 0);
+    expect(pts[1].reach).toBe(false);
+  });
+  it('counts a station the radio named on its channel as in reach', () => {
+    const s = at('KGUD', 90.7, 40.2, -105.1, 56, false);
+    expect(stationPoints([s], new Map([[s.hz, s]]), site)[0].reach).toBe(true);
   });
 });

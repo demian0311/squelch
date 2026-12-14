@@ -1,5 +1,7 @@
 import type { FmStation, Rds } from './api';
 import { fmChannel, rdsName, type Signal } from './radio';
+import { NEAREST_KM, type RepeaterPoint } from './repeaters';
+import type { MapLimits } from './mapview';
 
 /** A station heard on a band, remembered across runs so the band strip can show the whole band. */
 export interface Heard {
@@ -311,4 +313,30 @@ export function stripLabels(lo: number, hi: number, width: number, minPx = 70): 
   const out: number[] = [];
   for (let f = Math.ceil(lo / step) * step; f <= hi; f += step) out.push(f);
   return out;
+}
+
+/** The FM station map at its widest, km from the listener to the top edge: a big station carries about 100 km. */
+export const STATION_WIDEST_KM = 120;
+export const STATION_LIMITS: MapLimits = { nearestKm: NEAREST_KM, widestKm: STATION_WIDEST_KM };
+
+/**
+ * The FCC's FM stations as map points, nearest first, in the repeater map's shape (km east and south of the listener).
+ * In reach: the list's guess, or the station `localStations` picked for its channel, since the radio named it there.
+ */
+export function stationPoints(list: FmStation[], local: Map<number, FmStation>, site: { lat: number; lon: number }): RepeaterPoint[] {
+  const kmPerLat = (6371 * Math.PI) / 180;
+  const kmPerLon = kmPerLat * Math.cos((site.lat * Math.PI) / 180);
+  return list
+    .map((s) => ({
+      id: `${s.call}@${s.hz}`,
+      hz: s.hz,
+      call: s.call,
+      city: s.city,
+      x: (s.lon - site.lon) * kmPerLon,
+      y: (site.lat - s.lat) * kmPerLat,
+      km: s.km,
+      reach: s.in_reach || local.get(s.hz) === s,
+      digital: null,
+    }))
+    .sort((a, b) => a.km - b.km);
 }

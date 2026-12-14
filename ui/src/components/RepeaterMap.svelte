@@ -5,8 +5,8 @@
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
-  import { APART_PX, NEAREST_KM, REP_LIMITS, WIDEST_KM, badgeRadius, clampView, hueOf, mapMarks, openHalfKm, ringReach, townLabels, zoomView } from '../lib/repeaters';
-  import { mapGestures } from '../lib/mapview';
+  import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
+  import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
   import { PATHS } from './Icon.svelte';
   import { groundKey, linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
@@ -27,8 +27,16 @@
     /** the repeater pointed at, here or in the list beside the map: both light it */
     hoverId?: string | null;
     onHover?: (id: string | null) => void;
+    /** how far it zooms; the FM station map looks further than the repeaters' */
+    limits?: MapLimits;
+    /** what the marks are, in the words a tooltip uses: repeaters, stations */
+    noun?: string;
+    /** the tuned mark's own reach, km, where each has one (FM stations); else `reachKm` */
+    reachOf?: (p: RepeaterPoint) => number;
+    /** decimals of MHz in a tooltip */
+    digits?: number;
   }
-  let { points, reachKm, tunedId, tunedIcon = null, live, onTune, view, onView, site, palette, hoverId = null, onHover }: Props = $props();
+  let { points, reachKm, tunedId, tunedIcon = null, live, onTune, view, onView, site, palette, hoverId = null, onHover, limits = REP_LIMITS, noun = 'repeaters', reachOf, digits = 4 }: Props = $props();
   // the tuned repeater is the one you hear: it keeps its own colour (FM green, DMR blue), the ring and badge say tuned
   const tone = (p: RepeaterPoint) => hueOf(p);
   const RING_PX = APART_PX + 3;
@@ -38,7 +46,7 @@
 
   // the ground is drawn once for the widest view, wider than tall so a wide panel has ground to its edges
   const WIDTH_RATIO = 8 / 3;
-  const DISTANCES_KM = [2, 5, 10, 25, 50];
+  const DISTANCES_KM = [2, 5, 10, 25, 50, 100];
   // dots and words keep their size on screen whatever the panel's
   const DOT_PX = 5;
   const HIT_PX = 13;
@@ -51,9 +59,9 @@
   let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : WIDTH_RATIO));
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let distanceKm = $derived(DISTANCES_KM.filter((d) => d <= halfKm * 0.9).at(-1) ?? DISTANCES_KM[0]);
-  let nearest = $derived(halfKm <= NEAREST_KM * 1.01);
+  let nearest = $derived(halfKm <= limits.nearestKm * 1.01);
   const level = GROUNDS[0];
-  let frame = $derived<Frame>({ site: { lat: site.lat, lon: site.lon }, halfWKm: WIDEST_KM * WIDTH_RATIO, halfHKm: WIDEST_KM });
+  let frame = $derived<Frame>({ site: { lat: site.lat, lon: site.lon }, halfWKm: limits.widestKm * WIDTH_RATIO, halfHKm: limits.widestKm });
 
   // state lines and highways ship with the app; loaded on first use, then kept
   let lines = $state.raw<Lines | null>(cachedLines);
@@ -104,11 +112,11 @@
   const radius = (m: Mark) => (m.kind === 'many' ? badgeRadius(m.points.length) : m.p.id === tunedId ? APART_PX : DOT_PX);
   // rings run only on what can be seen
   let ringing = $derived(onAir.filter((p) => inView.includes(p)));
-  const place = (p: RepeaterPoint) => `${p.call} · ${p.city} · ${(p.hz / 1e6).toFixed(4)} MHz · ${Math.round(p.km)} km`;
+  const place = (p: RepeaterPoint) => `${p.call} · ${p.city} · ${(p.hz / 1e6).toFixed(digits)} MHz · ${Math.round(p.km)} km`;
   const onAirNote = (p: RepeaterPoint) => (onAir.includes(p) ? ` · on air, ${live.get(p.hz)!.toFixed(0)} dB above the noise` : '');
   const hearing = (p: RepeaterPoint) => (p.digital === 'DMR' ? `DMR · plays here${p.reach ? '' : ', though probably too far'}` : p.reach ? 'FM · you should hear it' : 'FM · probably too far');
   const title = (p: RepeaterPoint) => `${place(p)}${onAirNote(p)} · ${hearing(p)}`;
-  const badgeTitle = (ps: RepeaterPoint[]) => `${ps.length} repeaters near ${ps[0].city} · click to open\n${ps.slice(0, 8).map((p) => `${p.call} ${(p.hz / 1e6).toFixed(3)}`).join('\n')}${ps.length > 8 ? `\n… ${ps.length - 8} more` : ''}`;
+  const badgeTitle = (ps: RepeaterPoint[]) => `${ps.length} ${noun} near ${ps[0].city} · click to open\n${ps.slice(0, 8).map((p) => `${p.call} ${(p.hz / 1e6).toFixed(3)}`).join('\n')}${ps.length > 8 ? `\n… ${ps.length - 8} more` : ''}`;
 
   // Words go wherever they fit without covering a mark or each other, what matters most placed first: the tuned and
   // on-air calls, then the towns, then every other mark nearest first. A badge's word is its nearest call and how many more.
@@ -142,13 +150,13 @@
   // ---- zoom and pan, like a street map ----
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
-  const g = mapGestures({ view: () => view, kmPerPx: () => kmPerPx, svg: () => svg, limits: () => REP_LIMITS, onView: (v) => onView(v), onDragging: (d) => (dragging = d) });
+  const g = mapGestures({ view: () => view, kmPerPx: () => kmPerPx, svg: () => svg, limits: () => limits, onView: (v) => onView(v), onDragging: (d) => (dragging = d) });
   function pick(go: () => void) {
     if (g.dragged()) return;
     go();
   }
   // one click takes a badge apart: the view closes on it just enough, and its tower comes to the centre
-  const open = (m: Extract<Mark, { kind: 'many' }>) => onView(clampView({ x: m.from?.x ?? m.x, y: m.from?.y ?? m.y, halfKm: openHalfKm(m.points, kmPerPx, halfKm) }));
+  const open = (m: Extract<Mark, { kind: 'many' }>) => onView(clampView({ x: m.from?.x ?? m.x, y: m.from?.y ?? m.y, halfKm: openHalfKm(m.points, kmPerPx, halfKm) }, limits));
 </script>
 
 <script lang="ts" module>
@@ -169,7 +177,7 @@
   viewBox="{view.x - halfW} {view.y - halfKm} {2 * halfW} {2 * halfKm}"
   preserveAspectRatio="none"
   role="group"
-  aria-label="Repeaters around you. Scroll to zoom, drag to move, press one to tune it."
+  aria-label="{noun[0].toUpperCase()}{noun.slice(1)} around you. Scroll to zoom, drag to move, press one to tune it."
   class:dragging={dragging}
   onwheel={g.onwheel}
   onpointerdown={g.onpointerdown}
@@ -191,7 +199,7 @@
   <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{distanceKm} km</text>
   <!-- one ring, on the tuned repeater: a ring on every one hides the map -->
   {#if tuned}
-    <circle cx={tuned.x} cy={tuned.y} r={reachKm} class="cover {tone(tuned)}" />
+    <circle cx={tuned.x} cy={tuned.y} r={reachOf ? reachOf(tuned) : reachKm} class="cover {tone(tuned)}" />
   {/if}
   {#each ordered as m (m.kind === 'one' ? m.p.id : m.points[0].id)}
     {#if m.kind === 'one'}
@@ -248,7 +256,7 @@
     {/each}
   </div>
 {/if}
-<MapZoom {halfKm} limits={REP_LIMITS} onZoom={(f) => onView(zoomView(view, f))} />
+<MapZoom {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
 <span class="attrib">{ground ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>
 
