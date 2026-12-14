@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The band list: what each band is for in plain words, a filter with your own things beside it, and the bands the antenna can't hear set apart.
+  // The band list: what each band is for in plain words, your own things and the narrow toggle above it, and the bands the antenna can't hear set apart.
   import type { Band, BandPlan, Unheard } from '../lib/api';
   import { bandShort } from '../lib/radio';
   import { bandBlurb, bandRange, railGroups, splitUnheard } from '../lib/nav';
@@ -38,57 +38,25 @@
   let awayOpen = $state(false);
 
   let folded = $state<Record<string, boolean>>({});
-  let find = $state('');
-
-  /** A band matches a word in its name or purpose, or a frequency inside it (MHz, or kHz when too big for MHz). */
-  function matches(b: Band, q: string): boolean {
-    const n = Number(q.replace(',', '.'));
-    if (q && Number.isFinite(n) && n > 0) {
-      const mhz = n > 2000 ? n / 1000 : n;
-      return mhz >= b.low_mhz && mhz <= b.high_mhz;
-    }
-    const text = `${b.name} ${bandBlurb(b)} ${b.sub ?? ''}`.toLowerCase();
-    return q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
-  }
 
   let split = $derived.by(() => {
-    const q = find.trim();
     let key = 0;
-    const all = railGroups(plan)
-      .map((g) => ({ ...g, bands: g.bands.map((b) => ({ band: b, key: ++key })).filter(({ band }) => !q || matches(band, q)) }))
-      .filter((g) => g.bands.length);
+    const all = railGroups(plan).map((g) => ({ ...g, bands: g.bands.map((b) => ({ band: b, key: ++key })) }));
     return splitUnheard(all, (b) => !!needs(b), unheard, current);
   });
   let groups = $derived(split.groups);
-  /** Shown as their own group when folded, and while Find is in use even when hidden. */
-  let away = $derived(unheard === 'fold' || find.trim() ? split.away : []);
-  let hidden = $derived(unheard === 'hide' && !find.trim() ? split.away.length : 0);
+  /** Their own group at the end when folded; nowhere when hidden. */
+  let away = $derived(unheard === 'fold' ? split.away : []);
+  let hidden = $derived(unheard === 'hide' ? split.away.length : 0);
   let awayNeed = $derived(split.away.length ? needs(split.away[0].band) : null);
 
-  function findKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      find = '';
-      (e.currentTarget as HTMLInputElement).blur();
-      e.stopPropagation();
-    } else if (e.key === 'Enter') {
-      const first = groups[0]?.bands[0]?.band ?? away[0]?.band;
-      if (first) {
-        onPick(first);
-        find = '';
-        (e.currentTarget as HTMLInputElement).blur();
-      }
-    }
-  }
 </script>
 
 <nav aria-label="Bands" class:closed={!open}>
   <div class="top">
-    {#if open}
-      <label class="find">
-        <Icon name="search" size={14} />
-        <input type="search" bind:value={find} placeholder="Find a band" onkeydown={findKey} aria-label="Find a band" title="A name, what you want to hear (planes, police, weather) or a frequency" spellcheck="false" />
-      </label>
-    {/if}
+    <button class="toggle" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
+      <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
+    </button>
     <div class="mine">
       <button class:sel={yours === 'bookmarks'} onclick={() => onYours('bookmarks')} title={`Bookmarks${bookmarkCount ? ` · ${bookmarkCount}` : ''}: every saved frequency, and times to tune in (b)`} aria-label="Bookmarks" aria-current={yours === 'bookmarks' ? 'page' : undefined}>
         <Icon name="bookmark" size={16} filled={yours === 'bookmarks'} />
@@ -129,7 +97,7 @@
       </button>
     {/snippet}
     {#each groups as g (g.id)}
-      {@const shut = folded[g.id] && !find.trim()}
+      {@const shut = folded[g.id]}
       <div class="group" style:--c={hues[g.id]}>
         {#if open}
           <button class="head" onclick={() => (folded[g.id] = !folded[g.id])} aria-expanded={!shut} title={shut ? `Show ${g.name}` : `Fold ${g.name}`}>
@@ -144,7 +112,7 @@
       </div>
     {/each}
     {#if away.length}
-      {@const shut = !awayOpen && !find.trim()}
+      {@const shut = !awayOpen}
       <div class="group away">
         {#if open}
           <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Antenna says what to do with these.` : ''}>
@@ -160,17 +128,9 @@
         {/if}
       </div>
     {/if}
-    {#if !groups.length && !away.length}
-      <p class="none">No band matches “{find}”.</p>
-    {/if}
     {#if hidden && open}
       <button class="hidden" onclick={() => onYours('settings')} title="Settings → Antenna">{hidden} hidden for this antenna</button>
     {/if}
-  </div>
-  <div class="foot">
-    <button class="toggle" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
-      <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
-    </button>
   </div>
 </nav>
 
@@ -187,33 +147,6 @@
   nav.closed {
     width: 60px;
     flex-basis: 60px;
-  }
-  .find {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 10px 10px 2px;
-    padding: 0 10px;
-    min-height: 32px;
-    border-radius: var(--r);
-    background: var(--bg-light);
-    color: var(--fg-dim);
-  }
-  .find:focus-within {
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .find input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: var(--fg);
-    font-size: 13px;
-    outline: none;
-  }
-  .find input::-webkit-search-cancel-button {
-    display: none;
   }
   .list {
     flex: 1;
@@ -364,11 +297,6 @@
     background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat;
     cursor: pointer;
   }
-  .none {
-    margin: 12px 8px;
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
   .hidden {
     margin: 8px 8px 0;
     padding: 0;
@@ -381,20 +309,17 @@
   .hidden:hover {
     color: var(--fg);
   }
+  /* the toggle sits 14px from the left edge both wide and narrow, so one spot opens and closes */
   .top {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin: 10px 8px 2px 10px;
+    justify-content: space-between;
+    margin: 10px 8px 4px 14px;
   }
   nav.closed .top {
     flex-direction: column;
-    margin: 10px 0 4px;
-  }
-  .top .find {
-    flex: 1 1 0;
-    min-width: 0;
-    margin: 0;
+    align-items: flex-start;
+    gap: 1px;
   }
   .mine {
     flex: none;
@@ -425,14 +350,6 @@
   .mine button.sel {
     background: var(--sel);
     color: var(--fg-bright);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: 4px 8px 8px;
-  }
-  nav.closed .foot {
-    justify-content: center;
   }
   .dot {
     position: absolute;

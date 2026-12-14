@@ -151,7 +151,7 @@
   const UNHEARD: [api.Unheard, string, string][] = [
     ['fold', 'Fold at the end', 'One closed group at the foot of the band list'],
     ['show', 'Show with the rest', 'Dimmed in their own groups'],
-    ['hide', 'Hide', 'Gone from the list; Find still reaches them'],
+    ['hide', 'Hide', 'Gone from the list; typing a frequency still tunes them'],
   ];
   function setUnheard(u: api.Unheard) {
     unheard = u;
