@@ -6,7 +6,7 @@
   import MiniWaterfall from './MiniWaterfall.svelte';
   import type { Snippet } from 'svelte';
   import { fmtMHz } from '../lib/radio';
-  import { shortAgo, type RepRow } from '../lib/repscreen';
+  import { rowIcon, shortAgo, type RepRow } from '../lib/repscreen';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -35,7 +35,6 @@
   }
   let { rows, band, capture, squelch, meterDb, onSquelch, onRow, map, share, onShare, waterfall, onSeeRadio, tunedId = null, hoverId = null, onHover }: Props = $props();
 
-  const STATE_ICON = { playing: 'speaker', talking: 'zap', under: 'mute', quiet: 'quiet', away: 'arrowRight' } as const;
   // The one you hear sits on top in a card of its own, out of the order below and out of the "too far" fold:
   // what plays, else what is held, else what the radio is on.
   let now = $derived(rows.find((r) => r.state === 'playing') ?? rows.find((r) => r.held) ?? rows.find((r) => r.p.id === tunedId) ?? null);
@@ -106,7 +105,7 @@
               <span class="num">{r.p.km < 10 ? r.p.km.toFixed(1) : Math.round(r.p.km)} km</span>
               <span class="num">{fmtMHz(r.p.hz, 4)}</span>
               <span class="chip" class:isdmr={r.dmr} title={r.dmr ? GLOSS.dmr : GLOSS.fm}>{r.dmr ? 'DMR' : 'FM'}</span>
-              <span class="gl {r.held ? 'held' : r.state}"><Icon name={r.held ? 'lock' : STATE_ICON[r.state]} size={16} /></span>
+              <span class="gl {r.held ? 'held' : r.state}"><Icon name={rowIcon(r)} size={16} /></span>
               <span class="sig">
                 <span class="lv" style:--sq="{(squelch / meterDb) * 100}%"><i class:under={r.state === 'under'} style:width="{level(r)}%"></i>{#if squelch > 0}<b></b>{/if}</span>
                 {#if r.dmr}<span class="slots" title={GLOSS.slots}>{#each r.facts.slots.length ? r.facts.slots : [{ call: false, encrypted: false }, { call: false, encrypted: false }] as s, i (i)}<s class:on={s.call && !s.encrypted} class:enc={s.encrypted}></s>{/each}</span>{/if}

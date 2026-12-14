@@ -164,3 +164,7 @@ export function rememberHeard(memory: Record<string, number>, scan: RepeaterScan
   }
   return next;
 }
+
+/** The glyph a row wears, and the map's tuned repeater with it: held is a padlock, else its state. */
+export const STATE_ICON = { playing: 'speaker', talking: 'zap', under: 'mute', quiet: 'quiet', away: 'arrowRight' } as const;
+export const rowIcon = (r: Pick<RepRow, 'held' | 'state'>): string => (r.held ? 'lock' : STATE_ICON[r.state]);
