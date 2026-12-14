@@ -25,7 +25,7 @@
   import { addLine, emsRanges, isEms, oneEms, railId, type LookLine } from './lib/ems';
   import { bandBlurb, railGroups } from './lib/nav';
   import StationList from './components/StationList.svelte';
-  import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, noteCarriers, withAmNames, dialRows, localName, localStations, stationPoints, STATION_LIMITS, STATION_WIDEST_KM, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
+  import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, amId, amPoints, amRim, AM_LIMITS, AM_WIDEST_KM, noteCarriers, withAmNames, dialRows, localName, localStations, stationPoints, STATION_LIMITS, STATION_WIDEST_KM, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
   import Pane from './components/Pane.svelte';
   import BookmarksScreen from './components/BookmarksScreen.svelte';
   import GuideScreen from './components/GuideScreen.svelte';
@@ -38,6 +38,8 @@
   import DmrPanel from './components/DmrPanel.svelte';
   import RepeatersScreen from './components/RepeatersScreen.svelte';
   import StationsScreen from './components/StationsScreen.svelte';
+  import AmStationList from './components/AmStationList.svelte';
+  import { isDark } from './lib/sun';
   import { viewOf } from './lib/mapview';
   import MapSplit from './components/MapSplit.svelte';
   import { AIR_TURNS, airportTalk, airportWindow, followChannel, hearingSay, oneAirplanes, type Hearing, type Talk } from './lib/airplanes';
@@ -680,12 +682,13 @@
   // Every band has the same bar of views under the top bar: its own screen when it has one (Map, Towers, Repeaters,
   // FT8 map), Radio (the waterfall and its panel) and About (the guide). The view is the user's: it is remembered per
   // band and nothing switches it by itself. Esc goes from Radio back to the band's own screen.
-  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'ft8' | 'radio';
+  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'ft8' | 'radio';
   const VIEW_TAB: Record<BandView, { name: string; icon: string; tip: string }> = {
     air: { name: 'Map', icon: 'map', tip: 'Planes overhead on a map, their messages, and the channels pilots talk on' },
     ems: { name: 'Towers', icon: 'tower', tip: 'The receiver finds the trunked system, reads it and follows calls' },
     rep: { name: 'Repeaters', icon: 'tower', tip: 'Every repeater near you, nearest first; whoever talks plays' },
     fm: { name: 'Map', icon: 'map', tip: 'Every FM station near you on a map: green should reach you' },
+    am: { name: 'Map', icon: 'map', tip: 'Every AM station near you on a map, and the far ones that come in after dark' },
     ft8: { name: 'FT8 map', icon: 'map', tip: 'Hams around the world sending FT8, on a globe; tunes the FT8 frequency' },
     radio: { name: 'Radio', icon: 'waterfall', tip: 'The waterfall: every signal in the band, click one to listen' },
   };
@@ -699,13 +702,14 @@
     if (isEms(band)) out.push('ems');
     if (repReachKm !== undefined) out.push('rep');
     if (band?.mode === 'wfm') out.push('fm');
+    if (band?.id === 'am') out.push('am');
     if (ft8DialList.length) out.push('ft8');
     out.push('radio');
     return out;
   });
   /** What a view needs before it can show: a location for the maps, the FT8 dial tuned for FT8. */
   function viewReady(v: BandView): boolean {
-    if ((v === 'rep' || v === 'fm' || v === 'ft8') && !iss?.site) return false;
+    if ((v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site) return false;
     if (v === 'ft8' && !ft8On) return false;
     return bandViews.includes(v);
   }
@@ -722,7 +726,7 @@
   /** A click on a view's tab: closes your own screens, and does what the view needs first. */
   function showView(v: BandView) {
     closeYours();
-    if ((v === 'rep' || v === 'fm' || v === 'ft8') && !iss?.site) {
+    if ((v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site) {
       changeLocation();
       return;
     }
@@ -747,6 +751,28 @@
     const s = fmLocal.get(fmChannel(tuned));
     return s && Math.abs(fmChannel(tuned) - tuned) < 50_000 ? `${s.call}@${s.hz}` : null;
   });
+  // The AM map: the stations whose daytime ground wave reaches you, the far clear channels as arrows on its edge, lit
+  // after local sunset. Issue "AM radio: a Map view, with the far stations heard at night" (#69), mockup https://claude.ai/artifact/NTErgW2ytNCmPepL1WJzxo, option 1.
+  let amScreen = $derived(view === 'am');
+  let amPts = $derived(amScreen && iss?.site ? amPoints(amNearby, iss.site) : []);
+  let amFarPts = $derived(amScreen && iss?.site ? amRim(amNearby, iss.site) : []);
+  let amReach = $derived(new Map(amNearby.map((s) => [amId(s), s.reach_km])));
+  let amTuned = $derived.by(() => {
+    const s = onAm ? amStationAt(amNearby, tuned) : undefined;
+    return s ? amId(s) : null;
+  });
+  /** After sunset where you are: asked once a minute while the AM map shows. */
+  let amDark = $state(false);
+  $effect(() => {
+    const site = iss?.site;
+    if (!amScreen || !site) return;
+    const check = () => (amDark = isDark(site.lat, site.lon, Date.now()));
+    check();
+    const t = setInterval(check, 60_000);
+    return () => clearInterval(t);
+  });
+  let amView = $state<MapView>(viewOf(AM_WIDEST_KM));
+  let amHover = $state<string | null>(null);
   // nothing on the FM map pulses: a station is always on air
   const NO_LIVE = new Map<number, number>();
   // every run opens fully zoomed out
@@ -1223,7 +1249,7 @@
   }
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
-  let wfMini = $derived((ft8Screen || repScreen || stScreen || emsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
+  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
   // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
   // (above the dial) at the narrowest view, else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
   const MINI_SPAN_HZ = 200_000;
@@ -1924,7 +1950,7 @@
         <div class="views" role="tablist" aria-label="Views of {railBand.name}">
           {#each bandViews as v (v)}
             {@const on = !yours && !guideOpen && view === v}
-            <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
+            <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
               <Icon name={VIEW_TAB[v].icon} size={14} />{VIEW_TAB[v].name}
               {#if v === 'ft8' && ft8List.length}<span class="n mono">{ft8List.length}</span>{/if}
               {#if v === homeView && view === 'radio' && homeView !== 'radio' && !yours && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
@@ -2334,6 +2360,18 @@
           {/snippet}
           {#snippet list()}
             <StationList rows={dial} {hue} {tuned} {vs} {ve} meterDb={METER_DB} onTune={tuneCentered} />
+          {/snippet}
+        </StationsScreen>
+      {/if}
+      {#if amScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+        <StationsScreen share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')}>
+          {#snippet map()}
+            {#if iss?.site}
+              <RepeaterMap points={amPts} reachKm={0} reachOf={(p) => amReach.get(p.id) ?? 0} tunedId={amTuned} live={NO_LIVE} onTune={tuneCentered} view={amView} onView={(v) => (amView = v)} site={iss.site} palette={mapPalette} limits={AM_LIMITS} noun="stations" modeWord="AM" rim={amFarPts} rimLit={amDark} hoverId={amHover} onHover={(id) => (amHover = id)} />
+            {/if}
+          {/snippet}
+          {#snippet list()}
+            <AmStationList list={amNearby} tunedId={amTuned} dark={amDark} hoverId={amHover} onHover={(id) => (amHover = id)} onTune={tuneCentered} />
           {/snippet}
         </StationsScreen>
       {/if}

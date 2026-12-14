@@ -1,7 +1,8 @@
-import type { FmStation, Rds } from './api';
+import type { AmStation, FmStation, Rds } from './api';
 import { fmChannel, rdsName, type Signal } from './radio';
 import { NEAREST_KM, type RepeaterPoint } from './repeaters';
 import type { MapLimits } from './mapview';
+import type { RimPoint } from './rim';
 
 /** A station heard on a band, remembered across runs so the band strip can show the whole band. */
 export interface Heard {
@@ -318,6 +319,30 @@ export function stripLabels(lo: number, hi: number, width: number, minPx = 70): 
 /** The FM station map at its widest, km from the listener to the top edge: a big station carries about 100 km. */
 export const STATION_WIDEST_KM = 120;
 export const STATION_LIMITS: MapLimits = { nearestKm: NEAREST_KM, widestKm: STATION_WIDEST_KM };
+
+/** The AM map's widest view, km from the centre to the top: the daytime reach of the strongest stations, 30 km × √50 kW. */
+export const AM_WIDEST_KM = 250;
+export const AM_LIMITS: MapLimits = { nearestKm: NEAREST_KM, widestKm: AM_WIDEST_KM };
+/** An AM station as the map and its list name it. */
+export const amId = (s: { call: string; hz: number }) => `${s.call}@${s.hz}`;
+/** Heard after dark from too far for the map: an arrow on its edge, and a row under "After dark". */
+export const amFar = (s: AmStation) => s.at_night && !s.in_reach && s.km > AM_WIDEST_KM;
+
+/** The AM stations the map draws, nearest first: all but the far night ones. Green is a daytime reach. */
+export function amPoints(list: AmStation[], site: { lat: number; lon: number }): RepeaterPoint[] {
+  return list.filter((s) => !amFar(s)).map((s) => ({ id: amId(s), hz: s.hz, call: s.call, city: s.city, ...kmFrom(s, site), km: s.km, reach: s.in_reach, digital: null }));
+}
+
+/** The far night stations as arrows on the map's edge, the strongest named first. */
+export function amRim(list: AmStation[], site: { lat: number; lon: number }): RimPoint[] {
+  return list.filter(amFar).map((s) => ({ id: amId(s), hz: s.hz, call: s.call, city: s.city, ...kmFrom(s, site), km: s.km, power: s.reach_km }));
+}
+
+/** km east and south of the listener, the maps' frame. */
+function kmFrom(s: { lat: number; lon: number }, site: { lat: number; lon: number }) {
+  const kmPerLat = (6371 * Math.PI) / 180;
+  return { x: (s.lon - site.lon) * kmPerLat * Math.cos((site.lat * Math.PI) / 180), y: (site.lat - s.lat) * kmPerLat };
+}
 
 /**
  * The FCC's FM stations as map points, nearest first, in the repeater map's shape (km east and south of the listener).

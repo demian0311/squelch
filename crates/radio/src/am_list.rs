@@ -17,7 +17,11 @@ pub struct AmStation {
     pub call: &'static str,
     pub city: &'static str,
     pub state: &'static str,
+    pub lat: f64,
+    pub lon: f64,
     pub km: f64,
+    /// How far its daytime ground wave carries, km: `KM_AT_ONE_KW` × √(day kW).
+    pub reach_km: f64,
     /// By day, a guess from its daytime power. A station beyond it still lists once it has been heard.
     pub in_reach: bool,
     /// A clear-channel station within `NIGHT_KM`: heard after dark from far away.
@@ -44,8 +48,9 @@ fn parse(line: &'static str, at: (f64, f64), home: Option<&str>) -> Option<AmSta
     if km > LOOK_KM && !own && !at_night {
         return None;
     }
-    let in_reach = own || km <= KM_AT_ONE_KW * day_kw.sqrt();
-    Some(AmStation { hz: khz * 1_000.0, call, city, state, km, in_reach, at_night })
+    let reach_km = KM_AT_ONE_KW * day_kw.sqrt();
+    let in_reach = own || km <= reach_km;
+    Some(AmStation { hz: khz * 1_000.0, call, city, state, lat, lon, km, reach_km, in_reach, at_night })
 }
 
 #[cfg(test)]

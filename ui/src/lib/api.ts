@@ -87,7 +87,11 @@ export interface AmStation {
   call: string;
   city: string;
   state: string;
+  lat: number;
+  lon: number;
   km: number;
+  /** how far its daytime ground wave carries, km */
+  reach_km: number;
   /** By day, a guess from its daytime power. */
   in_reach: boolean;
   /** A clear-channel station heard after dark from far away. */

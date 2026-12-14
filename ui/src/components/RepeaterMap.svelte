@@ -8,6 +8,7 @@
   import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
+  import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { groundKey, linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -34,13 +35,22 @@
     reachOf?: (p: RepeaterPoint) => number;
     /** decimals of MHz in a tooltip */
     digits?: number;
+    /** what an analog mark is, in a tooltip */
+    modeWord?: string;
+    /** stations too far for the map, as arrows on its edge (AM's night stations) */
+    rim?: RimPoint[];
+    /** after dark: the arrows lit; by day faint */
+    rimLit?: boolean;
   }
-  let { points, reachKm, tunedId, talking = true, live, onTune, view, onView, site, palette, hoverId = null, onHover, limits = REP_LIMITS, noun = 'repeaters', reachOf, digits = 4 }: Props = $props();
+  let { points, reachKm, tunedId, talking = true, live, onTune, view, onView, site, palette, hoverId = null, onHover, limits = REP_LIMITS, noun = 'repeaters', reachOf, digits = 4, modeWord = 'FM', rim = [], rimLit = true }: Props = $props();
   // the tuned repeater is the one you hear: it keeps its own colour (FM green, DMR blue), the arc to you says tuned
   const tone = (p: RepeaterPoint) => hueOf(p);
   // the arc bends off the straight line by this share of its length; its km word shows only on an arc this long
   const ARC_BEND = 0.22;
   const ARC_WORD_PX = 70;
+  // what the edge arrows keep clear of: the attribution's width, the zoom buttons' width and height, px
+  const RIM_ATTRIB_PX = 200;
+  const RIM_ZOOM_PX = [48, 84];
 
   // the ground is drawn once for the widest view, wider than tall so a wide panel has ground to its edges
   const WIDTH_RATIO = 8 / 3;
@@ -115,7 +125,7 @@
   let ringing = $derived(onAir.filter((p) => inView.includes(p)));
   const place = (p: RepeaterPoint) => `${p.call} · ${p.city} · ${(p.hz / 1e6).toFixed(digits)} MHz · ${Math.round(p.km)} km`;
   const onAirNote = (p: RepeaterPoint) => (onAir.includes(p) ? ` · on air, ${live.get(p.hz)!.toFixed(0)} dB above the noise` : '');
-  const hearing = (p: RepeaterPoint) => (p.digital === 'DMR' ? `DMR · plays here${p.reach ? '' : ', though probably too far'}` : p.reach ? 'FM · you should hear it' : 'FM · probably too far');
+  const hearing = (p: RepeaterPoint) => (p.digital === 'DMR' ? `DMR · plays here${p.reach ? '' : ', though probably too far'}` : p.reach ? `${modeWord} · you should hear it` : `${modeWord} · probably too far`);
   const title = (p: RepeaterPoint) => `${place(p)}${onAirNote(p)} · ${hearing(p)}`;
   const badgeTitle = (ps: RepeaterPoint[]) => `${ps.length} ${noun} near ${ps[0].city} · click to open\n${ps.slice(0, 8).map((p) => `${p.call} ${(p.hz / 1e6).toFixed(3)}`).join('\n')}${ps.length > 8 ? `\n… ${ps.length - 8} more` : ''}`;
 
@@ -152,6 +162,19 @@
     for (const m of byRank) if (rank(m) > 1) items.push(word(m));
     return placeLabels(items, u, LABEL_PX * 0.62, LABEL_PX + 2);
   });
+
+  // the far ones: an arrow on the edge toward each direction, the pill tunes the strongest there
+  // the attribution's top right corner and the zoom buttons' bottom right one stay clear
+  let rimShown = $derived(
+    box && rim.length
+      ? rimMarks(rim, view, box.width, box.height, [
+          { x: box.width - RIM_ATTRIB_PX, y: 0, w: RIM_ATTRIB_PX, h: 20 },
+          { x: box.width - RIM_ZOOM_PX[0], y: box.height - RIM_ZOOM_PX[1], w: RIM_ZOOM_PX[0], h: RIM_ZOOM_PX[1] },
+        ])
+      : [],
+  );
+  const rimTitle = (m: RimMark) =>
+    `${m.points.map((p) => `${p.call} ${p.city} · ${Math.round(p.hz / 1e3)} kHz · ${Math.round(p.km).toLocaleString()} km`).join('\n')}\n${rimLit ? 'Comes in after dark, off the sky' : 'Comes in after dark only'} · click to tune ${m.points[0].call}`;
 
   function onKey(e: KeyboardEvent, go: () => void) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -279,6 +302,18 @@
       <span class="blip {tone(p)}" style:left="{box.width / 2 + (p.x - view.x) / kmPerPx}px" style:top="{box.height / 2 + (p.y - view.y) / kmPerPx}px"><span class="rings" style:transform="scale({ringReach(live.get(p.hz) ?? 0)})"><i></i><i></i></span></span>
     {/each}
   </div>
+{/if}
+{#if rimShown.length}
+  <svg class="rim" class:faint={!rimLit} width={box?.width} height={box?.height} aria-label="Stations heard after dark from too far for the map">
+    {#each rimShown as m (m.id)}
+      <g role="button" tabindex="0" aria-label={rimTitle(m)} class="rimmark" class:tuned={m.points.some((p) => p.id === tunedId)} onclick={() => onTune(m.points[0].hz)} onkeydown={(e) => onKey(e, () => onTune(m.points[0].hz))}>
+        <title>{rimTitle(m)}</title>
+        <path transform="translate({m.x} {m.y}) rotate({(m.angle * 180) / Math.PI})" d="M-6 -6 L6 0 L-6 6 L-3 0 Z" class="tip" />
+        <rect x={m.box.x} y={m.box.y} width={m.box.w} height={m.box.h} rx={m.box.h / 2} class="pill" />
+        <text x={m.box.x + 7} y={m.box.y + m.box.h / 2} dy="0.36em">{m.text}</text>
+      </g>
+    {/each}
+  </svg>
 {/if}
 <MapZoom {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
@@ -503,6 +538,49 @@
     .blip i {
       animation: none;
     }
+  }
+  /* far stations: arrows on the edge, lit after dark, faint by day (a steady style) */
+  .rim {
+    width: auto;
+    height: auto;
+    background: none;
+    cursor: default;
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .rim.faint .rimmark {
+    opacity: 0.4;
+  }
+  .rimmark {
+    pointer-events: auto;
+    cursor: pointer;
+    outline: none;
+    color: var(--blue);
+  }
+  .rimmark .tip {
+    fill: currentColor;
+  }
+  .rimmark .pill {
+    fill: var(--bg-darker);
+    stroke: currentColor;
+  }
+  .rimmark text {
+    font-size: 10.5px;
+    font-weight: 600;
+    fill: var(--fg);
+  }
+  .rimmark:hover .pill,
+  .rimmark:focus-visible .pill {
+    stroke-width: 2;
+  }
+  .rimmark.tuned .pill {
+    fill: currentColor;
+  }
+  .rimmark.tuned text {
+    fill: var(--bg-darker);
   }
   .site {
     fill: var(--yellow);
