@@ -1,5 +1,5 @@
 // How the app is moved around: what each band is for in plain words, and the order the band list shows.
-import type { Band, BandPlan } from './api';
+import type { Band, BandPlan, Unheard } from './api';
 
 /** What a band is for, said for someone who has never used a radio. The band list's second line; MHz go in the tooltip. */
 const BLURB: Record<string, string> = {
@@ -58,6 +58,24 @@ export function railGroups(plan: BandPlan): { id: string; name: string; bands: B
       return { id: g.id, name: g.name, bands };
     })
     .filter((g) => g.bands.length);
+}
+
+/**
+ * Takes the bands the antenna can't hear out of their groups, unless `unheard` is `show`.
+ * `keep` (the current band) stays where it is; a group left empty goes.
+ */
+export function splitUnheard<T extends { band: Band }>(
+  groups: { id: string; name: string; bands: T[] }[],
+  cant: (b: Band) => boolean,
+  unheard: Unheard,
+  keep: string | null,
+): { groups: { id: string; name: string; bands: T[] }[]; away: T[] } {
+  if (unheard === 'show') return { groups, away: [] };
+  const away: T[] = [];
+  const out = groups
+    .map((g) => ({ ...g, bands: g.bands.filter((x) => (cant(x.band) && x.band.id !== keep ? (away.push(x), false) : true)) }))
+    .filter((g) => g.bands.length);
+  return { groups: out, away };
 }
 
 /** A band's own view, beside the radio: what the band bar's first tab is called. */

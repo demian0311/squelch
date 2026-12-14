@@ -37,7 +37,8 @@ const SETTINGS_HEADER: &str = "# Squelch settings. Squelch rereads this file whe
 # squelch = 12           # dB above the noise floor, 0 = off
 # crystal_ppm = 57       # set by hand; without it the dongle's error is measured
 # show_dead_air = false  # list bands that rarely have signals
-# antenna = \"vhf\"        # \"hf\" long wire, \"vhf\" whip, \"both\"; bands it can't hear shrink in the list
+# antenna = \"vhf\"        # \"hf\" long wire, \"vhf\" whip, \"both\"
+# unheard = \"fold\"       # bands the antenna can't hear: \"show\" dimmed, \"fold\" at the end, \"hide\"
 # waterfall = \"cpu\"      # force the 2D renderer
 
 ";
@@ -133,6 +134,8 @@ pub struct Settings {
     pub show_dead_air: Option<bool>,
     /// `hf`, `vhf` or `both`: which bands the connected antenna hears. Missing means both.
     pub antenna: Option<String>,
+    /// `show`, `fold` or `hide`: what the band list does with bands the antenna can't hear. Missing means fold.
+    pub unheard: Option<String>,
     pub waterfall: Option<String>,
 }
 
@@ -365,6 +368,7 @@ pub fn edit_settings(text: &str, s: &Settings) -> Result<String> {
     put(t, "crystal_ppm", s.crystal_ppm.map(Value::from));
     put(t, "show_dead_air", s.show_dead_air.map(Value::from));
     put(t, "antenna", s.antenna.as_deref().map(Value::from));
+    put(t, "unheard", s.unheard.as_deref().map(Value::from));
     put(t, "waterfall", s.waterfall.as_deref().map(Value::from));
     // the comment heading the file stays at the head whichever key is first
     let now_first = t.iter().next().map(|(k, _)| k.to_string());
@@ -494,6 +498,10 @@ days = [\"SUN\"]
         let s = Settings { antenna: Some("vhf".into()), ..Default::default() };
         let text = edit_settings("", &s).unwrap();
         assert_eq!(text, "antenna = \"vhf\"\n");
+        assert_eq!(parse_settings(&text).unwrap(), s);
+        let s = Settings { antenna: Some("vhf".into()), unheard: Some("hide".into()), ..Default::default() };
+        let text = edit_settings(&text, &s).unwrap();
+        assert_eq!(text, "antenna = \"vhf\"\nunheard = \"hide\"\n");
         assert_eq!(parse_settings(&text).unwrap(), s);
     }
 

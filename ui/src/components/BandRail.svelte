@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The band list: what each band is for in plain words, a filter, and your own things at the foot.
-  import type { Band, BandPlan } from '../lib/api';
+  // The band list: what each band is for in plain words, a filter with your own things beside it, and the bands the antenna can't hear set apart.
+  import type { Band, BandPlan, Unheard } from '../lib/api';
   import { bandShort } from '../lib/radio';
-  import { bandBlurb, bandRange, railGroups } from '../lib/nav';
+  import { bandBlurb, bandRange, railGroups, splitUnheard } from '../lib/nav';
   import Icon from './Icon.svelte';
 
   type Yours = 'recordings' | 'bookmarks' | 'settings';
@@ -27,9 +27,15 @@
     problem?: boolean;
     /** Per band: the antenna it needs that isn't connected. */
     needs?: (b: Band) => 'hf' | 'vhf' | null;
+    /** What to do with those bands (Settings → Antenna). */
+    unheard?: Unheard;
   }
-  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, yours, onYours, bookmarkCount, recordingCount, problem = false, needs = () => null }: Props = $props();
+  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, yours, onYours, bookmarkCount, recordingCount, problem = false, needs = () => null, unheard = 'fold' }: Props = $props();
   const NEEDS = { hf: 'Needs a long wire antenna (HF)', vhf: 'Needs a whip antenna (VHF/UHF)' };
+  const AWAY = { hf: 'Needs a long wire', vhf: 'Needs a whip' };
+
+  /** The folded group of bands the antenna can't hear starts closed. */
+  let awayOpen = $state(false);
 
   let folded = $state<Record<string, boolean>>({});
   let find = $state('');
@@ -45,13 +51,19 @@
     return q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
   }
 
-  let groups = $derived.by(() => {
+  let split = $derived.by(() => {
     const q = find.trim();
     let key = 0;
-    return railGroups(plan)
+    const all = railGroups(plan)
       .map((g) => ({ ...g, bands: g.bands.map((b) => ({ band: b, key: ++key })).filter(({ band }) => !q || matches(band, q)) }))
       .filter((g) => g.bands.length);
+    return splitUnheard(all, (b) => !!needs(b), unheard, current);
   });
+  let groups = $derived(split.groups);
+  /** Shown as their own group when folded, and while Find is in use even when hidden. */
+  let away = $derived(unheard === 'fold' || find.trim() ? split.away : []);
+  let hidden = $derived(unheard === 'hide' && !find.trim() ? split.away.length : 0);
+  let awayNeed = $derived(split.away.length ? needs(split.away[0].band) : null);
 
   function findKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -59,7 +71,7 @@
       (e.currentTarget as HTMLInputElement).blur();
       e.stopPropagation();
     } else if (e.key === 'Enter') {
-      const first = groups[0]?.bands[0]?.band;
+      const first = groups[0]?.bands[0]?.band ?? away[0]?.band;
       if (first) {
         onPick(first);
         find = '';
@@ -70,13 +82,52 @@
 </script>
 
 <nav aria-label="Bands" class:closed={!open}>
-  {#if open}
-    <label class="find">
-      <Icon name="search" size={14} />
-      <input type="search" bind:value={find} placeholder="Find a band" onkeydown={findKey} aria-label="Find a band" title="A name, what you want to hear (planes, police, weather) or a frequency" spellcheck="false" />
-    </label>
-  {/if}
+  <div class="top">
+    {#if open}
+      <label class="find">
+        <Icon name="search" size={14} />
+        <input type="search" bind:value={find} placeholder="Find a band" onkeydown={findKey} aria-label="Find a band" title="A name, what you want to hear (planes, police, weather) or a frequency" spellcheck="false" />
+      </label>
+    {/if}
+    <div class="mine">
+      <button class:sel={yours === 'bookmarks'} onclick={() => onYours('bookmarks')} title={`Bookmarks${bookmarkCount ? ` · ${bookmarkCount}` : ''}: every saved frequency, and times to tune in (b)`} aria-label="Bookmarks" aria-current={yours === 'bookmarks' ? 'page' : undefined}>
+        <Icon name="bookmark" size={16} filled={yours === 'bookmarks'} />
+      </button>
+      <button class:sel={yours === 'recordings'} onclick={() => onYours('recordings')} title={`Recordings${recordingCount ? ` · ${recordingCount}` : ''}: everything saved with the record button (r)`} aria-label="Recordings" aria-current={yours === 'recordings' ? 'page' : undefined}>
+        <Icon name="tape" size={16} />
+      </button>
+      <button class:sel={yours === 'settings'} onclick={() => onYours('settings')} title={problem ? 'Settings: something needs a look (s)' : 'Settings: where you are, antenna, receiver (s)'} aria-label="Settings" aria-current={yours === 'settings' ? 'page' : undefined}>
+        <Icon name="gear" size={16} />
+        {#if problem}<span class="dot"></span>{/if}
+      </button>
+    </div>
+  </div>
   <div class="list">
+    {#snippet row(band: Band, key: number)}
+      {@const sel = band.id === current && !yours}
+      {@const need = needs(band)}
+      <button
+        class="band"
+        class:sel
+        class:outside={sel && outside}
+        class:faint={!!need && unheard === 'show'}
+        onclick={() => onPick(band)}
+        title={`${marks[band.id]?.title ?? band.name} · ${bandRange(band)}${need ? ` · ${NEEDS[need]}` : ''}${key <= 9 ? ` · key ${key}` : ''}`}
+        aria-label={marks[band.id]?.live ? `${band.name}, overhead now` : band.name}
+        aria-current={sel ? 'page' : undefined}
+      >
+        <span class="icon" class:txt={bandShort(band)}>
+          {#if bandShort(band)}{bandShort(band)}{:else}<Icon name={band.icon} size={17} />{/if}
+          {#if marks[band.id]?.live}<span class="live"></span>{/if}
+        </span>
+        {#if open}
+          <span class="text">
+            <span class="name">{band.name}</span>
+            <span class="blurb">{marks[band.id]?.line ?? bandBlurb(band)}</span>
+          </span>
+        {/if}
+      </button>
+    {/snippet}
     {#each groups as g (g.id)}
       {@const shut = folded[g.id] && !find.trim()}
       <div class="group" style:--c={hues[g.id]}>
@@ -88,57 +139,38 @@
           <div class="divider"></div>
         {/if}
         {#each g.bands as { band, key } (band.id)}
-          {#if !open || !shut || band.id === current}
-            {@const need = needs(band)}
-            {@const sel = band.id === current && !yours}
-            <button
-              class="band"
-              class:sel
-              class:outside={sel && outside}
-              onclick={() => onPick(band)}
-              title={`${marks[band.id]?.title ?? band.name} · ${bandRange(band)}${need ? ` · ${NEEDS[need]}` : ''}${key <= 9 ? ` · key ${key}` : ''}`}
-              aria-label={marks[band.id]?.live ? `${band.name}, overhead now` : band.name}
-              aria-current={sel ? 'page' : undefined}
-            >
-              <span class="icon" class:txt={bandShort(band)}>
-                {#if bandShort(band)}{bandShort(band)}{:else}<Icon name={band.icon} size={17} />{/if}
-                {#if marks[band.id]?.live}<span class="live"></span>{/if}
-              </span>
-              {#if open}
-                <span class="text">
-                  <span class="name">{band.name}</span>
-                  <span class="blurb">{marks[band.id]?.line ?? bandBlurb(band)}</span>
-                </span>
-                {#if need}<span class="need mono" title={NEEDS[need]}>{need === 'hf' ? 'wire' : 'whip'}</span>{/if}
-              {/if}
-            </button>
-          {/if}
+          {#if !open || !shut || band.id === current}{@render row(band, key)}{/if}
         {/each}
       </div>
-    {:else}
-      <p class="none">No band matches “{find}”.</p>
     {/each}
+    {#if away.length}
+      {@const shut = !awayOpen && !find.trim()}
+      <div class="group away">
+        {#if open}
+          <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Antenna says what to do with these.` : ''}>
+            <span class="swatch"></span>{awayNeed ? AWAY[awayNeed] : 'Needs another antenna'}<span class="count">{away.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
+          </button>
+        {:else}
+          <button class="divider more" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? AWAY[awayNeed] : ''}></button>
+        {/if}
+        {#if !shut}
+          {#each away as { band, key } (band.id)}
+            <div class="faint" style:--c={hues[band.group]}>{@render row(band, key)}</div>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+    {#if !groups.length && !away.length}
+      <p class="none">No band matches “{find}”.</p>
+    {/if}
+    {#if hidden && open}
+      <button class="hidden" onclick={() => onYours('settings')} title="Settings → Antenna">{hidden} hidden for this antenna</button>
+    {/if}
   </div>
-
-  <div class="yours" aria-label="Yours">
-    <button class="mine" class:sel={yours === 'bookmarks'} onclick={() => onYours('bookmarks')} title="Every saved frequency, and times to tune in (b)" aria-current={yours === 'bookmarks' ? 'page' : undefined}>
-      <Icon name="bookmark" size={17} filled={yours === 'bookmarks'} />
-      {#if open}<span class="name">Bookmarks</span><span class="n mono">{bookmarkCount || ''}</span>{/if}
+  <div class="foot">
+    <button class="toggle" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
+      <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
     </button>
-    <button class="mine" class:sel={yours === 'recordings'} onclick={() => onYours('recordings')} title="Everything saved with the record button (r)" aria-current={yours === 'recordings' ? 'page' : undefined}>
-      <Icon name="tape" size={17} />
-      {#if open}<span class="name">Recordings</span><span class="n mono">{recordingCount || ''}</span>{/if}
-    </button>
-    <div class="row">
-      <button class="mine" class:sel={yours === 'settings'} onclick={() => onYours('settings')} title="Where you are, antenna, receiver (s)" aria-current={yours === 'settings' ? 'page' : undefined}>
-        <Icon name="gear" size={17} />
-        {#if open}<span class="name">Settings</span>{/if}
-        {#if problem}<span class="dot" title="Something needs a look"></span>{/if}
-      </button>
-      <button class="toggle" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
-        <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
-      </button>
-    </div>
   </div>
 </nav>
 
@@ -309,81 +341,106 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .need {
-    flex: none;
-    padding: 1px 5px;
-    border-radius: var(--r-sm);
-    font-size: 10px;
-    color: var(--fg-dim);
-    background: var(--bg-light);
+  .band.faint,
+  .faint .band {
+    opacity: 0.45;
+  }
+  .band.faint:hover,
+  .faint .band:hover,
+  .band.faint.sel,
+  .faint .band.sel {
+    opacity: 1;
+  }
+  .away {
+    --c: var(--fg-dim);
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--muted);
+  }
+  .away .more {
+    height: 14px;
+    border: 0;
+    padding: 0;
+    background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat;
+    cursor: pointer;
   }
   .none {
     margin: 12px 8px;
     font-size: 12px;
     color: var(--fg-dim);
   }
-  .yours {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 8px;
-    border-top: 1px solid var(--muted);
+  .hidden {
+    margin: 8px 8px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-dim);
+    font-size: 11.5px;
+    text-align: left;
   }
-  .row {
-    display: flex;
-    gap: 2px;
+  .hidden:hover {
+    color: var(--fg);
   }
-  nav.closed .row {
-    flex-direction: column;
-  }
-  .mine,
-  .toggle {
-    position: relative;
+  .top {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 34px;
-    padding: 0 14px;
+    gap: 4px;
+    margin: 10px 8px 2px 10px;
+  }
+  nav.closed .top {
+    flex-direction: column;
+    margin: 10px 0 4px;
+  }
+  .top .find {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+  }
+  .mine {
+    flex: none;
+    display: flex;
+    gap: 1px;
+  }
+  nav.closed .mine {
+    flex-direction: column;
+  }
+  .mine button,
+  .toggle {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: 0;
     border-radius: var(--r);
     background: transparent;
     color: var(--fg-dim);
-    text-align: left;
   }
-  .mine {
-    flex: 1;
-  }
-  nav.closed .mine,
-  .toggle {
-    justify-content: center;
-    padding: 0 10px;
-  }
-  .mine .name {
-    flex: 1;
-    color: var(--fg);
-    font-weight: 400;
-  }
-  .mine .n {
-    font-size: 11px;
-  }
-  .mine:hover,
+  .mine button:hover,
   .toggle:hover {
     background: var(--bg-light);
     color: var(--fg);
   }
-  .mine.sel {
+  .mine button.sel {
     background: var(--sel);
     color: var(--fg-bright);
   }
+  .foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 8px 8px;
+  }
+  nav.closed .foot {
+    justify-content: center;
+  }
   .dot {
-    width: 8px;
-    height: 8px;
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--red);
-  }
-  nav.closed .dot {
-    position: absolute;
-    top: 6px;
-    right: 10px;
   }
 </style>

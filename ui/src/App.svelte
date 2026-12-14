@@ -143,8 +143,18 @@
   // bookmarks keep the two EMS bands apart; the rail and its shortcuts show one entry
   let bookmarkPlan = $derived(oneAirplanes(showDeadAir ? plan : withoutDeadAir(plan)));
   let railPlan = $derived(oneEms(bookmarkPlan));
-  // bands the connected antenna can't hear shrink to one line on the rail; none are hidden
+  // bands the connected antenna can't hear: dimmed, folded at the end of the rail, or hidden (`unheard`)
   let antenna = $state<api.Antenna>(store.getSettings().antenna ?? 'both');
+  let unheard = $state<api.Unheard>(store.getSettings().unheard ?? 'fold');
+  const UNHEARD: [api.Unheard, string, string][] = [
+    ['fold', 'Fold at the end', 'One closed group at the foot of the band list'],
+    ['show', 'Show with the rest', 'Dimmed in their own groups'],
+    ['hide', 'Hide', 'Gone from the list; Find still reaches them'],
+  ];
+  function setUnheard(u: api.Unheard) {
+    unheard = u;
+    store.setSetting('unheard', u === 'fold' ? null : u);
+  }
   function setAntenna(a: api.Antenna) {
     antenna = a;
     store.setSetting('antenna', a === 'both' ? null : a);
@@ -1250,6 +1260,7 @@
     squelch = s.squelch ?? DEFAULT_SQUELCH;
     showDeadAir = s.show_dead_air ?? false;
     antenna = s.antenna ?? 'both';
+    unheard = s.unheard ?? 'fold';
     ppmByHand = s.crystal_ppm != null;
     if (s.crystal_ppm != null) ppm = s.crystal_ppm;
     if ((s.location ?? '') !== location) setLocation(s.location ?? '');
@@ -1802,7 +1813,7 @@
 
 <div class="app" style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
-    <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} />
+    <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} {unheard} />
   {/if}
 
   <div class="right">
@@ -2349,8 +2360,15 @@
                   <option value="vhf">Whip, the stick that came with it (24 MHz and up)</option>
                   <option value="hf">Long wire (below 24 MHz)</option>
                 </select>
-                <small>Bands this antenna can't hear get a “wire” or “whip” tag in the band list. They still tune.</small>
               </label>
+              {#if antenna !== 'both'}
+                <fieldset class="field unheard">
+                  <legend class="lbl">Bands it can't hear</legend>
+                  {#each UNHEARD as [value, name, say] (value)}
+                    <label class="pick"><input type="radio" name="unheard" {value} checked={unheard === value} onchange={() => setUnheard(value)} /><span><b>{name}</b><small>{say}</small></span></label>
+                  {/each}
+                </fieldset>
+              {/if}
               <label class="field">
                 <span class="lbl">Signal boost</span>
                 {#if status?.direct}
@@ -3365,6 +3383,30 @@
     font-size: 12px;
     line-height: 1.4;
     color: var(--fg-dim);
+  }
+  .unheard {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .unheard .pick {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .unheard .pick input {
+    margin: 2px 0 0;
+    accent-color: var(--accent);
+  }
+  .unheard .pick span {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .unheard .pick b {
+    font-weight: 500;
   }
   .field.toggle {
     flex-direction: row;

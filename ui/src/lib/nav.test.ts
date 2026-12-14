@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import toml from '../../../crates/radio/src/default_bands.toml?raw';
-import { bandBlurb, railGroups } from './nav';
+import { bandBlurb, railGroups, splitUnheard } from './nav';
 import type { Band, BandPlan } from './api';
 
 const b = (id: string, group: string, low: number, sub?: string): Band => ({ id, group, name: id, icon: 'wave', mode: 'usb', low_mhz: low, high_mhz: low + 1, start_mhz: low, bookmarks: [], sub });
@@ -21,5 +21,14 @@ describe('band list', () => {
     const ids = [...toml.matchAll(/^\[\[band\]\]\nid = "([^"]+)"/gm)].map((m) => m[1]);
     expect(ids.length).toBeGreaterThan(20);
     for (const id of ids) expect(bandBlurb(b(id, 'x', 1)), id).not.toMatch(/MHz$/);
+  });
+  it('takes the bands the antenna cannot hear out, keeping the current one', () => {
+    const plan: BandPlan = { groups: [{ id: 'ham', name: 'Ham radio' }, { id: 'hf', name: 'HF only' }], bands: [b('2m', 'ham', 144), b('80m', 'ham', 3.5), b('40m', 'hf', 7), b('20m', 'hf', 14)] };
+    const g = railGroups(plan).map((x) => ({ ...x, bands: x.bands.map((band) => ({ band })) }));
+    const cant = (x: Band) => x.low_mhz < 24;
+    const ids = (r: ReturnType<typeof splitUnheard<{ band: Band }>>) => [r.groups.map((x) => x.bands.map((y) => y.band.id)), r.away.map((y) => y.band.id)];
+    expect(ids(splitUnheard(g, cant, 'show', null))).toEqual([[['80m', '2m'], ['40m', '20m']], []]);
+    expect(ids(splitUnheard(g, cant, 'fold', null))).toEqual([[['2m']], ['80m', '40m', '20m']]);
+    expect(ids(splitUnheard(g, cant, 'hide', '20m'))).toEqual([[['2m'], ['20m']], ['80m', '40m']]);
   });
 });

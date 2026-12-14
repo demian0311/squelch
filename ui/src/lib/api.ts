@@ -493,6 +493,8 @@ export type Theme = Record<string, string>;
 
 /** `hf`: a long wire, hears below 24 MHz. `vhf`: a whip, hears 24 MHz and up. `both`: a wideband antenna. */
 export type Antenna = 'hf' | 'vhf' | 'both';
+/** Bands the antenna can't hear: `show` dimmed in place, `fold` into one closed group at the end, `hide` (Find still reaches them). */
+export type Unheard = 'show' | 'fold' | 'hide';
 
 /** settings.toml; a missing key takes the app's default. */
 export interface Settings {
@@ -503,6 +505,8 @@ export interface Settings {
   show_dead_air?: boolean | null;
   /** Which bands the connected antenna hears; missing means both. */
   antenna?: Antenna | null;
+  /** What the band list does with bands the antenna can't hear; missing means fold. */
+  unheard?: Unheard | null;
   /** `cpu` forces the 2D renderer, to check it on a machine that has WebGL. */
   waterfall?: string | null;
 }
