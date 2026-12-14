@@ -171,7 +171,9 @@
     overflow: hidden;
     container-type: inline-size;
   }
+  /* the rows' own width decides their layout: the screen's says nothing about a cell the divider narrowed */
   .list {
+    container-type: inline-size;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -498,13 +500,33 @@
     position: relative;
     min-height: 0;
   }
-  @container (max-width: 600px) {
+  /* Narrower than one line holds (about 440 px): two lines, nothing dropped. Call and town at the left; km, MHz and the
+     state glyph, then FM/DMR and the level bar, at the right. Before 2026-12-13 the query read the whole screen's width, so
+     a 290 px rows cell kept the one-line grid and cut off the glyph, the bar and half the chip. */
+  @container (max-width: 440px) {
     .row {
-      grid-template-columns: minmax(90px, 1fr) 20px minmax(60px, 1.2fr);
+      grid-template-columns: minmax(0, 1fr) auto auto 18px;
+      grid-template-areas: 'who km mhz gl' 'who chip sig sig';
+      row-gap: 4px;
     }
-    .row .num,
-    .row .chip {
-      display: none;
+    .row > .who {
+      grid-area: who;
+    }
+    .row > .num:nth-child(2) {
+      grid-area: km;
+    }
+    .row > .num:nth-child(3) {
+      grid-area: mhz;
+    }
+    .row > .chip {
+      grid-area: chip;
+      justify-self: end;
+    }
+    .row > .gl {
+      grid-area: gl;
+    }
+    .row > .sig {
+      grid-area: sig;
     }
   }
 </style>
