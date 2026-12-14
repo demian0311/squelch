@@ -119,9 +119,9 @@ export function tuneOf(e: NumberEvent): { hz: number; mode: Mode } | null {
 
 export const onAirAt = (e: NumberEvent, now: number) => e.start <= now && now < e.start + ON_AIR_MIN * 60;
 
-/** On air now (newest first) and the next ones within `NEXT_HOURS`, at most `NEXT_MAX`. Searches without a frequency are left out. */
+/** On air now (newest first) and the next ones within `NEXT_HOURS`, at most `NEXT_MAX`. Only what this radio can tune: searches without a frequency and 14.4–24 MHz are left out. */
 export function numberRows(events: NumberEvent[], now: number): { onAir: NumberEvent[]; next: NumberEvent[] } {
-  const known = events.filter((e) => e.khz !== null);
+  const known = events.filter((e) => inReach(e.khz));
   return {
     onAir: known.filter((e) => onAirAt(e, now)).sort((a, b) => b.start - a.start),
     next: known.filter((e) => e.start > now && e.start <= now + NEXT_HOURS * 3600).slice(0, NEXT_MAX),
@@ -131,9 +131,9 @@ export function numberRows(events: NumberEvent[], now: number): { onAir: NumberE
 const hhmm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 const mhzText = (khz: number) => (khz / 1000).toFixed(3).replace(/\.?0+$/, '');
 
-/** How often the calendar has a station from now on: "Due 14 times in 3 days · 04:00–22:30 UTC · 4.6–9.2 MHz". */
+/** How often the calendar has a station from now on, in this radio's reach: "Due 14 times in 3 days · 04:00–22:30 UTC · 4.6–9.2 MHz". */
 export function dueLine(events: NumberEvent[], station: string, now: number): string {
-  const due = events.filter((e) => e.station === station && e.khz !== null && e.start + ON_AIR_MIN * 60 > now);
+  const due = events.filter((e) => e.station === station && inReach(e.khz) && e.start + ON_AIR_MIN * 60 > now);
   if (!due.length) return 'Nothing more in the calendar';
   const days = Math.max(1, Math.ceil((due[due.length - 1].start - now) / 86_400));
   const times = due.map((e) => hhmm(e.start)).sort();

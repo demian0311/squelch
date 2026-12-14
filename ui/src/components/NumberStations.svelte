@@ -4,7 +4,7 @@
   // mode; the pill books a recording. Design https://claude.ai/artifact/F9ekcpAtNAmiZLC2SS8A4B option 1.
   import type { Mode, NumberEvent } from '../lib/api';
   import { clock, until } from '../lib/iss';
-  import { ATTRIBUTION, bookedFor, dueLine, factsOf, inReach, kindOf, noteText, numberRows, pageOf, toggleNumberBooking, tuneOf, whatLine, whoLine } from '../lib/numbers';
+  import { ATTRIBUTION, bookedFor, dueLine, factsOf, kindOf, noteText, numberRows, pageOf, toggleNumberBooking, tuneOf, whatLine, whoLine } from '../lib/numbers';
   import { newId, type Slot } from '../lib/schedule';
   import MapSplit from './MapSplit.svelte';
   import NumbersMap from './NumbersMap.svelte';
@@ -45,7 +45,7 @@
   function choose(e: NumberEvent) {
     pick = e;
     const t = tuneOf(e);
-    if (t && inReach(e.khz)) onTune(t.hz, t.mode);
+    if (t) onTune(t.hz, t.mode);
   }
   function book(e: NumberEvent, ev: MouseEvent) {
     ev.stopPropagation();
@@ -64,7 +64,7 @@
     const kind = kindOf(e);
     return [f?.name ? `“${f.name}”` : kind === 'morse' ? 'Morse' : kind === 'data' ? 'data' : '', f ? `probably ${f.country}` : ''].filter(Boolean).join(' · ');
   };
-  const why = (e: NumberEvent) => (inReach(e.khz) ? `${whatLine(e)}. ${whoLine(e.station)}. Click to tune it.` : 'Too high for this radio: 14.4–24 MHz is out of the dongle’s reach.');
+  const why = (e: NumberEvent) => `${whatLine(e)}. ${whoLine(e.station)}. Click to tune it.`;
 </script>
 
 <MapSplit {share} {onShare} inset={10}>
@@ -94,22 +94,19 @@
 </MapSplit>
 
 {#snippet row(e: NumberEvent, air: boolean)}
-  {@const reach = inReach(e.khz)}
   {@const booked = bookedFor(slots, e)}
   {@const recNow = !!booked && booked.id === recordingId}
   {@const isOpen = open === e}
   {@const kind = kindOf(e)}
-  <div class="num" class:air class:far={!reach} class:sel={isTuned(e)} class:open={isOpen}>
+  <div class="num" class:air class:sel={isTuned(e)} class:open={isOpen}>
     <button class="head" title={why(e)} onclick={() => choose(e)}>
       <span class="when mono">{air ? `on air ${Math.max(0, Math.floor((now - e.start) / 60))} min` : soon(e.start)}</span>
       <span class="id">{e.station}</span>
       <span class="what">{short(e)}</span>
       <span class="freq mono">{kHz(e)}</span>
-      <span class="mode">{reach ? (kind === 'data' ? 'data' : e.mode || '—') : 'too high'}</span>
+      <span class="mode">{kind === 'data' ? 'data' : e.mode || '—'}</span>
     </button>
-    {#if reach}
-      <button class="pill" class:set={!!booked} class:now={recNow} title={booked ? (recNow ? 'Recording. Click to stop and cancel.' : `Booked: records from ${clock(e.start - 60)} for 11 min. Also at the foot of Bookmarks (B). Click to cancel.`) : `Record ${e.station} on ${kHz(e)} from a minute before ${clock(e.start)}`} onclick={(ev) => book(e, ev)}><i></i>{recNow ? 'Recording' : booked ? 'Will record' : 'Record'}</button>
-    {/if}
+    <button class="pill" class:set={!!booked} class:now={recNow} title={booked ? (recNow ? 'Recording. Click to stop and cancel.' : `Booked: records from ${clock(e.start - 60)} for 11 min. Also at the foot of Bookmarks (B). Click to cancel.`) : `Record ${e.station} on ${kHz(e)} from a minute before ${clock(e.start)}`} onclick={(ev) => book(e, ev)}><i></i>{recNow ? 'Recording' : booked ? 'Will record' : 'Record'}</button>
     {#if isOpen}
       <div class="card">
         <p class="big">{whatLine(e)}</p>
@@ -161,9 +158,6 @@
   }
   .num.sel {
     background: color-mix(in srgb, var(--fg) 7%, transparent);
-  }
-  .num.far {
-    opacity: 0.5;
   }
   .head {
     all: unset;

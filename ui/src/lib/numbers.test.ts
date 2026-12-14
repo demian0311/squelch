@@ -57,6 +57,15 @@ describe('number stations', () => {
     expect(numbersSummary({ onAir: [], next: [] }, T, false)).toMatch(/Asking/);
   });
 
+  it('leaves out what this radio cannot tune', () => {
+    const list = [ev('E07', 16217, 'USB', T - 60), ev('V13', 15388, 'USB', T + 600), ev('E11', 5672, 'USB', T + 1200)];
+    const rows = numberRows(list, T);
+    expect(rows.onAir).toEqual([]);
+    expect(rows.next.map((e) => e.station)).toEqual(['E11']);
+    expect(dueLine([...list, ev('E11', 18000, 'USB', T + 3600)], 'E11', T)).toBe('Due once in 1 day · 12:20 UTC · 5.672 MHz');
+    expect(dueLine(list, 'E07', T)).toBe('Nothing more in the calendar');
+  });
+
   it('sums up what the calendar holds for a station', () => {
     const list = [ev('E11', 5672, 'USB', T + 3600), ev('E11', 4627, 'USB', T + 86_400 + 600), ev('E11', 9200, 'USB', T - 3600), ev('S06', 7000, 'USB', T)];
     expect(dueLine(list, 'E11', T)).toBe('Due 2 times in 2 days · 12:10–13:00 UTC · 4.627–5.672 MHz');
