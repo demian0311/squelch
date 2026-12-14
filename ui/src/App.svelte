@@ -52,7 +52,7 @@
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, trailPath, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, trackPath, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
-  import { bestCentre, rememberHeard, repRows, rowIcon, scanChannels } from './lib/repscreen';
+  import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
   import Icon from './components/Icon.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
   import BoardActivity from './components/BoardActivity.svelte';
@@ -760,10 +760,10 @@
   /** Every detected carrier on a repeater's output, no squelch: the rows show a carrier under the mark too. */
   let repLevels = $derived(liveOutputs(repShown, status?.signals ?? []));
   let repRowList = $derived(repRows(repShown, status?.repeaters ?? null, repMemory, nowS * 1000, repLevels));
-  // the map's tuned repeater wears its row's glyph: padlock while held, else what it is doing
-  let repTunedIcon = $derived.by(() => {
+  // the map's arc to the tuned repeater is solid while someone talks on it, dashed while it is quiet
+  let repTunedTalking = $derived.by(() => {
     const r = repTuned ? repRowList.find((x) => x.p.id === repTuned!.id) : undefined;
-    return r ? rowIcon(r) : null;
+    return r?.state === 'playing' || r?.state === 'talking';
   });
   let repPlayingRow = $derived(repRowList.find((r) => r.state === 'playing') ?? null);
   let repScanOn = false;
@@ -2301,7 +2301,7 @@
             {:else if iss?.site}
 
               <div class="mapbox only">
-                  <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} tunedIcon={repTunedIcon} live={repLive} onTune={(hz) => tuneSaved(hz, modeAt(plan, named, hz, 'nfm'))} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
+                  <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} talking={repTunedTalking} live={repLive} onTune={(hz) => tuneSaved(hz, modeAt(plan, named, hz, 'nfm'))} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
                   {#if repTuned}
                     <span class="maplabel">{repTuned.call} · {channelAt(band?.id, repTuned.hz)?.group ?? repTuned.city} · {Math.round(repTuned.km)} km{repTuned.digital ? ` · may be ${repTuned.digital} only` : ''}</span>
                   {/if}
@@ -2320,7 +2320,7 @@
         <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>
           {#snippet map()}
             {#if iss?.site}
-              <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} tunedIcon={repTunedIcon} live={repLive} onTune={repRowClick} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
+              <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} talking={repTunedTalking} live={repLive} onTune={repRowClick} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
             {/if}
           {/snippet}
         </RepeatersScreen>

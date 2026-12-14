@@ -131,7 +131,7 @@
           </div>
         {/snippet}
         {#if now}
-          <div class="nowhead sect"><Icon name={now.state === 'playing' ? 'speaker' : now.held ? 'lock' : 'headphones'} size={13} />{now.state === 'playing' ? 'Now playing' : now.held ? 'Staying on' : 'Tuned to'}</div>
+          <div class="nowhead sect"><Icon name={now.state === 'playing' ? 'speaker' : now.held ? 'arc' : 'headphones'} size={13} />{now.state === 'playing' ? 'Now playing' : now.held ? 'Listening to' : 'Tuned to'}</div>
           {@render row(now)}
           {#if rest.length}<div class="hr"></div>{/if}
         {/if}

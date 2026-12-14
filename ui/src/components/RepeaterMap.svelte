@@ -1,6 +1,6 @@
 <script lang="ts">
   // Repeaters around the listener. Colour answers one question, can it be heard here (green yes, blue maybe
-  // digital only, red probably not); the tuned one, the one you hear, keeps its colour, twice the size inside a light ring, with its row's glyph on a badge and its name on a pill of its colour. Scroll zooms around the pointer, drag pans,
+  // digital only, red probably not); the tuned one, the one you hear, keeps its colour, twice the size, its name on a pill of its colour, and an arc joins it to you: solid while someone talks, dashed while quiet, the distance on it. Scroll zooms around the pointer, drag pans,
   // never wider than there is anything to hear; marks too close to tell apart fold into one badge that opens on a click.
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
@@ -8,15 +8,14 @@
   import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
-  import { PATHS } from './Icon.svelte';
   import { groundKey, linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
     points: RepeaterPoint[];
     reachKm: number;
     tunedId: string | null;
-    /** the tuned repeater's row glyph (lock, speaker, mute…), drawn on a badge beside it */
-    tunedIcon?: string | null;
+    /** someone talks on the tuned one: its arc to you is solid, else dashed; left out, always solid */
+    talking?: boolean;
     /** output frequencies with a signal on them now, and how strong */
     live: Map<number, number>;
     onTune: (hz: number) => void;
@@ -36,13 +35,12 @@
     /** decimals of MHz in a tooltip */
     digits?: number;
   }
-  let { points, reachKm, tunedId, tunedIcon = null, live, onTune, view, onView, site, palette, hoverId = null, onHover, limits = REP_LIMITS, noun = 'repeaters', reachOf, digits = 4 }: Props = $props();
-  // the tuned repeater is the one you hear: it keeps its own colour (FM green, DMR blue), the ring and badge say tuned
+  let { points, reachKm, tunedId, talking = true, live, onTune, view, onView, site, palette, hoverId = null, onHover, limits = REP_LIMITS, noun = 'repeaters', reachOf, digits = 4 }: Props = $props();
+  // the tuned repeater is the one you hear: it keeps its own colour (FM green, DMR blue), the arc to you says tuned
   const tone = (p: RepeaterPoint) => hueOf(p);
-  const RING_PX = APART_PX + 3;
-  const BADGE_PX = 7;
-  // the badge sits on the ring at the upper right
-  const BADGE_AT = RING_PX * 0.72;
+  // the arc bends off the straight line by this share of its length; its km word shows only on an arc this long
+  const ARC_BEND = 0.22;
+  const ARC_WORD_PX = 70;
 
   // the ground is drawn once for the widest view, wider than tall so a wide panel has ground to its edges
   const WIDTH_RATIO = 8 / 3;
@@ -125,12 +123,24 @@
   // on-air calls, then the towns, then every other mark nearest first. A badge's word is its nearest call and how many more.
   const markId = (m: Mark) => (m.kind === 'one' ? m.p.id : m.points[0].id);
   const markWord = (m: Mark) => (m.kind === 'one' ? m.p.call : `${m.points[0].call} +${m.points.length - 1}`);
-  // the room a mark keeps clear: the tuned one's ring and badge reach past its dot, and its pill's edge past its word
-  const room = (m: Mark) => (m.kind === 'one' && m.p.id === tunedId ? RING_PX + 6 : radius(m));
+  // the room a mark keeps clear: the tuned one's pill reaches past its word
+  const room = (m: Mark) => (m.kind === 'one' && m.p.id === tunedId ? APART_PX + 4 : radius(m));
+  // the arc from the tuned one to you (at 0,0), bent to one side, and the middle of the curve for its distance
+  let arc = $derived.by(() => {
+    if (!tuned) return null;
+    const { x, y } = tuned;
+    const len = Math.hypot(x, y);
+    if (len < 1e-6) return null;
+    const cx = x / 2 - y * ARC_BEND;
+    const cy = y / 2 + x * ARC_BEND;
+    const word = len / kmPerPx >= ARC_WORD_PX ? `${Math.round(tuned.km)} km` : null;
+    return { d: `M${x} ${y} Q${cx} ${cy} 0 0`, mx: x / 4 + cx / 2, my: y / 4 + cy / 2, word };
+  });
   let labels = $derived.by(() => {
     const u = kmPerPx;
     const items: Parameters<typeof placeLabels>[0] = [];
     items.push({ id: 'you', x: (DOT_PX + 4) * u, y: (4 - YOU_PX * 0.78) * u, text: 'You', fixed: true });
+    if (arc?.word) items.push({ id: 'arc', x: arc.mx - (arc.word.length * DIST_PX * 0.34 + 4) * u, y: arc.my - (DIST_PX * 0.5 + 3) * u, text: `${arc.word}  `, fixed: true });
     for (const m of ordered) items.push({ id: `mark:${markId(m)}`, x: m.x, y: m.y, text: '', r: room(m) });
     const rank = (m: Mark) => (m.kind === 'many' ? 2 : m.p.id === tunedId ? 0 : onAir.includes(m.p) ? 1 : 2);
     const km = (m: Mark) => (m.kind === 'one' ? m.p.km : m.points[0].km);
@@ -216,9 +226,12 @@
   {/if}
   <circle r={distanceKm} class="distance" />
   <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{distanceKm} km</text>
-  <!-- one ring, on the tuned repeater: a ring on every one hides the map -->
-  {#if tuned}
-    <circle cx={tuned.x} cy={tuned.y} r={reachOf ? reachOf(tuned) : reachKm} class="cover {tone(tuned)}" />
+  <!-- a reach ring only where it is the station's own (FM); on repeaters it was a guess, and the arc says how far -->
+  {#if tuned && reachOf}
+    <circle cx={tuned.x} cy={tuned.y} r={reachOf(tuned)} class="cover {tone(tuned)}" />
+  {/if}
+  {#if tuned && arc}
+    <path d={arc.d} class="arc {tone(tuned)}" class:quiet={!talking} />
   {/if}
   {#each ordered as m (m.kind === 'one' ? m.p.id : m.points[0].id)}
     {#if m.kind === 'one'}
@@ -228,18 +241,7 @@
       <g role="button" tabindex="0" aria-label={title(m.p)} onclick={() => pick(() => onTune(m.p.hz))} onkeydown={(e) => onKey(e, () => onTune(m.p.hz))} class="rep {tone(m.p)}" class:dim={dim(m)} class:tuned={m.p.id === tunedId} class:hl={m.p.id === hoverId} onpointerenter={() => onHover?.(m.p.id)} onpointerleave={() => onHover?.(null)}>
         <title>{title(m.p)}</title>
         <circle cx={m.x} cy={m.y} r={Math.max(HIT_PX, radius(m) + 2) * kmPerPx} class="hit" />
-        {#if m.p.id === tunedId}
-          <circle cx={m.x} cy={m.y} r={RING_PX * kmPerPx} class="ring" />
-        {/if}
         <circle cx={m.x} cy={m.y} r={radius(m) * kmPerPx} class="dot" />
-        {#if m.p.id === tunedId && tunedIcon}
-          {@const bx = m.x + BADGE_AT * kmPerPx}
-          {@const by = m.y - BADGE_AT * kmPerPx}
-          <circle cx={bx} cy={by} r={BADGE_PX * kmPerPx} class="badgebg" />
-          <g class="glyph" transform="translate({bx - 5 * kmPerPx} {by - 5 * kmPerPx}) scale({(10 / 24) * kmPerPx})">
-            {#each PATHS[tunedIcon] ?? [] as d}<path {d} />{/each}
-          </g>
-        {/if}
       </g>
     {:else}
       {#if m.from}
@@ -264,6 +266,9 @@
       <text x={at.x} y={at.y} font-size={LABEL_PX * kmPerPx} class="call {m.kind === 'one' ? tone(m.p) : m.hue}" class:dim={dim(m)} class:tuned={m.kind === 'one' && m.p.id === tunedId} class:hl={m.kind === 'one' ? m.p.id === hoverId : hoverId !== null && m.points.some((p) => p.id === hoverId)}>{markWord(m)}</text>
     {/if}
   {/each}
+  {#if arc?.word}
+    <text x={arc.mx} y={arc.my} dy="0.36em" font-size={DIST_PX * kmPerPx} class="arckm {tone(tuned!)}">{arc.word}</text>
+  {/if}
   <circle r={DOT_PX * kmPerPx} class="site" />
   <text x={(DOT_PX + 4) * kmPerPx} y={4 * kmPerPx} class="you" font-size={YOU_PX * kmPerPx}>You</text>
 </svg>
@@ -411,25 +416,27 @@
   .call.red {
     fill: var(--fg-dim);
   }
-  /* the one you hear: a light ring with a gap, so it says tuned whatever its colour */
-  .ring {
-    fill: var(--bg-darker);
-    stroke: var(--fg-bright);
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
-  }
-  /* its row's glyph on a dark badge edged in its colour */
-  .badgebg {
-    fill: var(--bg-darker);
-    stroke: currentColor;
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
-  }
-  .glyph {
+  /* the one you hear, joined to you: solid while someone talks, dashed while quiet (a steady style, no animation) */
+  .arc {
     fill: none;
-    stroke: var(--fg-bright);
-    stroke-width: 1.6;
+    stroke: currentColor;
+    stroke-width: 2.5;
     stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  .arc.quiet {
+    stroke-dasharray: 6 6;
+    opacity: 0.75;
+  }
+  /* the distance on the arc, light words on a dark pill edged in its colour */
+  .arckm {
+    font-family: var(--mono, monospace);
+    text-anchor: middle;
+    fill: var(--fg-bright);
+    paint-order: stroke;
+    stroke: var(--bg-darker);
+    stroke-width: 6px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
