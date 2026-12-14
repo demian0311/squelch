@@ -1,6 +1,6 @@
 <script lang="ts">
   // Repeaters around the listener. Colour answers one question, can it be heard here (green yes, blue maybe
-  // digital only, red probably not); the tuned one is twice the size. Scroll zooms around the pointer, drag pans,
+  // digital only, red probably not); the tuned one, the one you hear, is twice the size and light, its name on a light pill. Scroll zooms around the pointer, drag pans,
   // never wider than there is anything to hear; marks too close to tell apart fold into one badge that opens on a click.
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
@@ -21,8 +21,13 @@
     onView: (v: MapView) => void;
     site: Site;
     palette: Palette;
+    /** the repeater pointed at, here or in the list beside the map: both light it */
+    hoverId?: string | null;
+    onHover?: (id: string | null) => void;
   }
-  let { points, reachKm, tunedId, live, onTune, view, onView, site, palette }: Props = $props();
+  let { points, reachKm, tunedId, live, onTune, view, onView, site, palette, hoverId = null, onHover }: Props = $props();
+  // the tuned repeater is the one you hear: it takes the now colour, whatever its reach guess said
+  const tone = (p: RepeaterPoint) => (p.id === tunedId ? 'now' : hueOf(p));
 
   // the ground is drawn once for the widest view, wider than tall so a wide panel has ground to its edges
   const WIDTH_RATIO = 8 / 3;
@@ -177,14 +182,14 @@
   <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{distanceKm} km</text>
   <!-- one ring, on the tuned repeater: a ring on every one hides the map -->
   {#if tuned}
-    <circle cx={tuned.x} cy={tuned.y} r={reachKm} class="cover {hueOf(tuned)}" />
+    <circle cx={tuned.x} cy={tuned.y} r={reachKm} class="cover now" />
   {/if}
   {#each ordered as m (m.kind === 'one' ? m.p.id : m.points[0].id)}
     {#if m.kind === 'one'}
       {#if m.from}
         <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" />
       {/if}
-      <g role="button" tabindex="0" aria-label={title(m.p)} onclick={() => pick(() => onTune(m.p.hz))} onkeydown={(e) => onKey(e, () => onTune(m.p.hz))} class="rep {hueOf(m.p)}" class:tuned={m.p.id === tunedId}>
+      <g role="button" tabindex="0" aria-label={title(m.p)} onclick={() => pick(() => onTune(m.p.hz))} onkeydown={(e) => onKey(e, () => onTune(m.p.hz))} class="rep {tone(m.p)}" class:tuned={m.p.id === tunedId} class:hl={m.p.id === hoverId} onpointerenter={() => onHover?.(m.p.id)} onpointerleave={() => onHover?.(null)}>
         <title>{title(m.p)}</title>
         <circle cx={m.x} cy={m.y} r={Math.max(HIT_PX, radius(m) + 2) * kmPerPx} class="hit" />
         <circle cx={m.x} cy={m.y} r={radius(m) * kmPerPx} class="dot" />
@@ -193,7 +198,7 @@
       {#if m.from}
         <line x1={m.from.x} y1={m.from.y} x2={m.x} y2={m.y} class="fan" />
       {/if}
-      <g role="button" tabindex="0" aria-label={badgeTitle(m.points)} onclick={() => pick(() => open(m))} onkeydown={(e) => onKey(e, () => open(m))} class="badge {m.hue}">
+      <g role="button" tabindex="0" aria-label={badgeTitle(m.points)} onclick={() => pick(() => open(m))} onkeydown={(e) => onKey(e, () => open(m))} class="badge {m.hue}" class:hl={hoverId !== null && m.points.some((p) => p.id === hoverId)}>
         <title>{badgeTitle(m.points)}</title>
         <circle cx={m.x} cy={m.y} r={radius(m) * kmPerPx} class="dot" />
         <text x={m.x} y={m.y} dy="0.36em" font-size={11 * kmPerPx} class="count">{m.points.length}</text>
@@ -209,7 +214,7 @@
   {#each ordered as m (markId(m))}
     {@const at = labels.get(markId(m))}
     {#if at}
-      <text x={at.x} y={at.y} font-size={LABEL_PX * kmPerPx} class="call {m.kind === 'one' ? hueOf(m.p) : m.hue}" class:tuned={m.kind === 'one' && m.p.id === tunedId}>{markWord(m)}</text>
+      <text x={at.x} y={at.y} font-size={LABEL_PX * kmPerPx} class="call {m.kind === 'one' ? tone(m.p) : m.hue}" class:tuned={m.kind === 'one' && m.p.id === tunedId} class:hl={m.kind === 'one' ? m.p.id === hoverId : hoverId !== null && m.points.some((p) => p.id === hoverId)}>{markWord(m)}</text>
     {/if}
   {/each}
   <circle r={DOT_PX * kmPerPx} class="site" />
@@ -219,7 +224,7 @@
 {#if box}
   <div class="blips" aria-hidden="true">
     {#each ringing as p (p.id)}
-      <span class="blip {hueOf(p)}" style:left="{box.width / 2 + (p.x - view.x) / kmPerPx}px" style:top="{box.height / 2 + (p.y - view.y) / kmPerPx}px"><span class="rings" style:transform="scale({ringReach(live.get(p.hz) ?? 0)})"><i></i><i></i></span></span>
+      <span class="blip {tone(p)}" style:left="{box.width / 2 + (p.x - view.x) / kmPerPx}px" style:top="{box.height / 2 + (p.y - view.y) / kmPerPx}px"><span class="rings" style:transform="scale({ringReach(live.get(p.hz) ?? 0)})"><i></i><i></i></span></span>
     {/each}
   </div>
 {/if}
@@ -309,6 +314,9 @@
   .red {
     color: var(--red);
   }
+  .now {
+    color: var(--fg-bright);
+  }
   .cover {
     stroke: currentColor;
   }
@@ -356,7 +364,19 @@
   .call.red {
     fill: var(--fg-dim);
   }
+  /* the one you hear: dark words on a light pill, the same light as its dot and its card in the list */
   .call.tuned {
+    fill: var(--bg-darker);
+    stroke: var(--fg-bright);
+    stroke-width: 9px;
+    stroke-linejoin: round;
+  }
+  .rep.hl .dot,
+  .badge.hl .dot {
+    stroke: var(--fg-bright);
+    stroke-width: 3;
+  }
+  .call.hl:not(.tuned) {
     fill: var(--fg-bright);
   }
   /* a signal on the repeater's output: a steady ring around the dot, for the moments between the circles */

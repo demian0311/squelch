@@ -27,13 +27,22 @@
     /** the radio's waterfall, a strip under the list; a click there opens it whole */
     waterfall?: Snippet;
     onSeeRadio?: () => void;
+    /** the repeater the radio is on, by `RepeaterPoint.id` */
+    tunedId?: string | null;
+    /** the repeater pointed at, here or on the map: both light it */
+    hoverId?: string | null;
+    onHover?: (id: string | null) => void;
   }
-  let { rows, band, capture, squelch, meterDb, onSquelch, onRow, map, share, onShare, waterfall, onSeeRadio }: Props = $props();
+  let { rows, band, capture, squelch, meterDb, onSquelch, onRow, map, share, onShare, waterfall, onSeeRadio, tunedId = null, hoverId = null, onHover }: Props = $props();
 
   const STATE_ICON = { playing: 'speaker', talking: 'zap', under: 'mute', quiet: 'quiet', away: 'arrowRight' } as const;
-  let heard = $derived(rows.filter((r) => r.p.reach && r.heard));
-  let away = $derived(rows.filter((r) => r.p.reach && !r.heard));
-  let far = $derived(rows.filter((r) => !r.p.reach));
+  // The one you hear sits on top in a card of its own, out of the order below and out of the "too far" fold:
+  // what plays, else what is held, else what the radio is on.
+  let now = $derived(rows.find((r) => r.state === 'playing') ?? rows.find((r) => r.held) ?? rows.find((r) => r.p.id === tunedId) ?? null);
+  let rest = $derived(now ? rows.filter((r) => r !== now) : rows);
+  let heard = $derived(rest.filter((r) => r.p.reach && r.heard));
+  let away = $derived(rest.filter((r) => r.p.reach && !r.heard));
+  let far = $derived(rest.filter((r) => !r.p.reach));
   /** The row opened by its chevron; the playing and held rows are open by themselves. */
   let openId = $state<string | null>(null);
   let farOpen = $state(false);
@@ -91,7 +100,7 @@
       <div class="rows" role="list">
         {#snippet row(r: RepRow)}
           {@const open = isOpen(r)}
-          <div class="item {r.state}" class:held={r.held} class:far={!r.p.reach} class:open role="listitem">
+          <div class="item {r.state}" class:held={r.held} class:far={!r.p.reach && r !== now} class:now={r === now} class:hl={r.p.id === hoverId} class:open role="listitem" onpointerenter={() => onHover?.(r.p.id)} onpointerleave={() => onHover?.(null)}>
             <button class="row" onclick={() => onRow(r.p.hz)} title={rowTitle(r)}>
               <span class="who"><b>{r.p.call}</b><span class="city">{r.p.city}</span></span>
               <span class="num">{r.p.km < 10 ? r.p.km.toFixed(1) : Math.round(r.p.km)} km</span>
@@ -122,6 +131,11 @@
             {/if}
           </div>
         {/snippet}
+        {#if now}
+          <div class="nowhead sect"><Icon name={now.state === 'playing' ? 'speaker' : now.held ? 'lock' : 'headphones'} size={13} />{now.state === 'playing' ? 'Now playing' : now.held ? 'Staying on' : 'Tuned to'}</div>
+          {@render row(now)}
+          {#if rest.length}<div class="hr"></div>{/if}
+        {/if}
         {#each heard as r (r.p.id)}{@render row(r)}{/each}
         {#if heard.length && away.length}<div class="hr"></div>{/if}
         {#each away as r (r.p.id)}{@render row(r)}{/each}
@@ -240,6 +254,20 @@
   }
   .item.playing {
     border-color: var(--green);
+  }
+  /* the one you hear: the same light as its dot and its name on the map */
+  .rows .item.now {
+    border-color: var(--fg-bright);
+    box-shadow: inset 3px 0 0 var(--fg-bright);
+  }
+  .item.hl:not(.now) {
+    border-color: var(--fg-dim);
+    background: color-mix(in srgb, var(--fg) 8%, var(--bg-light));
+  }
+  .nowhead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .item.held {
     border-color: var(--accent);

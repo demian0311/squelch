@@ -612,6 +612,8 @@
   });
   let repInBand = $derived(band && repReachKm !== undefined ? mapRepeaters.filter((r) => r.mhz >= band.low_mhz && r.mhz <= band.high_mhz) : []);
   let repPoints = $derived(band && iss?.site ? repeaterPoints(repInBand, band, iss.site) : []);
+  /** the repeater pointed at, on the map or in the list: both light it */
+  let repHover = $state<string | null>(null);
   let repTuned = $derived(repPoints.find((p) => Math.abs(p.hz - tuned) < 2_500) ?? null);
   let repHeard = $state(new Map<number, HeardOutput>());
   $effect(() => {
@@ -812,7 +814,7 @@
     repHold = heard[(i + dir + heard.length) % heard.length].p.hz;
   }
   let repSub = $derived(
-    repPlayingRow ? `${repPlayingRow.p.call} · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
+    repPlayingRow ? `${repPlayingRow.p.call} · ${repPlayingRow.p.city} · ${Math.round(repPlayingRow.p.km)} km · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
   );
   let airWatching = $derived(planesScreen && !airListen);
   // while watching, the waterfall shows the whole capture wherever the turns have put the dongle
@@ -2267,7 +2269,7 @@
             {:else if iss?.site}
 
               <div class="mapbox only">
-                  <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} live={repLive} onTune={(hz) => tuneSaved(hz, modeAt(plan, named, hz, 'nfm'))} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} />
+                  <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} live={repLive} onTune={(hz) => tuneSaved(hz, modeAt(plan, named, hz, 'nfm'))} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
                   {#if repTuned}
                     <span class="maplabel">{repTuned.call} · {channelAt(band?.id, repTuned.hz)?.group ?? repTuned.city} · {Math.round(repTuned.km)} km{repTuned.digital ? ` · may be ${repTuned.digital} only` : ''}</span>
                   {/if}
@@ -2283,10 +2285,10 @@
         <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={iss?.site ?? null} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
       {#if repScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')}>
+        <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>
           {#snippet map()}
             {#if iss?.site}
-              <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} live={repLive} onTune={repRowClick} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} />
+              <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} live={repLive} onTune={repRowClick} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
             {/if}
           {/snippet}
         </RepeatersScreen>
