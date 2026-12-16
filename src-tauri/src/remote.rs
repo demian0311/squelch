@@ -8,6 +8,8 @@ use anyhow::{bail, Context, Result};
 use base64::Engine as _;
 use mdns_sd::{IfKind, ServiceDaemon, ServiceEvent};
 use radio::audio::AudioOut;
+use radio::demod::AUDIO_RATE;
+use radio::playback::{Player, Playing};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -380,33 +382,137 @@ struct Out {
     out: Option<AudioOut>,
     volume: f32,
     failed: Option<Instant>,
+    /// A recording, in place of the live sound.
+    roll: Option<Roll>,
+    /// Counts the recordings asked for, so one that arrives late does not play over a newer one.
+    asked: u64,
+}
+
+/// Decoded this far ahead of what is heard; between the lead and the most `AudioOut::open_for_pieces` keeps.
+const AHEAD: f64 = 0.5;
+const ROLL_EVERY: Duration = Duration::from_millis(100);
+/// The speaker forgets its queue at its next callback, so nothing new may be queued before that.
+const CLEARED_IN: Duration = Duration::from_millis(100);
+
+/// A recording of the other radio, played here. The page is told what is heard, which is behind what is decoded.
+struct Roll {
+    player: Player,
+    /// What was heard when it last started or stopped, seconds.
+    from: f64,
+    /// Since when it plays on from there; none while paused.
+    since: Option<Instant>,
+}
+
+impl Roll {
+    fn info(&self) -> Playing {
+        let p = self.player.info();
+        let secs = (self.from + self.since.map_or(0.0, |t| t.elapsed().as_secs_f64())).min(p.len_secs);
+        Playing { secs, paused: self.since.is_none(), done: secs >= p.len_secs, ..p }
+    }
+    fn rolling(&self) -> bool {
+        let i = self.info();
+        !i.paused && !i.done
+    }
+    /// What has to be queued by now.
+    fn due(&mut self) -> Vec<f32> {
+        let mut out = Vec::new();
+        if let Some(t) = self.since.filter(|t| *t <= Instant::now()) {
+            let want = self.from + t.elapsed().as_secs_f64() + AHEAD - self.player.info().secs;
+            self.player.fill(&mut out, (want.max(0.0) * AUDIO_RATE as f64) as usize);
+        }
+        out
+    }
+    fn go(&mut self, secs: f64, play: bool) -> Result<()> {
+        self.from = secs.clamp(0.0, self.player.info().len_secs);
+        self.since = play.then(|| Instant::now() + CLEARED_IN);
+        self.player.seek(self.from)
+    }
+}
+
+impl Out {
+    fn push(&mut self, samples: &[f32]) {
+        if samples.is_empty() || self.failed.is_some_and(|t| t.elapsed() < SPEAKER_RETRY) {
+            return;
+        }
+        if self.out.is_none() {
+            match AudioOut::open_for_pieces() {
+                Ok(a) => (self.out, self.failed) = (Some(a), None),
+                Err(e) => {
+                    eprintln!("no sound: {e:#}");
+                    self.failed = Some(Instant::now());
+                }
+            }
+        }
+        if let Some(a) = &self.out {
+            a.push(samples, self.volume);
+        }
+    }
+    fn clear(&self) {
+        if let Some(a) = &self.out {
+            a.clear();
+        }
+    }
 }
 
 impl Default for Speaker {
     fn default() -> Self {
-        Speaker(Mutex::new(Out { out: None, volume: 0.7, failed: None }))
+        Speaker(Mutex::new(Out { out: None, volume: 0.7, failed: None, roll: None, asked: 0 }))
     }
 }
 
 impl Speaker {
+    /// The live sound.
     fn play(&self, pcm: &[u8]) {
         let mut o = locked(&self.0);
-        if pcm.is_empty() || o.failed.is_some_and(|t| t.elapsed() < SPEAKER_RETRY) {
-            return;
+        if !o.roll.as_ref().is_some_and(Roll::rolling) {
+            let samples: Vec<f32> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+            o.push(&samples);
         }
-        if o.out.is_none() {
-            match AudioOut::open_for_pieces() {
-                Ok(a) => (o.out, o.failed) = (Some(a), None),
-                Err(e) => {
-                    eprintln!("no sound: {e:#}");
-                    o.failed = Some(Instant::now());
-                }
+    }
+
+    /// Stops what plays; the number names the recording asked for next.
+    fn stop(&self) -> u64 {
+        let mut o = locked(&self.0);
+        if o.roll.take().is_some() {
+            o.clear();
+        }
+        o.asked += 1;
+        o.asked
+    }
+
+    /// Plays until another recording is asked for.
+    fn roll(self: Arc<Self>, path: &Path, asked: u64) -> Result<()> {
+        let mut roll = Roll { player: Player::open(path)?, from: 0.0, since: None };
+        roll.go(0.0, true)?;
+        {
+            let mut o = locked(&self.0);
+            if o.asked != asked {
+                return Ok(());
             }
+            o.clear();
+            o.roll = Some(roll);
         }
-        let samples: Vec<f32> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
-        if let Some(a) = &o.out {
-            a.push(&samples, o.volume);
-        }
+        std::thread::Builder::new().name("recording".into()).spawn(move || loop {
+            {
+                let mut o = locked(&self.0);
+                if o.asked != asked {
+                    return;
+                }
+                let due = o.roll.as_mut().map(Roll::due).unwrap_or_default();
+                o.push(&due);
+            }
+            std::thread::sleep(ROLL_EVERY);
+        })?;
+        Ok(())
+    }
+
+    fn go(&self, secs: Option<f64>, paused: Option<bool>) -> Result<()> {
+        let mut o = locked(&self.0);
+        let Some(roll) = &mut o.roll else { return Ok(()) };
+        let i = roll.info();
+        let done = roll.go(secs.unwrap_or(if i.done { 0.0 } else { i.secs }), !paused.unwrap_or(i.paused));
+        o.clear();
+        done
     }
 }
 
@@ -445,21 +551,61 @@ pub async fn radio_ask(radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Sp
     .await
 }
 
+/// One of the radio's recordings, whole; its name without any folder.
+fn recording(r: &Radios, id: &str, file: &str) -> Result<(String, Vec<u8>)> {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or("").to_string();
+    radio::playback::parse_name(&name).context("no such recording")?;
+    let k = r.with(|b| b.get(id).cloned())?.context("This computer does not know that radio.")?;
+    let a = r.ask(&k.addr, &k.cookie, "GET", &format!("/recordings/{}", name.replace(' ', "%20")), &[], ANSWER)?;
+    if a.status != 200 {
+        bail!("{}", String::from_utf8_lossy(&a.body));
+    }
+    Ok((name, a.body))
+}
+
+/// Plays one of the radio's recordings on this computer in place of the live sound; none stops it.
+#[tauri::command]
+pub async fn radio_play(radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Speaker>>, id: String, file: Option<String>) -> Result<(), String> {
+    let (r, speaker) = (radios.inner().clone(), speaker.inner().clone());
+    let asked = speaker.stop();
+    apart(move || {
+        let Some(file) = file else { return Ok(()) };
+        let (_, bytes) = recording(&r, &id, &file)?;
+        // whole, so a seek needs nothing from the radio; the player opens it again for each seek
+        let dir = dirs::cache_dir().context("no cache directory")?.join("squelch");
+        std::fs::create_dir_all(&dir)?;
+        let (path, part) = (dir.join("playing.opus"), dir.join("playing.part"));
+        std::fs::write(&part, bytes)?;
+        std::fs::rename(&part, &path)?;
+        speaker.roll(&path, asked)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn radio_play_pause(speaker: State<'_, Arc<Speaker>>, paused: bool) -> Result<(), String> {
+    speaker.go(None, Some(paused)).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn radio_play_seek(speaker: State<'_, Arc<Speaker>>, secs: f64) -> Result<(), String> {
+    speaker.go(Some(secs), None).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn radio_playing(speaker: State<'_, Arc<Speaker>>) -> Option<Playing> {
+    locked(&speaker.0).roll.as_ref().map(Roll::info)
+}
+
 /// Copies one of the radio's recordings into this computer's own recordings folder; says where.
 #[tauri::command]
 pub async fn keep_recording(radios: State<'_, Arc<Radios>>, id: String, file: String) -> Result<String, String> {
     let r = radios.inner().clone();
     apart(move || {
-        let name = file.rsplit(['/', '\\']).next().unwrap_or("").to_string();
-        radio::playback::parse_name(&name).context("no such recording")?;
-        let k = r.with(|b| b.get(&id).cloned())?.context("This computer does not know that radio.")?;
-        let a = r.ask(&k.addr, &k.cookie, "GET", &format!("/recordings/{}", name.replace(' ', "%20")), &[], ANSWER)?;
-        if a.status != 200 {
-            bail!("{}", String::from_utf8_lossy(&a.body));
-        }
+        let (name, bytes) = recording(&r, &id, &file)?;
         let to = radio::record::dir().join(&name);
         std::fs::create_dir_all(radio::record::dir())?;
-        std::fs::write(&to, &a.body).with_context(|| format!("writing {}", to.display()))?;
+        std::fs::write(&to, &bytes).with_context(|| format!("writing {}", to.display()))?;
         Ok(to.display().to_string())
     })
     .await
@@ -468,6 +614,35 @@ pub async fn keep_recording(radios: State<'_, Arc<Radios>>, id: String, file: St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_keeps_the_time_of_what_is_heard() {
+        let dir = std::env::temp_dir().join(format!("squelch-roll-{}", std::process::id()));
+        let rec = radio::record::Recorder::start(dir.clone(), 101.1e6, radio::demod::Mode::Wfm).unwrap();
+        rec.push(&vec![0.1; 3 * AUDIO_RATE as usize]);
+        drop(rec);
+        let path = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let mut r = Roll { player: Player::open(&path).unwrap(), from: 0.0, since: None };
+        assert!(r.info().paused && r.due().is_empty());
+        r.go(0.0, true).unwrap();
+        // the speaker is still forgetting its queue
+        assert!(r.due().is_empty() && r.rolling());
+        let ago = |s: f64| Some(Instant::now() - Duration::from_secs_f64(s));
+        r.since = ago(1.0);
+        let n = r.due().len() as f64 / AUDIO_RATE as f64;
+        assert!((n - 1.0 - AHEAD).abs() < 0.05, "{n}");
+        assert!((r.info().secs - 1.0).abs() < 0.05);
+        r.go(2.0, false).unwrap();
+        assert!(r.info().paused && r.info().secs == 2.0 && r.due().is_empty());
+        r.go(2.0, true).unwrap();
+        r.since = ago(0.8);
+        r.due();
+        // all of it is decoded, but not yet heard
+        assert!(r.player.done && !r.info().done);
+        r.since = ago(1.1);
+        assert!(r.info().done && !r.rolling());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn takes_the_sound_and_leaves_the_rest() {

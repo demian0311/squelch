@@ -2,7 +2,7 @@
 // rows, status and sound come back on one pull at a time, and what another page changes comes with them.
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
 import { invoke } from '@tauri-apps/api/core';
-import { ask, inApp } from './away';
+import { ask, away, inApp } from './away';
 import { decodeFeed, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
 
@@ -309,7 +309,28 @@ async function playRecording(file: string | null) {
 }
 let volume = 0.7;
 
+/** In the app the shell plays it, as it does the live sound; the pull asks how far it is. */
+let shellPlays: Playing | null = null;
+let shellFile: string | null = null;
+async function playInShell(file: string | null) {
+  shellFile = file;
+  shellPlays = null;
+  await invoke('radio_play', { id: away()?.id ?? '', file }).catch((e) => {
+    if (shellFile !== file) return;
+    shellFile = null;
+    tellLink({ notice: `The recording does not play: ${e}` });
+  });
+}
+async function askShell() {
+  const file = shellFile;
+  if (!file) return;
+  const p = await invoke<Playing | null>('radio_playing').catch(() => null);
+  if (file === shellFile) shellPlays = p && { ...p, file };
+}
+const rolling = () => (inApp ? !!shellFile && !(shellPlays && (shellPlays.paused || shellPlays.done)) : !!audio && !audio.paused);
+
 function recordingPlayed(): Playing | null {
+  if (inApp) return shellPlays;
   if (!audio || !played) return null;
   return { file: played.file, secs: audio.currentTime, len_secs: Number.isFinite(audio.duration) ? audio.duration : 0, paused: audio.paused && !audio.ended, done: audio.ended };
 }
@@ -329,9 +350,10 @@ const HERE: Record<string, (a: Record<string, never>) => unknown> = {
     if (playing) speaker.wake();
     tellLink();
   },
-  play_recording: (a) => playRecording(a.file),
-  play_pause: (a) => (a.paused ? audio?.pause() : audio?.play()),
+  play_recording: (a) => (inApp ? playInShell(a.file) : playRecording(a.file)),
+  play_pause: (a) => (inApp ? invoke('radio_play_pause', { paused: a.paused }).then(askShell) : a.paused ? audio?.pause() : audio?.play()),
   play_seek: (a) => {
+    if (inApp) return invoke('radio_play_seek', { secs: a.secs }).then(askShell);
     if (audio) audio.currentTime = a.secs;
   },
   open_link: (a) => void window.open(a.url as string, '_blank', 'noopener'),
@@ -347,7 +369,7 @@ export async function call(name: string, args: Record<string, unknown> = {}): Pr
 // ── the pull ────────────────────────────────────────
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const sounding = () => playing && speaker.running && (!audio || audio.paused);
+const sounding = () => playing && speaker.running && !rolling();
 
 /** Resolves when the page is shown or makes sound: until then nobody is listening, and the radio may rest. */
 async function wanted() {
@@ -413,6 +435,7 @@ async function pull(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void, 
     if (link.lostAt !== null) tellLink({ lostAt: null });
     for (const e of got.extra.events ?? []) events.get(e.name)?.forEach((f) => f(e.payload as never));
     if (sound && sounding()) speaker.push(got.sound);
+    await askShell();
     if (got.status && !commands.moving) onStatus({ ...got.status, playing, play: recordingPlayed() });
     got.rows.forEach(onRow);
   }
