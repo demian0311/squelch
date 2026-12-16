@@ -2,6 +2,8 @@
   import { onMount, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import * as api from './lib/api';
+  import { copyText, served } from './lib/link';
+  import { dismissNotice, recordingUrl, wakeSound, watchLink, watchShared, type Link, type Shared } from './lib/served';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
   import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
@@ -723,6 +725,87 @@
     viewBy = { ...viewBy, [viewKey]: v };
     store.setState('view', viewBy);
   }
+  // ── a radio on another computer ─────────────────
+  // Every page on it hears the same thing: what one tunes, the others take up. Their views are their own, except the
+  // two that steer the dongle themselves (planes by turns, repeaters by scan).
+  let link = $state.raw<Link | null>(null);
+  const steers = (v: string | null | undefined) => (v === 'air' || v === 'rep' ? v : null);
+  function follow(s: Shared) {
+    if (s.mode && s.mode !== 'none') mode = s.mode;
+    if (s.squelch !== undefined) squelch = s.squelch ?? 0;
+    if (s.gain !== undefined) gain = s.gain === null ? 'auto' : String(s.gain);
+    if (s.ppm !== undefined) ppm = s.ppm;
+    if (s.hd) {
+      const next = { ...hdPrefs };
+      if (s.hd.program === null) delete next[s.hd.ch];
+      else next[s.hd.ch] = s.hd.program;
+      hdPrefs = next;
+    }
+    const key = systemKey(p25);
+    if (s.picks && key !== null) p25Picks = { ...p25Picks, [key]: s.picks };
+    if (s.tune || s.band !== undefined) {
+      cancelAnimationFrame(slideFrame);
+      const was = bandId;
+      if (s.tune) ({ center, tuned } = s.tune);
+      const inBand = !!band && tuned >= band.low_mhz * 1e6 && tuned <= band.high_mhz * 1e6;
+      bandId = s.band ?? (inBand ? bandId : (bandAt(plan, tuned)?.id ?? bandId));
+      const b = plan.bands.find((x) => x.id === bandId);
+      if (isEms(b)) emsSide = b!.id;
+      const s0 = was === bandId || !b ? span : Math.min(maxSpan, (b.high_mhz - b.low_mhz) * 1e6);
+      // the view moves only when it would lose the tuned frequency or look outside the capture
+      if (was !== bandId || tuned < vs || tuned > ve || vs < center - rate / 2 || ve > center + rate / 2) {
+        const mid = Math.max(center - rate / 2 + s0 / 2, Math.min(tuned, center + rate / 2 - s0 / 2));
+        [vs, ve] = [mid - s0 / 2, mid + s0 / 2];
+      }
+      if (repScreen && repCentre !== null) repCentre = center;
+    }
+    if (s.airListen !== undefined) airListen = s.airListen as Talk | null;
+    if (s.repHold !== undefined) repHold = s.repHold;
+    if (s.view !== undefined && steers(view) !== s.view) {
+      const v = (s.view ?? 'radio') as BandView;
+      if (s.view === null || bandViews.includes(v)) viewBy = { ...viewBy, [viewKey]: v };
+    }
+  }
+  /** The radio on the other computer started afresh: it gets this page's state. */
+  function tellAll() {
+    api.share('band', bandId);
+    api.share('view', steers(view));
+    api.setMode(airWatching ? 'none' : mode);
+    api.setSquelch(squelch > 0 ? squelch : null);
+    api.setGain(gain === 'auto' ? null : +gain);
+    api.setPpm(ppm);
+    api.setSite(iss?.site?.lat ?? null, iss?.site?.lon ?? null);
+    api.tune(center, tuned);
+  }
+  let joined = false;
+  if (served) {
+    watchLink((l) => (link = l));
+    watchShared((s, whole) => {
+      if (!whole || s.tune) follow(s);
+      else if (joined) tellAll();
+      if (s.tune) joined = true;
+    });
+    $effect(() => api.share('band', bandId));
+    $effect(() => api.share('view', steers(view)));
+    $effect(() => api.share('airListen', airListen));
+    $effect(() => api.share('repHold', repHold));
+    $effect(() => {
+      const on = link?.radio?.recording;
+      if (on !== undefined) untrack(readRecording);
+    });
+    $effect(() => {
+      wakeError = link?.radio?.wake_error ?? null;
+    });
+  }
+  let lost = $derived(link?.lostAt ?? null);
+  /** "Safari on Mac tuned here 4 s ago": only while it is news, and only when it was somebody else. */
+  const TUNED_NEWS_S = 60;
+  let tunedSay = $derived.by(() => {
+    const t = link?.radio?.tuned;
+    const ago = t ? Math.max(0, Math.round(nowS - t.at_ms / 1000)) : 0;
+    return t && t.viewer !== link?.viewer && ago < TUNED_NEWS_S ? `${t.by} tuned here ${ago} s ago` : null;
+  });
+
   /** A click on a view's tab: closes your own screens, and does what the view needs first. */
   function showView(v: BandView) {
     closeYours();
@@ -808,7 +891,9 @@
     const pts = repShown;
     untrack(() => {
       if (on && repCentre === null && pts.length) {
-        repCentre = bestCentre(pts, rate);
+        // taken there by another page: it chose the place
+        const led = api.following();
+        repCentre = led ? center : bestCentre(pts, rate);
         if (repCentre !== null) {
           vs = repCentre - maxSpan / 2;
           ve = repCentre + maxSpan / 2;
@@ -820,7 +905,7 @@
         // the digits show the nearest repeater in the capture until something plays
         const c = repCentre;
         const first = c === null ? undefined : pts.find((p) => Math.abs(p.hz - c) < rate * 0.45);
-        if (first) tuned = first.hz;
+        if (first && !led) tuned = first.hz;
         recenter();
       } else if (!on && repCentre !== null) {
         repCentre = null;
@@ -1145,6 +1230,7 @@
     else next[key] = p;
     hdPrefs = next;
     store.setState('hd', next);
+    api.share('hd', { ch: +key, program: p });
   }
   function toggleHd(e: Event) {
     e.stopPropagation();
@@ -1353,6 +1439,8 @@
   let holdTo: number | null = null;
   let wakeError = $state<string | null>(null);
   function runPlans() {
+    // the radio's computer runs them, with or without a page
+    if (served) return;
     const now = new Date();
     if (onPlan && now >= onPlan.end) endPlan();
     // only once the engine is there, so the file has the plan's frequency in its name and nothing from before
@@ -1380,6 +1468,16 @@
       holdTo = until;
       api.holdAwake(until ? Math.ceil((until - now.getTime()) / 1000) : 0).catch(() => {});
     }
+  }
+  /** The plan that has the radio, here or on the radio's computer. */
+  let planNow = $derived.by(() => {
+    if (onPlan) return { name: onPlan.slot.name, hz: onPlan.slot.mhz * 1e6, endS: onPlan.end.getTime() / 1000, recording: onPlan.recording, back: onPlan.back ? `then back to ${fmtMHz(onPlan.back.hz)}` : null };
+    const p = link?.radio?.plan;
+    return p ? { name: p.name, hz: p.mhz * 1e6, endS: p.end_ms / 1000, recording: p.recording, back: p.back ? 'then back to where it was' : null } : null;
+  });
+  function stayAfterPlan() {
+    if (onPlan) onPlan.back = null;
+    else api.planStay();
   }
   function followReminder(r: (typeof due)[number]) {
     dismissed = new Set(dismissed).add(r.key);
@@ -1624,7 +1722,9 @@
   async function toggleFull() {
     full = !full;
     try {
-      await getCurrentWindow().setFullscreen(full);
+      if (!served) await getCurrentWindow().setFullscreen(full);
+      else if (full) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
     } catch {
       // fullscreen is a nicety; the layout change alone still works
     }
@@ -1652,15 +1752,17 @@
   async function setRecording(on: boolean) {
     await api.record(on);
     // the engine starts or ends the file on its next pass
-    setTimeout(async () => {
-      rec = await api.recording();
-      recAt = Date.now() / 1000 - rec.secs;
-      if (!on && rec.file) {
-        recEndS = Date.now() / 1000;
-        recCopied = false;
-        loadRecordings();
-      }
-    }, 250);
+    setTimeout(readRecording, 250);
+  }
+  async function readRecording() {
+    const was = rec?.recording;
+    rec = await api.recording();
+    recAt = Date.now() / 1000 - rec.secs;
+    if (was && !rec.recording && rec.file) {
+      recEndS = Date.now() / 1000;
+      recCopied = false;
+      loadRecordings();
+    }
   }
   async function loadRecordings() {
     recordingsList = await api.recordings();
@@ -1704,7 +1806,7 @@
   });
   async function copyRecording() {
     if (!rec?.file) return;
-    await navigator.clipboard.writeText(rec.file);
+    await copyText(rec.file);
     recCopied = true;
   }
 
@@ -1794,8 +1896,10 @@
           }
         },
       );
+      // a radio somebody already tuned stays where it is
       const fm = plan.bands.find((x) => x.id === 'fm') ?? plan.bands[0];
-      if (fm) pickBand(fm);
+      if (fm && !joined) pickBand(fm);
+      joined = true;
       loadIss();
       unsubs.push(api.onIss(loadIss));
       unsubs.push(api.onTheme(setTheme));
@@ -1830,13 +1934,14 @@
   });
   $effect(() => {
     api.setSquelch(squelch > 0 ? squelch : null);
-    if (squelch !== (store.getSettings().squelch ?? DEFAULT_SQUELCH)) store.setSetting('squelch', squelch);
+    if (!api.following() && squelch !== (store.getSettings().squelch ?? DEFAULT_SQUELCH)) store.setSetting('squelch', squelch);
   });
   $effect(() => {
     api.setGain(gain === 'auto' ? null : +gain);
   });
   $effect(() => {
     api.setPpm(ppm);
+    if (api.following()) return;
     if (ppmByHand) store.setSetting('crystal_ppm', ppm);
     else store.setState('ppm.measured', ppm);
   });
@@ -1853,7 +1958,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="app" style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
+<div class="app" class:lost={lost !== null} style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
     <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} {unheard} />
   {/if}
@@ -1891,9 +1996,13 @@
       {:else if rec?.error}
         <span class="rec-note err copy" title={rec.error}>Not recording: {rec.error}</span>
       {:else if rec?.file && nowS - recEndS < SAVED_FOR_S}
-        <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : 'Copy the file\'s path'}>
-          <Icon name="folder" size={16} />
-        </button>
+        {#if served}
+          <a class="rec-file" href={recordingUrl(rec.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
+        {:else}
+          <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : 'Copy the file\'s path'}>
+            <Icon name="folder" size={16} />
+          </button>
+        {/if}
         <button class="rec-note mono link" onclick={() => openRecordings(rec!.file)} title="Open the recordings list on this one (R)">{recCopied ? 'Copied' : 'Saved'} {clockLength(rec.secs)}</button>
       {/if}
       <div class="levels">
@@ -1929,6 +2038,11 @@
               <button onclick={() => (dismissed = new Set(dismissed).add(r.key))} aria-label="Dismiss" title="Dismiss">×</button>
             </span>
           {/each}
+          {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
+          {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
+          {#if link?.radio && lost === null}
+            <span class="chip" title={['Everyone here hears the same thing; whoever tunes last wins.', ...link.radio.listeners].join('\n')}><Icon name="users" size={13} />{tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`}</span>
+          {/if}
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
           {#if status?.error || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
           <div class="clocks mono" title="Local time and UTC">
@@ -1965,16 +2079,23 @@
       </div>
     {/if}
 
-    {#if onPlan}
+    {#if lost !== null}
+      <div class="planbar lostbar" role="alert">
+        <b>{link?.radio?.name ?? 'The radio'} stopped answering</b>
+        <span class="dim">Last heard {Math.max(0, Math.round(nowS - lost / 1000))} s ago. Trying again.</span>
+      </div>
+    {/if}
+
+    {#if planNow}
       <div class="planbar">
-        <b>{onPlan.slot.name || fmtMHz(onPlan.slot.mhz * 1e6)}</b>
-        <span class="mono">{fmtMHz(onPlan.slot.mhz * 1e6)} MHz</span>
-        <span class="mono">{Math.floor(Math.max(0, onPlan.end.getTime() / 1000 - nowS) / 60)}:{String(Math.floor(Math.max(0, onPlan.end.getTime() / 1000 - nowS)) % 60).padStart(2, '0')} left</span>
-        {#if onPlan.recording}<span>recording</span>{/if}
-        {#if onPlan.back}<span class="dim">then back to {fmtMHz(onPlan.back.hz)}</span>{/if}
+        <b>{planNow.name || fmtMHz(planNow.hz)}</b>
+        <span class="mono">{fmtMHz(planNow.hz)} MHz</span>
+        <span class="mono">{Math.floor(Math.max(0, planNow.endS - nowS) / 60)}:{String(Math.floor(Math.max(0, planNow.endS - nowS)) % 60).padStart(2, '0')} left</span>
+        {#if planNow.recording}<span>recording</span>{/if}
+        {#if planNow.back}<span class="dim">{planNow.back}</span>{/if}
         <span class="planacts">
-          {#if onPlan.back}<button onclick={() => onPlan && (onPlan.back = null)}>Stay here after</button>{/if}
-          <button onclick={endPlan}>End now</button>
+          {#if planNow.back}<button onclick={stayAfterPlan}>Stay here after</button>{/if}
+          <button onclick={() => (onPlan ? endPlan() : api.planEnd())}>End now</button>
         </span>
       </div>
     {/if}
@@ -2512,6 +2633,14 @@
     height: 100%;
     display: flex;
     min-height: 0;
+  }
+  /* nothing on the page is live while the radio does not answer */
+  .lost :global(canvas) {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
+  .lostbar b {
+    color: var(--red);
   }
   .right {
     flex: 1;

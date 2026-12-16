@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start Squelch: release build, rebuilt when a source file has changed.
 # `./run.sh sim` uses the simulated receiver instead of the dongle.
+# `./run.sh [sim] serve [options]` serves this computer's radio to browsers instead of opening a window.
 # `./run.sh dev [sim]` runs the hot-reloading development build. It costs several times the CPU, so judge nothing by it.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,6 +16,7 @@ fi
 
 if [ "${1:-}" = sim ]; then
   export SQUELCH_SIM=1
+  shift
 elif pgrep -x 'gqrx|sdrpp|SDR\+\+' >/dev/null; then
   echo "Another SDR program holds the dongle. Close it first." >&2
   exit 1
@@ -29,4 +31,4 @@ if [ ! -x "$bin" ] || [ -n "$(find crates src-tauri ui/src ui/index.html Cargo.l
   touch src-tauri/build.rs
   cargo build --release -p squelch --features tauri/custom-protocol
 fi
-exec "$bin"
+exec "$bin" "$@"

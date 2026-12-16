@@ -25,6 +25,29 @@ pub struct AudioOut {
     clear: Arc<AtomicBool>,
 }
 
+/// Where the engine's sound goes: this computer's speaker, or whoever asked for it.
+pub enum Sound {
+    Speaker(AudioOut),
+    /// Mono at `AUDIO_RATE`, at full volume; `None` means what was sent before is stale (a new station).
+    Tap(Box<dyn Fn(Option<&[f32]>) + Send>),
+}
+
+impl Sound {
+    pub fn push(&self, samples: &[f32], volume: f32) {
+        match self {
+            Sound::Speaker(a) => a.push(samples, volume),
+            Sound::Tap(f) => f(Some(samples)),
+        }
+    }
+
+    pub fn clear(&self) {
+        match self {
+            Sound::Speaker(a) => a.clear(),
+            Sound::Tap(f) => f(None),
+        }
+    }
+}
+
 /// Counts device errors and writes one dated line per `REPORT_EVERY`, so a burst can be matched to what else happened.
 struct ErrorLog {
     last: Option<Instant>,

@@ -1,7 +1,7 @@
 // Calls into the Rust side, and the shapes it sends back.
-import { invoke } from '@tauri-apps/api/core';
 import { bytesFromBase64, decodeFeed } from './feed';
-import { listen } from '@tauri-apps/api/event';
+import { invoke, listen, served } from './link';
+import * as remote from './served';
 import type { ReadSlot, Slot } from './schedule';
 
 export type Mode = 'wfm' | 'nfm' | 'am' | 'usb' | 'lsb' | 'none' | 'p25' | 'dmr';
@@ -545,6 +545,8 @@ export const wakeSetupCommand = () => invoke<string>('wake_setup_command');
 export const holdAwake = (secs: number) => invoke<void>('hold_awake', { secs });
 export const readState = () => invoke<string>('read_state');
 export const saveState = (json: string) => invoke<void>('save_state', { json });
+/** In a browser the radio keeps the file for every page, so each sends only what it changed. */
+export const saveStateChanges = (changes: Record<string, unknown>) => invoke<void>('save_state', { changes });
 export const bands = () => invoke<Bands>('bands');
 export const repeaters = (location: string) => invoke<Repeater[]>('repeaters', { location });
 export interface AirportChannel {
@@ -691,6 +693,7 @@ let handlers: { onRow: (r: Row) => void; onStatus: (s: Status) => void } | null 
 
 /** Start the engine, then pull its rows and status one request at a time: a page that falls behind skips rows instead of queueing them. */
 export async function start(onRow: (r: Row) => void, onStatus: (s: Status) => void) {
+  if (served) return remote.start(onRow, onStatus);
   const pulling = handlers !== null;
   handlers = { onRow, onStatus };
   await invoke('start');
@@ -717,3 +720,12 @@ export const onSchedule = (f: (s: ScheduleFile) => void) => listen<ScheduleFile>
 export const onBands = (f: (b: Bands) => void) => listen<Bands>('bands', (e) => f(e.payload));
 /** Fresh orbit data was downloaded. */
 export const onIss = (f: () => void) => listen('iss', () => f());
+
+/** Tells the other pages on the same radio; nothing to tell in the app. */
+export const share = (key: string, value: unknown) => {
+  if (served) invoke('share', { key, value }).catch(() => {});
+};
+/** This page only follows what another one does, so it saves nothing on its behalf. */
+export const following = () => served && remote.following();
+export const planStay = () => invoke('plan_stay');
+export const planEnd = () => invoke('plan_end');

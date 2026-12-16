@@ -127,6 +127,21 @@ Open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a stat
 
 Squelch starts without any of them; only the feature that needs one is missing.
 
+## Use the radio from another computer
+
+Leave the dongle in one computer and listen from any browser in the house. On the computer with the dongle, run:
+
+```bash
+squelch serve        # from a source checkout: ./run.sh serve
+```
+
+It prints an address and a six-digit pairing code. Open the address on the other computer and type the code once. Everybody who is connected hears the same station, and the last one to tune wins.
+
+- `squelch serve --at-boot` starts it with the computer. `--not-at-boot` undoes that.
+- `squelch serve --status` says what it is doing and shows the code.
+- Two minutes after the last listener leaves, the radio turns off and the computer cools down. It comes back when somebody opens the page, or one minute before a planned recording. `--keep-on` keeps it on.
+- The connection is plain HTTP. Use it at home or over a private network such as [Tailscale](https://tailscale.com). Never open the port to the internet.
+
 ## Hardware
 
 Any RTL2832U dongle with an R820T or R820T2 tuner covers 24–1766 MHz. Squelch is developed on a Nooelec NESDR SMArt v5, which also reaches 0.5–14.4 MHz by direct sampling. 14.4–24 MHz is out of reach of these dongles.

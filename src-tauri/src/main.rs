@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod feed;
+mod serve;
 
 use feed::Feed;
 use radio::bands::{BandPlan, Bookmark};
@@ -268,10 +269,7 @@ fn start(app: State<App>) {
         src,
         why,
         move |row| {
-            let mut bytes = Vec::with_capacity(8 + row.bins.len());
-            bytes.extend_from_slice(&row.center_hz.to_le_bytes());
-            bytes.extend_from_slice(&row.bins);
-            rows.push_row(bytes);
+            rows.push_row(feed::row_bytes(&row));
         },
         move |s: Status| {
             if let Ok(json) = serde_json::to_vec(&s) {
@@ -564,78 +562,107 @@ fn mtime(p: Option<std::path::PathBuf>) -> Option<SystemTime> {
     std::fs::metadata(p?).ok()?.modified().ok()
 }
 
-fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--setup-wake") {
-        match radio::wake::setup() {
-            Ok(()) => println!("Done: Squelch can wake this computer."),
-            Err(e) => {
-                eprintln!("Squelch cannot wake this computer: {e:#}");
-                std::process::exit(1);
+/// Omarchy swaps the theme directory on a switch, and the files are hand edited: poll them and say when one changes.
+/// Does not return.
+fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
+    let json = |v: serde_json::Result<serde_json::Value>| v.unwrap_or_default();
+    let mut theme = radio::theme::stamp();
+    let mut bands = mtime(BandPlan::path());
+    let mut reps = mtime(Repeaters::path());
+    let mut sched = mtime(prefs::schedule_path());
+    let mut sets = mtime(prefs::settings_path());
+    loop {
+        std::thread::sleep(Duration::from_secs(2));
+        let t = radio::theme::stamp();
+        if t != theme {
+            theme = t;
+            emit("theme", json(serde_json::to_value(radio::theme::load())));
+        }
+        let b = mtime(BandPlan::path());
+        if b != bands {
+            bands = b;
+            emit("bands", json(serde_json::to_value(load_bands())));
+        }
+        let r = mtime(Repeaters::path());
+        if r != reps {
+            reps = r;
+            emit("repeaters", serde_json::Value::Null);
+        }
+        let s = mtime(prefs::schedule_path());
+        if s != sched {
+            sched = s;
+            emit("schedule", json(serde_json::to_value(load_schedule())));
+        }
+        let s = mtime(prefs::settings_path());
+        if s != sets {
+            sets = s;
+            emit("settings", json(serde_json::to_value(load_settings())));
+        }
+    }
+}
+
+/// Space station elements: refresh when the cache is over REFRESH old, trying at most every RETRY
+/// (CelesTrak blocks faster polling). Offline, the old cache keeps working. Does not return.
+fn keep_orbit_fresh(fetched: impl Fn()) {
+    const REFRESH: Duration = Duration::from_secs(12 * 3600);
+    const RETRY: Duration = Duration::from_secs(2 * 3600);
+    loop {
+        let age = mtime(radio::iss::cache_path()).and_then(|t| t.elapsed().ok());
+        if age.map_or(true, |a| a > REFRESH) {
+            match radio::iss::fetch() {
+                Ok(()) => fetched(),
+                Err(e) => eprintln!("space station elements: {e:#}"),
             }
         }
-        return;
+        std::thread::sleep(RETRY);
+    }
+}
+
+/// The app's configuration and its built page. In one place: the macro embeds the page each time it is written.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--setup-wake") => {
+            match radio::wake::setup() {
+                Ok(()) => println!("Done: Squelch can wake this computer."),
+                Err(e) => {
+                    eprintln!("Squelch cannot wake this computer: {e:#}");
+                    std::process::exit(1);
+                }
+            }
+            return;
+        }
+        Some("serve") => {
+            if let Err(e) = serve::main(&args[1..]) {
+                eprintln!("{e:#}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        _ => {}
     }
     tauri::Builder::default()
         .manage(App::default())
         .setup(|app| {
-            // Omarchy swaps the theme directory on a switch, and the bands file is hand edited:
-            // poll both and tell the UI when either changes.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let mut theme = radio::theme::stamp();
-                let mut bands = mtime(BandPlan::path());
-                let mut reps = mtime(Repeaters::path());
-                let mut sched = mtime(prefs::schedule_path());
-                let mut sets = mtime(prefs::settings_path());
-                loop {
-                    std::thread::sleep(Duration::from_secs(2));
-                    let t = radio::theme::stamp();
-                    if t != theme {
-                        theme = t;
-                        let _ = handle.emit("theme", radio::theme::load());
-                    }
-                    let b = mtime(BandPlan::path());
-                    if b != bands {
-                        bands = b;
-                        let _ = handle.emit("bands", load_bands());
-                    }
-                    let r = mtime(Repeaters::path());
-                    if r != reps {
-                        reps = r;
-                        let _ = handle.emit("repeaters", ());
-                    }
-                    let s = mtime(prefs::schedule_path());
-                    if s != sched {
-                        sched = s;
-                        let _ = handle.emit("schedule", load_schedule());
-                    }
-                    let s = mtime(prefs::settings_path());
-                    if s != sets {
-                        sets = s;
-                        let _ = handle.emit("settings", load_settings());
-                    }
-                }
+                watch_files(|name, payload| {
+                    let _ = handle.emit(name, payload);
+                })
             });
-            // Space station elements: refresh when the cache is over REFRESH old, trying at most
-            // every RETRY (CelesTrak blocks faster polling). Offline, the old cache keeps working.
-            const REFRESH: Duration = Duration::from_secs(12 * 3600);
-            const RETRY: Duration = Duration::from_secs(2 * 3600);
             let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
-                let age = mtime(radio::iss::cache_path()).and_then(|t| t.elapsed().ok());
-                if age.map_or(true, |a| a > REFRESH) {
-                    match radio::iss::fetch() {
-                        Ok(()) => {
-                            let _ = handle.emit("iss", ());
-                        }
-                        Err(e) => eprintln!("space station elements: {e:#}"),
-                    }
-                }
-                std::thread::sleep(RETRY);
+            std::thread::spawn(move || {
+                keep_orbit_fresh(|| {
+                    let _ = handle.emit("iss", ());
+                })
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, ground, save_ground])
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("error while running the receiver");
 }

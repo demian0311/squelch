@@ -1,7 +1,9 @@
 // What Squelch keeps, in files the shell owns: settings.toml and schedule.toml in the config directory,
 // and state.json (this machine's memory) in the state directory. `load` runs before the page mounts, so
 // the app reads these synchronously. Saves wait a moment, so a drag writes once.
+// In a browser the files are the radio's, shared by every page; how this page is laid out stays in this browser.
 import * as api from './api';
+import { served } from './link';
 
 const SETTINGS_WAIT_MS = 500;
 const STATE_WAIT_MS = 1000;
@@ -10,6 +12,10 @@ let settings: api.Settings = {};
 let settingsTimer: ReturnType<typeof setTimeout> | undefined;
 let state: Record<string, unknown> = {};
 let stateTimer: ReturnType<typeof setTimeout> | undefined;
+/** Keys changed since the last save; in a browser only these go to the radio. */
+let changed = new Set<string>();
+const LAYOUT = new Set(['rail', 'plan.open', 'view', 'ft8.split', 'panel.split', 'panel.size', 'stations.sort']);
+const LAYOUT_KEY = 'squelch.layout';
 let firstSettings: api.SettingsFile = { settings: {}, path: null, error: null };
 let schedule: api.ScheduleFile = { slots: [], path: null, error: null };
 let problem: (message: string) => void = console.error;
@@ -20,16 +26,25 @@ export async function load() {
     settings = f.settings;
     firstSettings = f;
     schedule = s;
-    state = parseState(raw);
+    state = served ? { ...without(parseState(raw), LAYOUT), ...parseState(localStorage.getItem(LAYOUT_KEY) ?? '') } : parseState(raw);
   } catch (e) {
     firstSettings = { ...firstSettings, error: String(e) };
   }
   window.addEventListener('pagehide', flush);
 }
 
-export function parseState(raw: string): Record<string, unknown> {
+const without = (o: Record<string, unknown>, keys: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.has(k)));
+
+/** What to send the radio and what to keep in this browser, out of the keys that changed. */
+export function splitState(all: Record<string, unknown>, keys: Iterable<string>): { radio: Record<string, unknown>; here: boolean } {
+  const list = [...keys];
+  return { radio: Object.fromEntries(list.filter((k) => !LAYOUT.has(k)).map((k) => [k, all[k] ?? null])), here: list.some((k) => LAYOUT.has(k)) };
+}
+
+/** The app sends the file's text, a served page the object. */
+export function parseState(raw: unknown): Record<string, unknown> {
   try {
-    const v = JSON.parse(raw);
+    const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   } catch {
     return {};
@@ -67,12 +82,18 @@ export function getState<T>(key: string, fallback: T): T {
 
 export function setState(key: string, value: unknown) {
   state[key] = value;
+  changed.add(key);
   stateTimer ??= setTimeout(saveState, STATE_WAIT_MS);
 }
 
 function saveState() {
   stateTimer = undefined;
-  api.saveState(JSON.stringify(state)).catch((e) => console.error('state file', e));
+  const keys = changed;
+  changed = new Set();
+  if (!served) return void api.saveState(JSON.stringify(state)).catch((e) => console.error('state file', e));
+  const { radio, here } = splitState(state, keys);
+  if (here) localStorage.setItem(LAYOUT_KEY, JSON.stringify(Object.fromEntries(Object.entries(state).filter(([k]) => LAYOUT.has(k)))));
+  if (Object.keys(radio).length) api.saveStateChanges(radio).catch((e) => console.error('state', e));
 }
 
 function flush() {

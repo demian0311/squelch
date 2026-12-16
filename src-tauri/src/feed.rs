@@ -15,6 +15,14 @@ pub const MAX_ROWS: usize = 8;
 pub const BATCH_ROWS: usize = 3;
 pub const BATCH_WAIT: Duration = Duration::from_millis(100);
 
+/// A spectrum row as the page reads it: the capture's centre as an f64, then one byte per bin.
+pub fn row_bytes(row: &radio::engine::Row) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(8 + row.bins.len());
+    bytes.extend_from_slice(&row.center_hz.to_le_bytes());
+    bytes.extend_from_slice(&row.bins);
+    bytes
+}
+
 #[derive(Default)]
 pub struct Feed {
     pending: Mutex<Pending>,

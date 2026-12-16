@@ -23,6 +23,7 @@ pub mod native;
 pub mod numbers;
 pub mod nxdn;
 pub mod p25;
+pub mod plans;
 pub mod prefs;
 pub mod rds;
 pub mod repscan;

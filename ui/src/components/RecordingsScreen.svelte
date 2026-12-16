@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { copyText, served } from '../lib/link';
+  import { recordingUrl } from '../lib/served';
   // Every recording saved, by day, played back in place of the live sound.
   import type { Band, Mode, Playing, SavedRecording } from '../lib/api';
   import { MODE_NAMES, fmtMHz } from '../lib/radio';
@@ -70,7 +72,7 @@
   }
   async function copyPath(path: string) {
     try {
-      await navigator.clipboard.writeText(path);
+      await copyText(path);
       copied = path;
     } catch {
       copied = null;
@@ -108,7 +110,11 @@
             <span class="f mono">{fmtMHz(r.hz)}<b>{MODE_NAMES[r.mode]}</b></span>
             <span class="len mono">{clockLength(r.secs)}</span>
             <span class="acts">
-              <button class="ico" class:on={copied === r.file} onclick={() => copyPath(r.file)} aria-label="Copy the file's path" title={copied === r.file ? "Copied the file's path" : "Copy the file's path"}><Icon name="folder" size={16} /></button>
+              {#if served}
+                <a class="ico" href={recordingUrl(r.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
+              {:else}
+                <button class="ico" class:on={copied === r.file} onclick={() => copyPath(r.file)} aria-label="Copy the file's path" title={copied === r.file ? "Copied the file's path" : "Copy the file's path"}><Icon name="folder" size={16} /></button>
+              {/if}
               <button class="ico del" onclick={() => remove(r)} aria-label="Delete this recording" title="Delete this recording (Undo for a few seconds)"><Icon name="close" size={16} /></button>
             </span>
           </div>

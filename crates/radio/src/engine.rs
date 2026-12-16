@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 use crate::acars::Acars;
 use crate::adsb::Adsb;
-use crate::audio::AudioOut;
+use crate::audio::{AudioOut, Sound};
 use crate::playback::Player;
 use crate::record::Recorder;
 use crate::demod::{Demodulator, Mode, AUDIO_RATE};
@@ -205,10 +205,21 @@ impl Engine {
         on_row: impl Fn(Row) + Send + 'static,
         on_status: impl Fn(Status) + Send + 'static,
     ) -> Self {
+        Self::start_into(None, source, simulated_because, on_row, on_status)
+    }
+
+    /// As `start`, with the sound handed to `sound` in place of this computer's speaker.
+    pub fn start_into(
+        sound: Option<Sound>,
+        source: Box<dyn IqSource>,
+        simulated_because: Option<String>,
+        on_row: impl Fn(Row) + Send + 'static,
+        on_status: impl Fn(Status) + Send + 'static,
+    ) -> Self {
         let (tx, rx) = channel();
         let handle = std::thread::Builder::new()
             .name("radio".into())
-            .spawn(move || run(source, simulated_because, rx, on_row, on_status))
+            .spawn(move || run(sound, source, simulated_because, rx, on_row, on_status))
             .expect("spawn radio thread");
         Engine { tx, handle: Some(handle) }
     }
@@ -278,6 +289,7 @@ impl Turns {
 }
 
 fn run(
+    sound: Option<Sound>,
     mut src: Box<dyn IqSource>,
     simulated_because: Option<String>,
     rx: Receiver<Command>,
@@ -301,12 +313,15 @@ fn run(
     let mut gain: Option<Gain> = None;
     let _ = src.set_center(center as u32);
 
-    let audio = match AudioOut::open() {
-        Ok(a) => Some(a),
-        Err(e) => {
-            error = Some(format!("no audio: {e}"));
-            None
-        }
+    let audio = match sound {
+        Some(tap) => Some(tap),
+        None => match AudioOut::open() {
+            Ok(a) => Some(Sound::Speaker(a)),
+            Err(e) => {
+                error = Some(format!("no audio: {e}"));
+                None
+            }
+        },
     };
     let mut demod = Demodulator::new(mode, rate);
     let mut mixer = Mixer::new(tuned - center, rate as f64);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyText } from '../lib/link';
   // One time to tune in. Under a bookmark the frequency comes from the bookmark; a time with no bookmark (`full`) has its
   // own. Everything saves as it changes.
   import { wakeSetupCommand, type Mode } from '../lib/api';
@@ -33,7 +34,7 @@
     if (wakeError && !fix) wakeSetupCommand().then((c) => (fix = c));
   });
   async function copyFix() {
-    await navigator.clipboard.writeText(fix);
+    await copyText(fix);
     copied = true;
   }
   const patch = (change: Partial<Slot>) => onChange({ ...slot, ...change });
