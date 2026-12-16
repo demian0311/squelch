@@ -1,6 +1,7 @@
-// The page in a browser, its radio on another computer (`squelch serve`, src-tauri/src/serve). Commands are POSTs,
+// The page with its radio on another computer (`squelch serve`, src-tauri/src/serve): in a browser, or in the app through `ask`. Commands are POSTs,
 // rows, status and sound come back on one pull at a time, and what another page changes comes with them.
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
+import { ask } from './away';
 import { decodeFeed, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
 
@@ -262,7 +263,7 @@ export async function on<T>(name: string, f: (payload: T) => void): Promise<() =
 
 async function post(name: string, args: unknown): Promise<unknown> {
   const body = JSON.stringify(args ?? {});
-  const r = await fetch(`/call/${name}?v=${me}`, { method: 'POST', headers: HEADERS, body, keepalive: name.startsWith('save_') && body.length < KEEPALIVE_MAX });
+  const r = await ask(`/call/${name}?v=${me}`, { method: 'POST', headers: HEADERS, body, keepalive: name.startsWith('save_') && body.length < KEEPALIVE_MAX });
   if (r.status === 401) location.reload();
   if (!r.ok) throw await r.text();
   return r.json();
@@ -286,7 +287,7 @@ async function playRecording(file: string | null) {
   if (!file) return;
   const a = new Audio();
   if (!a.canPlayType('audio/ogg; codecs=opus')) return tellLink({ notice: 'This browser cannot play Ogg Opus recordings. Download the file, or use Firefox or Chrome.' });
-  const r = await fetch(recordingUrl(file));
+  const r = await ask(recordingUrl(file));
   if (!r.ok) return tellLink({ notice: 'That recording is not on the radio any more.' });
   // whole, so a seek needs nothing from the radio
   played = { file, url: URL.createObjectURL(await r.blob()) };
@@ -379,7 +380,7 @@ async function pull(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void, 
     const sound = sounding();
     let got: ReturnType<typeof decodeServed<Status>>;
     try {
-      const r = await fetch(`/feed?v=${me}&rows=${document.hidden ? 0 : 1}&sound=${sound ? 1 : 0}`, { method: 'POST', headers: HEADERS, signal: AbortSignal.timeout(PULL_TIMEOUT_MS) });
+      const r = await ask(`/feed?v=${me}&rows=${document.hidden ? 0 : 1}&sound=${sound ? 1 : 0}`, { method: 'POST', headers: HEADERS, signal: AbortSignal.timeout(PULL_TIMEOUT_MS) });
       // the radio has a new code, or forgot this browser
       if (r.status === 401) location.reload();
       if (!r.ok) throw await r.text();
@@ -422,14 +423,14 @@ export function start(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void
 
 // ── pairing ─────────────────────────────────────────
 
-export async function hello(): Promise<{ name: string; paired: boolean }> {
-  const r = await fetch('/hello');
+export async function hello(): Promise<{ name: string; paired: boolean; api?: number }> {
+  const r = await ask('/hello');
   if (!r.ok) throw await r.text();
   return r.json();
 }
 
 /** What went wrong, or null. */
 export async function pair(code: string): Promise<string | null> {
-  const r = await fetch('/pair', { method: 'POST', headers: HEADERS, body: JSON.stringify({ code }) });
+  const r = await ask('/pair', { method: 'POST', headers: HEADERS, body: JSON.stringify({ code }) });
   return r.ok ? null : r.text();
 }

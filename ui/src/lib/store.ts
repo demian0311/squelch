@@ -2,7 +2,10 @@
 // and state.json (this machine's memory) in the state directory. `load` runs before the page mounts, so
 // the app reads these synchronously. Saves wait a moment, so a drag writes once.
 // In a browser the files are the radio's, shared by every page; how this page is laid out stays in this browser.
+// In the app with another computer's radio the same holds, and the layout is in this computer's own state.json.
 import * as api from './api';
+import { invoke as onThisComputer } from '@tauri-apps/api/core';
+import { inApp } from './away';
 import { served } from './link';
 
 const SETTINGS_WAIT_MS = 500;
@@ -26,13 +29,27 @@ export async function load() {
     settings = f.settings;
     firstSettings = f;
     schedule = s;
-    state = served ? { ...without(parseState(raw), LAYOUT), ...parseState(localStorage.getItem(LAYOUT_KEY) ?? '') } : parseState(raw);
+    state = served ? { ...without(parseState(raw), LAYOUT), ...only(await readLayout(), LAYOUT) } : parseState(raw);
   } catch (e) {
     firstSettings = { ...firstSettings, error: String(e) };
   }
   window.addEventListener('pagehide', flush);
 }
 
+/** This computer's state.json while the radio is another's: only the layout in it is ours to change. */
+let ownState: Record<string, unknown> = {};
+async function readLayout() {
+  if (!inApp) return parseState(localStorage.getItem(LAYOUT_KEY) ?? '');
+  return (ownState = parseState(await onThisComputer('read_state')));
+}
+function saveLayout(): Promise<unknown> | void {
+  const layout = only(state, LAYOUT);
+  if (!inApp) return localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  ownState = { ...ownState, ...layout };
+  return onThisComputer('save_state', { json: JSON.stringify(ownState) }).catch((e) => console.error('state file', e));
+}
+
+const only = (o: Record<string, unknown>, keys: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.has(k)));
 const without = (o: Record<string, unknown>, keys: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.has(k)));
 
 /** What to send the radio and what to keep in this browser, out of the keys that changed. */
@@ -64,9 +81,9 @@ export function setSetting<K extends keyof api.Settings>(key: K, value: api.Sett
   settingsTimer = setTimeout(saveSettings, SETTINGS_WAIT_MS);
 }
 
-function saveSettings() {
+function saveSettings(): Promise<unknown> {
   settingsTimer = undefined;
-  api.saveSettings(settings).catch((e) => problem(String(e)));
+  return api.saveSettings(settings).catch((e) => problem(String(e)));
 }
 
 /** Take what the file now says. Returns false while a change of ours waits to be written. */
@@ -86,23 +103,26 @@ export function setState(key: string, value: unknown) {
   stateTimer ??= setTimeout(saveState, STATE_WAIT_MS);
 }
 
-function saveState() {
+function saveState(): Promise<unknown> {
   stateTimer = undefined;
   const keys = changed;
   changed = new Set();
-  if (!served) return void api.saveState(JSON.stringify(state)).catch((e) => console.error('state file', e));
+  if (!served) return api.saveState(JSON.stringify(state)).catch((e) => console.error('state file', e));
   const { radio, here } = splitState(state, keys);
-  if (here) localStorage.setItem(LAYOUT_KEY, JSON.stringify(Object.fromEntries(Object.entries(state).filter(([k]) => LAYOUT.has(k)))));
-  if (Object.keys(radio).length) api.saveStateChanges(radio).catch((e) => console.error('state', e));
+  const kept = here ? saveLayout() : undefined;
+  return Promise.all([kept, Object.keys(radio).length ? api.saveStateChanges(radio).catch((e) => console.error('state', e)) : undefined]);
 }
 
-function flush() {
+/** Writes what still waits; resolves once it is written. */
+export function flush(): Promise<unknown> {
+  const all: Promise<unknown>[] = [];
   if (settingsTimer !== undefined) {
     clearTimeout(settingsTimer);
-    saveSettings();
+    all.push(saveSettings());
   }
   if (stateTimer !== undefined) {
     clearTimeout(stateTimer);
-    saveState();
+    all.push(saveState());
   }
+  return Promise.all(all);
 }

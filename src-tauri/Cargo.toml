@@ -19,3 +19,4 @@ getrandom = "0.3"
 libc = "0.2"
 sha2 = "0.10"
 tauri = { version = "2", features = [] }
+mdns-sd = "0.23.0"

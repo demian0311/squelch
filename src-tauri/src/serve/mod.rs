@@ -3,12 +3,13 @@
 mod boot;
 mod calls;
 mod control;
-mod http;
+pub mod http;
 mod pair;
 
 use anyhow::{bail, Context, Result};
 use control::Radio;
 use http::{Body, Request, Response};
+pub use pair::write_private;
 use pair::{Door, Refused};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -19,7 +20,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::utils::assets::AssetKey;
 
-const PORT: u16 = 7355;
+pub const PORT: u16 = 7355;
+/// Goes up when a page of one version would not understand a radio of another.
+pub const API: u32 = 1;
+/// How radios announce themselves on their network (DNS-SD, what printers use). Firewalls commonly let it through.
+pub const SERVICE: &str = "_squelch._tcp.local.";
 const TICK: Duration = Duration::from_millis(250);
 /// The page is this program's own; nothing in it loads from or talks to anywhere else.
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -62,7 +67,7 @@ fn options(args: &[String]) -> Result<Options> {
 }
 
 /// This computer's name as people say it: "Anchor".
-fn computer_name() -> String {
+pub fn computer_name() -> String {
     let mut buf = [0u8; 256];
     let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len() - 1) } == 0;
     let name = String::from_utf8_lossy(&buf[..buf.iter().position(|b| *b == 0).unwrap_or(0)]).into_owned();
@@ -133,7 +138,14 @@ impl Server {
     fn answer(&self, req: &Request, body: &mut Body) -> Result<Response, Response> {
         let read = matches!(req.method.as_str(), "GET" | "HEAD");
         match (read, req.path.as_str()) {
-            (true, "/hello") => return Ok(Response::json(&json!({ "name": self.radio.name, "paired": self.who(req).is_some() }))),
+            (true, "/hello") => {
+                let r = self.radio.report();
+                let hello = json!({
+                    "id": self.door().id, "name": self.radio.name, "api": API, "paired": self.who(req).is_some(),
+                    "device": r["device"], "on": r["on"], "listening": r["listeners"].as_array().map_or(0, Vec::len),
+                });
+                return Ok(Response::json(&hello));
+            }
             (true, "/status") => {
                 let host = req.header("host").and_then(|h| h.rsplit_once(':')).map(|(h, _)| h);
                 if !req.peer_is_this_computer || !matches!(host, Some("127.0.0.1" | "localhost")) {
@@ -251,6 +263,15 @@ fn print_way_in(port: u16, code: &str) {
     println!("  Pairing code        {} {}", &code[..code.len().min(3)], &code[code.len().min(3)..]);
 }
 
+/// Announces the radio for as long as the answer is kept. Without it the address still works.
+fn announce(name: &str, id: &str, port: u16) -> Result<mdns_sd::ServiceDaemon> {
+    let d = mdns_sd::ServiceDaemon::new()?;
+    let _ = d.disable_interface(mdns_sd::IfKind::IPv6);
+    let host = format!("squelch-{id}.local.");
+    d.register(mdns_sd::ServiceInfo::new(SERVICE, name, &host, "", port, &[("id", id)][..])?.enable_addr_auto())?;
+    Ok(d)
+}
+
 extern "C" fn on_signal(_: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
 }
@@ -304,8 +325,12 @@ pub fn main(args: &[String]) -> Result<()> {
         _ => anyhow::Error::new(e).context(format!("listening on port {port}")),
     })?;
     door.port = port;
+    if door.id.is_empty() {
+        door.id = pair::new_id();
+    }
     door.save(&door_path)?;
     let code = door.code.clone();
+    let announced = announce(&computer_name(), &door.id, port).map_err(|e| eprintln!("Other computers have to type the address: {e:#}")).ok();
     let context: &'static tauri::Context = Box::leak(Box::new(crate::context()));
     let server = Arc::new(Server {
         radio: Radio::new(computer_name(), o.keep_on),
@@ -354,6 +379,12 @@ pub fn main(args: &[String]) -> Result<()> {
         std::thread::sleep(TICK);
     }
     server.radio.close();
+    if let Some(d) = announced {
+        // says goodbye, so lists elsewhere drop it at once
+        if let Ok(done) = d.shutdown() {
+            let _ = done.recv_timeout(Duration::from_secs(1));
+        }
+    }
     Ok(())
 }
 

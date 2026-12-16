@@ -115,6 +115,11 @@ impl RtlSdr {
         unsafe { rtlsdr_get_device_count() }
     }
 
+    /// The first dongle's name, if one is plugged in; opens nothing that another program may hold.
+    pub fn plugged_in() -> Option<String> {
+        (Self::device_count() > 0).then(|| Self::usb_name(0).unwrap_or_else(|| "RTL-SDR dongle".into()))
+    }
+
     /// What the dongle says about itself over USB: maker, product and serial.
     /// librtlsdr's own name comes from a table of USB ids, where every maker that kept
     /// Realtek's id (Nooelec among them) reads "Generic RTL2832U OEM".

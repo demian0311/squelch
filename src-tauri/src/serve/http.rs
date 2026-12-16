@@ -2,7 +2,7 @@
 //! Every answer goes out in one write with Nagle off, because the live feed is many small answers.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -238,6 +238,78 @@ pub fn run(listener: TcpListener, answer: impl Fn(&Request, &mut Body) -> Respon
         if spawned.is_err() {
             open.fetch_sub(1, Ordering::Relaxed);
         }
+    }
+}
+
+/// The other side: one kept-alive connection to a radio.
+pub struct Conn {
+    from: BufReader<TcpStream>,
+}
+
+pub struct Reply {
+    pub status: u16,
+    headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub closes: bool,
+}
+
+impl Reply {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+}
+
+/// The largest answer taken: an hour of recording is about 15 MB.
+const MAX_REPLY: usize = 512 * 1024 * 1024;
+
+impl Conn {
+    pub fn open(addr: &str, wait: Duration) -> std::io::Result<Conn> {
+        let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "no such computer");
+        for at in addr.to_socket_addrs()? {
+            match TcpStream::connect_timeout(&at, wait) {
+                Ok(s) => {
+                    s.set_nodelay(true)?;
+                    return Ok(Conn { from: BufReader::new(s) });
+                }
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    /// `head` is the whole request head; the answer needs a Content-Length, which every answer here has.
+    pub fn ask(&mut self, head: &[u8], body: &[u8], wait: Duration) -> std::io::Result<Reply> {
+        let bad = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why);
+        let s = self.from.get_mut();
+        s.set_read_timeout(Some(wait))?;
+        s.set_write_timeout(Some(wait))?;
+        s.write_all(&[head, body].concat())?;
+        let mut lines = (&mut self.from).take(MAX_HEAD);
+        let mut line = || {
+            let mut l = String::new();
+            lines.read_line(&mut l)?;
+            if l.ends_with('\n') { Ok(l.trim_end().to_string()) } else { Err(bad("the answer stopped short")) }
+        };
+        let first = line()?;
+        let status = first.strip_prefix("HTTP/1.").and_then(|r| r.split(' ').nth(1)).and_then(|s| s.parse().ok()).ok_or_else(|| bad("not an HTTP answer"))?;
+        let mut headers = vec![];
+        loop {
+            let l = line()?;
+            if l.is_empty() {
+                break;
+            }
+            if let Some((n, v)) = l.split_once(':') {
+                headers.push((n.to_ascii_lowercase(), v.trim().to_string()));
+            }
+        }
+        let mut r = Reply { status, headers, body: vec![], closes: false };
+        let length: usize = r.header("content-length").and_then(|l| l.parse().ok()).filter(|l| *l <= MAX_REPLY).ok_or_else(|| bad("an answer of unknown length"))?;
+        r.closes = r.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
+        (&mut self.from).take(length as u64).read_to_end(&mut r.body)?;
+        if r.body.len() < length {
+            return Err(bad("the answer stopped short"));
+        }
+        Ok(r)
     }
 }
 

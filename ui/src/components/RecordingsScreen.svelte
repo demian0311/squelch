@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inApp, keepRecording } from '../lib/away';
   import { copyText, served } from '../lib/link';
   import { recordingUrl } from '../lib/served';
   // Every recording saved, by day, played back in place of the live sound.
@@ -78,6 +79,15 @@
       copied = null;
     }
   }
+  /** A recording on another computer is copied here first: its path there would be of no use. */
+  async function copyFile(file: string) {
+    try {
+      await copyText(served ? await keepRecording(file) : file);
+      copied = file;
+    } catch {
+      copied = null;
+    }
+  }
   function focusRow(el: HTMLElement, file: string) {
     if (file === focus) el.scrollIntoView({ block: 'center' });
   }
@@ -110,10 +120,10 @@
             <span class="f mono">{fmtMHz(r.hz)}<b>{MODE_NAMES[r.mode]}</b></span>
             <span class="len mono">{clockLength(r.secs)}</span>
             <span class="acts">
-              {#if served}
+              {#if !inApp}
                 <a class="ico" href={recordingUrl(r.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
               {:else}
-                <button class="ico" class:on={copied === r.file} onclick={() => copyPath(r.file)} aria-label="Copy the file's path" title={copied === r.file ? "Copied the file's path" : "Copy the file's path"}><Icon name="folder" size={16} /></button>
+                <button class="ico" class:on={copied === r.file} onclick={() => copyFile(r.file)} aria-label="Copy the file's path" title={copied === r.file ? "Copied the file's path" : served ? 'Keep a copy on this computer, and copy its path' : "Copy the file's path"}><Icon name="folder" size={16} /></button>
               {/if}
               <button class="ico del" onclick={() => remove(r)} aria-label="Delete this recording" title="Delete this recording (Undo for a few seconds)"><Icon name="close" size={16} /></button>
             </span>

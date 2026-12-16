@@ -1,14 +1,19 @@
-// The one place the page reaches its radio: through Tauri in the app, over the network in a browser (`squelch serve`).
+// The one place the page reaches its radio: through Tauri when it is this computer's, over the network when it is another's (`squelch serve`).
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
+import { away, inApp } from './away';
 import * as remote from './served';
 
-/** This page runs in a browser; the radio is on another computer. */
-export const served = typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
+/** The radio is on another computer: this page is in a browser, or the app uses that computer's radio. */
+export const served = typeof window !== 'undefined' && (!inApp || away() !== null);
 
-export const invoke: <T>(name: string, args?: Record<string, unknown>) => Promise<T> = served ? <T>(name: string, args?: Record<string, unknown>) => remote.call(name, args) as Promise<T> : tauriInvoke;
+/** In the app these stay this computer's, whichever radio it uses: its colours, its browser, its cache of maps. */
+const OWN = new Set(['theme', 'open_link', 'notify', 'terrain_tile', 'ground', 'save_ground']);
+const own = (name: string) => !served || (inApp && OWN.has(name));
 
-export const listen: <T>(name: string, f: (e: { payload: T }) => void) => Promise<() => void> = served ? (name, f) => remote.on(name, (payload) => f({ payload: payload as never })) : tauriListen;
+export const invoke = <T>(name: string, args?: Record<string, unknown>): Promise<T> => (own(name) ? tauriInvoke<T>(name, args) : (remote.call(name, args) as Promise<T>));
+
+export const listen = <T>(name: string, f: (e: { payload: T }) => void): Promise<() => void> => (own(name) ? tauriListen<T>(name, f) : remote.on(name, (payload) => f({ payload: payload as never })));
 
 /** Clipboard that also works on a plain http page, where `navigator.clipboard` is missing. */
 export async function copyText(s: string) {

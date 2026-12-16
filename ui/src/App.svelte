@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import * as api from './lib/api';
+  import { inApp, keepRecording } from './lib/away';
   import { copyText, served } from './lib/link';
   import { dismissNotice, recordingUrl, wakeSound, watchLink, watchShared, type Link, type Shared } from './lib/served';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
@@ -32,6 +33,8 @@
   import BookmarksScreen from './components/BookmarksScreen.svelte';
   import GuideScreen from './components/GuideScreen.svelte';
   import { guide, guideFor } from './lib/guide';
+  import RadioList from './components/RadioList.svelte';
+  import RadioScreen from './components/RadioScreen.svelte';
   import RecordingsScreen from './components/RecordingsScreen.svelte';
   import { clockLength, nextAfter, parseRecordingName, timeOfDay } from './lib/recordings';
   import AirplanesScreen from './components/AirplanesScreen.svelte';
@@ -798,6 +801,25 @@
     });
   }
   let lost = $derived(link?.lostAt ?? null);
+  let radiosEl = $state<HTMLElement>();
+  /** Settings, at the list of radios. */
+  async function showRadios() {
+    openYours('settings', true);
+    await tick();
+    radiosEl?.scrollIntoView({ block: 'center' });
+  }
+  // No dongle here: the list of radios in place of an empty waterfall. A dongle that drops off USB for a moment is not that.
+  const NO_DONGLE_MS = 3000;
+  let noDongle = $state(false);
+  let unplugged = $derived(inApp && !served && status?.device === 'No dongle');
+  $effect(() => {
+    if (!unplugged) {
+      noDongle = false;
+      return;
+    }
+    const t = setTimeout(() => (noDongle = true), NO_DONGLE_MS);
+    return () => clearTimeout(t);
+  });
   /** "Safari on Mac tuned here 4 s ago": only while it is news, and only when it was somebody else. */
   const TUNED_NEWS_S = 60;
   let tunedSay = $derived.by(() => {
@@ -1722,7 +1744,7 @@
   async function toggleFull() {
     full = !full;
     try {
-      if (!served) await getCurrentWindow().setFullscreen(full);
+      if (inApp) await getCurrentWindow().setFullscreen(full);
       else if (full) await document.documentElement.requestFullscreen();
       else await document.exitFullscreen();
     } catch {
@@ -1806,7 +1828,7 @@
   });
   async function copyRecording() {
     if (!rec?.file) return;
-    await copyText(rec.file);
+    await copyText(served ? await keepRecording(rec.file) : rec.file);
     recCopied = true;
   }
 
@@ -1996,10 +2018,10 @@
       {:else if rec?.error}
         <span class="rec-note err copy" title={rec.error}>Not recording: {rec.error}</span>
       {:else if rec?.file && nowS - recEndS < SAVED_FOR_S}
-        {#if served}
+        {#if !inApp}
           <a class="rec-file" href={recordingUrl(rec.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
         {:else}
-          <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : 'Copy the file\'s path'}>
+          <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : served ? 'Keep a copy on this computer, and copy its path' : 'Copy the file\'s path'}>
             <Icon name="folder" size={16} />
           </button>
         {/if}
@@ -2041,10 +2063,16 @@
           {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
           {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
           {#if link?.radio && lost === null}
-            <span class="chip" title={['Everyone here hears the same thing; whoever tunes last wins.', ...link.radio.listeners].join('\n')}><Icon name="users" size={13} />{tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`}</span>
+            {@const say = tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`}
+            {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...link.radio.listeners].join('\n')}
+            {#if inApp}
+              <button class="chip" onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
+            {:else}
+              <span class="chip" title={who}><Icon name="users" size={13} />{say}</span>
+            {/if}
           {/if}
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
-          {#if status?.error || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
+          {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
           <div class="clocks mono" title="Local time and UTC">
             <span>{localTime(nowS)}</span>
             <span>{utcTime(nowS)} <small>UTC</small></span>
@@ -2083,6 +2111,7 @@
       <div class="planbar lostbar" role="alert">
         <b>{link?.radio?.name ?? 'The radio'} stopped answering</b>
         <span class="dim">Last heard {Math.max(0, Math.round(nowS - lost / 1000))} s ago. Trying again.</span>
+        {#if inApp}<button class="chip" onclick={showRadios}>Use another radio</button>{/if}
       </div>
     {/if}
 
@@ -2511,6 +2540,9 @@
       {#if bookmarksOpen}
         <BookmarksScreen plan={bookmarkPlan} {saved} {hues} {tuned} {slots} now={nowS} {wakeError} onTune={tuneBookmark} onTuneAt={(t) => tuneSaved(Math.round(t.mhz * 1e6), t.mode)} onBand={pickBand} onSave={saveBookmark} onDelete={deleteBookmark} onSlots={setSlots} onClose={() => (bookmarksOpen = false)} />
       {/if}
+      {#if noDongle && !yours && !guideOpen}
+        <div class="setscreen"><RadioScreen device={status?.device} /></div>
+      {/if}
       {#if settingsOpen}
         <section class="setscreen" aria-label="Settings">
           <div class="sethead">
@@ -2572,8 +2604,12 @@
               </label>
             </div>
             <div class="setcard">
-              <h2 class="sect"><Icon name="gauge" size={14} />Receiver</h2>
-              <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
+              <h2 class="sect"><Icon name="gauge" size={14} />Radio</h2>
+              {#if inApp}
+                <div bind:this={radiosEl}><RadioList device={served ? null : (status?.device ?? 'Starting…')} /></div>
+              {:else}
+                <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
+              {/if}
               <label class="field">
                 <span class="lbl">Tuning accuracy<small class="mono">ppm</small></span>
                 <input class="loc" type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} />
