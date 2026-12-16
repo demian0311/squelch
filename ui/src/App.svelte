@@ -3158,6 +3158,8 @@
     padding: 2px 9px;
     border-radius: var(--r);
     border: 0;
+    color: var(--fg-dim);
+    background: var(--bg-light);
     font-size: 12px;
     font-weight: 600;
   }

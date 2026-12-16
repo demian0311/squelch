@@ -7,6 +7,7 @@ use crate::serve::{self, http::Conn};
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
 use mdns_sd::{IfKind, ServiceDaemon, ServiceEvent};
+use radio::audio::AudioOut;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ const GREET: Duration = Duration::from_secs(2);
 const ANSWER: Duration = Duration::from_secs(8);
 /// The radio closes a connection after 30 s of silence; one this old is not used again.
 const FRESH: Duration = Duration::from_secs(20);
+/// No sound device: asked again after this long.
+const SPEAKER_RETRY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Known {
@@ -369,16 +372,74 @@ pub fn forget_radio(radios: State<Arc<Radios>>, id: String) -> Result<(), String
         .map_err(|e| format!("{e:#}"))
 }
 
+/// The other radio's sound, played by the shell as this computer's own is: WebKit on Linux has no sound without extra
+/// GStreamer packages.
+pub struct Speaker(Mutex<Out>);
+
+struct Out {
+    out: Option<AudioOut>,
+    volume: f32,
+    failed: Option<Instant>,
+}
+
+impl Default for Speaker {
+    fn default() -> Self {
+        Speaker(Mutex::new(Out { out: None, volume: 0.7, failed: None }))
+    }
+}
+
+impl Speaker {
+    fn play(&self, pcm: &[u8]) {
+        let mut o = locked(&self.0);
+        if pcm.is_empty() || o.failed.is_some_and(|t| t.elapsed() < SPEAKER_RETRY) {
+            return;
+        }
+        if o.out.is_none() {
+            match AudioOut::open_for_pieces() {
+                Ok(a) => (o.out, o.failed) = (Some(a), None),
+                Err(e) => {
+                    eprintln!("no sound: {e:#}");
+                    o.failed = Some(Instant::now());
+                }
+            }
+        }
+        let samples: Vec<f32> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        if let Some(a) = &o.out {
+            a.push(&samples, o.volume);
+        }
+    }
+}
+
+/// Takes the sound out of a pull's answer (`Radio::pull` in serve/control.rs), leaving a valid one without any.
+fn take_sound(body: &mut Vec<u8>) -> Option<Vec<u8>> {
+    let len = |at: usize| Some(u32::from_le_bytes(body.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize);
+    let at = len(0)?.checked_add(4)?;
+    let from = at.checked_add(4)?;
+    let to = from.checked_add(len(at)?)?;
+    body.get(from..to)?;
+    body[at..from].fill(0);
+    Some(body.drain(from..to).collect())
+}
+
+#[tauri::command]
+pub fn radio_volume(speaker: State<'_, Arc<Speaker>>, volume: f32) {
+    locked(&speaker.0).volume = volume.clamp(0.0, 1.0);
+}
+
 /// One request of the page to the radio `id`, as that radio's own page would send it.
 #[tauri::command]
-pub async fn radio_ask(radios: State<'_, Arc<Radios>>, id: String, method: String, path: String, body: String) -> Result<Answer, String> {
+pub async fn radio_ask(radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Speaker>>, id: String, method: String, path: String, body: String) -> Result<Answer, String> {
     let r = radios.inner().clone();
+    let speaker = speaker.inner().clone();
     apart(move || {
         if !matches!(method.as_str(), "GET" | "POST") || !path.starts_with('/') || !path.bytes().all(|b| b.is_ascii_graphic()) {
             bail!("not a request for a radio");
         }
         let k = r.with(|b| b.get(&id).cloned())?.context("This computer does not know that radio.")?;
-        let a = r.ask(&k.addr, &k.cookie, &method, &path, body.as_bytes(), ANSWER)?;
+        let mut a = r.ask(&k.addr, &k.cookie, &method, &path, body.as_bytes(), ANSWER)?;
+        if a.status == 200 && path.starts_with("/feed?") {
+            speaker.play(&take_sound(&mut a.body).unwrap_or_default());
+        }
         Ok(Answer { status: a.status, body: base64::engine::general_purpose::STANDARD.encode(&a.body) })
     })
     .await
@@ -407,6 +468,17 @@ pub async fn keep_recording(radios: State<'_, Arc<Radios>>, id: String, file: St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_the_sound_and_leaves_the_rest() {
+        let mut b = [&2u32.to_le_bytes()[..], b"{}", &4u32.to_le_bytes(), &[1, 2, 3, 4], b"feed"].concat();
+        assert_eq!(take_sound(&mut b).unwrap(), [1, 2, 3, 4]);
+        assert_eq!(b, [&2u32.to_le_bytes()[..], b"{}", &0u32.to_le_bytes(), b"feed"].concat());
+        let mut short = [&2u32.to_le_bytes()[..], b"{}", &9u32.to_le_bytes(), b"x"].concat();
+        let before = short.clone();
+        assert!(take_sound(&mut short).is_none() && short == before);
+        assert!(take_sound(&mut vec![1]).is_none());
+    }
 
     #[test]
     fn reads_an_address_as_people_type_it() {

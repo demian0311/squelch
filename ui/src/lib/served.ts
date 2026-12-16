@@ -1,7 +1,8 @@
 // The page with its radio on another computer (`squelch serve`, src-tauri/src/serve): in a browser, or in the app through `ask`. Commands are POSTs,
 // rows, status and sound come back on one pull at a time, and what another page changes comes with them.
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
-import { ask } from './away';
+import { invoke } from '@tauri-apps/api/core';
+import { ask, inApp } from './away';
 import { decodeFeed, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
 
@@ -218,6 +219,16 @@ class Speaker {
   }
 }
 
+/** In the app the shell plays the sound as it fetches it (`Speaker` in src-tauri/src/remote.rs), so none reaches the page. */
+class ShellSpeaker {
+  readonly running = true;
+  wake() {}
+  set volume(volume: number) {
+    void invoke('radio_volume', { volume });
+  }
+  push(_pcm: Int16Array) {}
+}
+
 // ── this page ───────────────────────────────────────
 
 const viewer = () => {
@@ -234,7 +245,7 @@ const LOST_AFTER_MS = 2_000;
 /** Bodies up to this may still be sent while the page closes. */
 const KEEPALIVE_MAX = 60_000;
 
-const speaker = new Speaker();
+const speaker = inApp ? new ShellSpeaker() : new Speaker();
 let playing = true;
 let link: Link = { viewer: me, radio: null, lostAt: null, needsClick: false, notice: null };
 let onLinkChange: (l: Link) => void = () => {};
