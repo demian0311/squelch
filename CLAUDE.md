@@ -8,7 +8,6 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 - `crates/radio/` — engine, no UI deps. `device.rs` (librtlsdr FFI + `SimSource`), `dsp.rs`, `demod.rs`, `spectrum.rs`, `detect.rs`, `bands.rs` + `default_bands.toml`, `audio.rs`, `engine.rs` (receive thread, `Command`/`Row`/`Status`).
 - `src-tauri/` — Tauri commands, `feed.rs` (rows and status to the page), `serve/`, `remote.rs`, `speaker.rs`.
 - `ui/` — Vite root. `lib/` is pure logic with tests beside it, `components/` the Svelte parts, `App.svelte` ties them together.
-- `BACKLOG.md` — ideas not yet started, one line each. Append when the user says "add to the backlog"; delete the line when it ships.
 
 | Working on | Read in `docs/agents/` |
 |---|---|
@@ -69,4 +68,4 @@ UI:
 - No screen opens by itself. No first-run hint or tour. Nothing clickable under the waterfall, nothing printed over it.
 - Every source named in a guide is a link.
 
-Tracker: issues on `demian0311/squelch`, state in the **Status** field of user project 1. Add a new issue to the project and set its Status. Set Done by hand when closing; no workflow does it.
+Tracker: issues on `demian0311/squelch`, state in the **Status** field of user project 1. Add a new issue to the project and set its Status. "Add to the backlog" means a new issue in Triage; there is no backlog file. Set Done by hand when closing; no workflow does it.
