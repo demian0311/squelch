@@ -1,31 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Commands, decodeServed, soundAt } from './served';
+import { Commands, decodeServed } from './served';
 import { parseState, splitState } from './store';
 
-function body(extra: object | null, pcm: number[], status: object) {
+function body(extra: object | null, status: object) {
   const e = extra ? new TextEncoder().encode(JSON.stringify(extra)) : new Uint8Array();
   const s = new TextEncoder().encode(JSON.stringify(status));
-  const buf = new ArrayBuffer(12 + e.length + pcm.length * 2 + s.length);
+  const buf = new ArrayBuffer(8 + e.length + s.length);
   const v = new DataView(buf);
   v.setUint32(0, e.length, true);
   new Uint8Array(buf, 4).set(e);
-  let at = 4 + e.length;
-  v.setUint32(at, pcm.length * 2, true);
-  at += 4;
-  pcm.forEach((x, i) => v.setInt16(at + i * 2, x, true));
-  at += pcm.length * 2;
+  const at = 4 + e.length;
   v.setUint32(at, s.length, true);
   new Uint8Array(buf, at + 4).set(s);
   return buf;
 }
 
 describe('a pull from the radio', () => {
-  it('reads the changes, the sound at an odd place, and the feed after them', () => {
-    const d = decodeServed<{ a: number }>(body({ shared: { squelch: 9 } }, [1, -2, 32767], { a: 1 }));
+  it('reads the changes and the feed after them', () => {
+    const d = decodeServed<{ a: number }>(body({ shared: { squelch: 9 } }, { a: 1 }));
     expect(d.extra.shared).toEqual({ squelch: 9 });
-    expect([...d.sound]).toEqual([1, -2, 32767]);
     expect(d.status).toEqual({ a: 1 });
-    expect(decodeServed(body(null, [], { a: 1 })).extra).toEqual({});
+    expect(decodeServed(body(null, { a: 1 })).extra).toEqual({});
   });
 });
 
@@ -77,12 +72,6 @@ describe('commands to the radio', () => {
     await c.send('tune', 1);
     expect(post).not.toHaveBeenCalled();
   });
-});
-
-it('sound plays on without a gap, starts again after one, and late sound is dropped', () => {
-  expect(soundAt(10, 10.2)).toBe(10.2);
-  expect(soundAt(10, 3)).toBeGreaterThan(10.1);
-  expect(soundAt(10, 12)).toBeNull();
 });
 
 it('the layout stays in the browser and the rest goes to the radio', () => {

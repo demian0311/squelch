@@ -18,9 +18,9 @@ use std::thread::JoinHandle;
 use std::time::{Instant, SystemTime};
 
 /// 20 ms of 48 kHz audio per Opus packet.
-const FRAME: usize = 960;
+pub(crate) const FRAME: usize = 960;
 /// Longest packet libopus is asked to produce.
-const MAX_PACKET: usize = 1500;
+pub(crate) const MAX_PACKET: usize = 1500;
 /// Packets per Ogg page: a page is one second of audio.
 const PAGE_PACKETS: u32 = 50;
 const OPUS_APPLICATION_AUDIO: c_int = 2049;
@@ -71,7 +71,7 @@ pub fn dir() -> PathBuf {
     dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).unwrap_or_else(|| PathBuf::from("Music")).join("squelch")
 }
 
-struct Opus {
+pub(crate) struct Opus {
     _lib: libloading::Library,
     encoder: *mut u8,
     encode: unsafe extern "C" fn(*mut u8, *const f32, c_int, *mut u8, c_int) -> c_int,
@@ -80,11 +80,11 @@ struct Opus {
     lookahead: u16,
 }
 
-// The encoder is only touched by the writer thread.
+// Whoever holds the encoder is the only one to touch it.
 unsafe impl Send for Opus {}
 
 impl Opus {
-    fn open() -> Result<Self> {
+    pub(crate) fn open(bitrate: c_int) -> Result<Self> {
         unsafe {
             let lib = crate::native::lib_candidates("opus", &["libopus.so.0", "libopus.so"])
                 .iter()
@@ -101,12 +101,12 @@ impl Opus {
             }
             let mut look: c_int = 312;
             ctl(encoder, OPUS_GET_LOOKAHEAD, &mut look as *mut c_int);
-            ctl(encoder, OPUS_SET_BITRATE, BITRATE);
+            ctl(encoder, OPUS_SET_BITRATE, bitrate);
             Ok(Opus { _lib: lib, encoder, encode, destroy, lookahead: look.clamp(0, 65535) as u16 })
         }
     }
 
-    fn encode(&mut self, frame: &[f32; FRAME], out: &mut [u8; MAX_PACKET]) -> Result<Vec<u8>> {
+    pub(crate) fn encode(&mut self, frame: &[f32; FRAME], out: &mut [u8; MAX_PACKET]) -> Result<Vec<u8>> {
         let n = unsafe { (self.encode)(self.encoder, frame.as_ptr(), FRAME as c_int, out.as_mut_ptr(), MAX_PACKET as c_int) };
         if n < 0 {
             return Err(anyhow!("opus encode: error {n}"));
@@ -132,7 +132,7 @@ impl Recorder {
     pub fn start(dir: PathBuf, tuned_hz: f64, mode: Mode) -> Result<Self> {
         std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
         let path = dir.join(file_name(SystemTime::now(), tuned_hz, mode));
-        let opus = Opus::open()?;
+        let opus = Opus::open(BITRATE)?;
         let file = BufWriter::new(File::create(&path).with_context(|| format!("cannot create {}", path.display()))?);
         let (tx, rx) = channel::<Vec<f32>>();
         *SHARED.lock().unwrap() = Shared { file: Some(path.display().to_string()), started: Some(Instant::now()), secs: 0.0, error: None };

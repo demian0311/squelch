@@ -66,21 +66,34 @@ impl Body<'_> {
     }
 }
 
-#[derive(Debug, PartialEq)]
+/// Writes an answer that goes on until it returns; the connection closes after it.
+pub type Live = Box<dyn FnOnce(&mut dyn Write) -> std::io::Result<()> + Send>;
+
 pub struct Response {
     pub status: u16,
     pub kind: &'static str,
     pub headers: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
+    live: Option<Live>,
+}
+
+impl std::fmt::Debug for Response {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} {} of {} bytes", self.status, self.kind, self.body.len())
+    }
 }
 
 impl Response {
     pub fn new(kind: &'static str, body: Vec<u8>) -> Self {
-        Response { status: 200, kind, headers: vec![], body }
+        Response { status: 200, kind, headers: vec![], body, live: None }
     }
 
     pub fn text(status: u16, says: &str) -> Self {
-        Response { status, kind: "text/plain; charset=utf-8", headers: vec![], body: says.as_bytes().to_vec() }
+        Response { status, kind: "text/plain; charset=utf-8", headers: vec![], body: says.as_bytes().to_vec(), live: None }
+    }
+
+    pub fn live(kind: &'static str, live: Live) -> Self {
+        Response { live: Some(live), ..Response::new(kind, vec![]) }
     }
 
     pub fn json(v: &impl serde::Serialize) -> Self {
@@ -100,11 +113,15 @@ impl Response {
             403 => "Forbidden",
             404 => "Not Found",
             405 => "Method Not Allowed",
+            409 => "Conflict",
             413 => "Content Too Large",
             429 => "Too Many Requests",
             _ => "Error",
         };
-        let mut out = format!("HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n", self.status, self.kind, self.body.len());
+        let mut out = format!("HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\n", self.status, self.kind);
+        if self.live.is_none() {
+            out.push_str(&format!("Content-Length: {}\r\n", self.body.len()));
+        }
         out.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n");
         for (n, v) in &self.headers {
             out.push_str(&format!("{n}: {v}\r\n"));
@@ -201,10 +218,13 @@ fn serve_one(stream: TcpStream, local: bool, answer: &impl Fn(&Request, &mut Bod
     while let Some(mut req) = head(&mut from) {
         req.peer_is_this_computer = local;
         let mut body = Body { from: &mut from, left: req.length };
-        let res = answer(&req, &mut body);
+        let mut res = answer(&req, &mut body);
         // a body nobody read would be taken for the next request
-        let close = body.left > 0 || req.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
+        let close = body.left > 0 || res.live.is_some() || req.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
         out.write_all(&res.bytes(req.method == "HEAD", close))?;
+        if let Some(live) = res.live.take() {
+            let _ = live(&mut out);
+        }
         if close {
             break;
         }
@@ -262,6 +282,10 @@ impl Reply {
 /// The largest answer taken: an hour of recording is about 15 MB.
 const MAX_REPLY: usize = 512 * 1024 * 1024;
 
+fn bad(why: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, why)
+}
+
 impl Conn {
     pub fn open(addr: &str, wait: Duration) -> std::io::Result<Conn> {
         let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "no such computer");
@@ -277,9 +301,24 @@ impl Conn {
         Err(last)
     }
 
-    /// `head` is the whole request head; the answer needs a Content-Length, which every answer here has.
+    /// `head` is the whole request head; the answer needs a Content-Length, which every answer but a live one has.
     pub fn ask(&mut self, head: &[u8], body: &[u8], wait: Duration) -> std::io::Result<Reply> {
-        let bad = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why);
+        let mut r = self.begin(head, body, wait)?;
+        let length: usize = r.header("content-length").and_then(|l| l.parse().ok()).filter(|l| *l <= MAX_REPLY).ok_or_else(|| bad("an answer of unknown length"))?;
+        (&mut self.from).take(length as u64).read_to_end(&mut r.body)?;
+        if r.body.len() < length {
+            return Err(bad("the answer stopped short"));
+        }
+        Ok(r)
+    }
+
+    /// An answer that goes on: its status, then what comes, as it comes. Nothing for `wait` is an error.
+    pub fn stream(mut self, head: &[u8], wait: Duration) -> std::io::Result<(u16, BufReader<TcpStream>)> {
+        let r = self.begin(head, &[], wait)?;
+        Ok((r.status, self.from))
+    }
+
+    fn begin(&mut self, head: &[u8], body: &[u8], wait: Duration) -> std::io::Result<Reply> {
         let s = self.from.get_mut();
         s.set_read_timeout(Some(wait))?;
         s.set_write_timeout(Some(wait))?;
@@ -303,12 +342,7 @@ impl Conn {
             }
         }
         let mut r = Reply { status, headers, body: vec![], closes: false };
-        let length: usize = r.header("content-length").and_then(|l| l.parse().ok()).filter(|l| *l <= MAX_REPLY).ok_or_else(|| bad("an answer of unknown length"))?;
         r.closes = r.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
-        (&mut self.from).take(length as u64).read_to_end(&mut r.body)?;
-        if r.body.len() < length {
-            return Err(bad("the answer stopped short"));
-        }
         Ok(r)
     }
 }

@@ -2063,14 +2063,16 @@
           {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
           {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
           {#if link?.radio && lost === null}
-            {@const say = tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`}
-            {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...link.radio.listeners].join('\n')}
+            {@const say = link.weak ? `${link.radio.name} · weak link, ${link.behind.toFixed(1)} s behind` : (tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`)}
+            {@const behind = link.weak ? ['The network is slow or drops out, so the sound is held back to keep it whole.'] : link.behind ? [`The sound is ${link.behind.toFixed(1)} s behind the radio.`] : []}
+            {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...behind, ...link.radio.listeners].join('\n')}
             {#if inApp}
-              <button class="chip" onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
+              <button class="chip" class:warn={link.weak} onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
             {:else}
-              <span class="chip" title={who}><Icon name="users" size={13} />{say}</span>
+              <span class="chip" class:warn={link.weak} title={who}><Icon name="users" size={13} />{say}</span>
             {/if}
           {/if}
+          {#if link?.radio && lost !== null}<span class="chip warn"><Icon name="search" size={13} />{link.radio.name} · looking for it</span>{/if}
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
           {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
           <div class="clocks mono" title="Local time and UTC">
@@ -2110,7 +2112,7 @@
     {#if lost !== null}
       <div class="planbar lostbar" role="alert">
         <b>{link?.radio?.name ?? 'The radio'} stopped answering</b>
-        <span class="dim">Last heard {Math.max(0, Math.round(nowS - lost / 1000))} s ago. Trying again.</span>
+        <span class="dim">No sound since {localTime(lost / 1000)}. Looking for it.</span>
         {#if inApp}<button class="chip" onclick={showRadios}>Use another radio</button>{/if}
       </div>
     {/if}

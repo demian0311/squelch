@@ -1,10 +1,12 @@
 pub mod acars;
+pub mod aircast;
 pub mod adsb;
 pub mod airlog;
 pub mod planeinfo;
 pub mod audio;
 pub mod bands;
 pub mod callinfo;
+pub mod cushion;
 pub mod cw;
 pub mod demod;
 pub mod detect;

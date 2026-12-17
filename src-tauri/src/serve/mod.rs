@@ -22,12 +22,13 @@ use tauri::utils::assets::AssetKey;
 
 pub const PORT: u16 = 7355;
 /// Goes up when a page of one version would not understand a radio of another.
-pub const API: u32 = 1;
+pub const API: u32 = 2;
 /// How radios announce themselves on their network (DNS-SD, what printers use). Firewalls commonly let it through.
 pub const SERVICE: &str = "_squelch._tcp.local.";
 const TICK: Duration = Duration::from_millis(250);
 /// The page is this program's own; nothing in it loads from or talks to anywhere else.
-const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+/// `wasm-unsafe-eval`: the page unpacks the sound with a WebAssembly decoder it carries in its own script.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const HELP: &str = "squelch serve          use this computer's radio from other computers
   --at-boot            start it with the computer (--not-at-boot undoes this)
   --status             say what it is doing, and the pairing code
@@ -179,9 +180,13 @@ impl Server {
         let viewer = req.param("v").filter(|v| !v.is_empty() && v.len() <= 40).ok_or_else(|| Response::text(400, "who is asking?"))?;
         if req.path == "/feed" {
             body.read(0)?;
-            let on = |p| req.param(p) == Some("1");
-            let bytes = self.radio.pull(viewer, &by, on("rows"), on("sound")).ok_or_else(|| Response::text(429, "too many listeners"))?;
+            let bytes = self.radio.pull(viewer, &by, req.param("rows") == Some("1")).ok_or_else(|| Response::text(429, "too many listeners"))?;
             return Ok(Response::new("application/octet-stream", bytes));
+        }
+        if req.path == "/sound" {
+            body.read(0)?;
+            let live = self.radio.sound(viewer, req.param("as") == Some("pcm")).ok_or_else(|| Response::text(409, "pull first"))?;
+            return Ok(Response::live("application/octet-stream", live));
         }
         let Some(name) = req.path.strip_prefix("/call/") else { return Err(Response::text(404, "nothing here")) };
         let bytes = body.read(http::MAX_BODY)?;

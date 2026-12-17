@@ -4,14 +4,14 @@
 //! `radios.json` in the state directory keeps the radios this computer may use, readable by this user only.
 
 use crate::serve::{self, http::Conn};
+use crate::speaker::Speaker;
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
 use mdns_sd::{IfKind, ServiceDaemon, ServiceEvent};
-use radio::audio::AudioOut;
-use radio::demod::AUDIO_RATE;
-use radio::playback::{Player, Playing};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::BufReader;
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,8 +23,6 @@ const GREET: Duration = Duration::from_secs(2);
 const ANSWER: Duration = Duration::from_secs(8);
 /// The radio closes a connection after 30 s of silence; one this old is not used again.
 const FRESH: Duration = Duration::from_secs(20);
-/// No sound device: asked again after this long.
-const SPEAKER_RETRY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Known {
@@ -122,7 +120,7 @@ pub struct Radios {
     looking: Mutex<Option<ServiceDaemon>>,
 }
 
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -162,14 +160,28 @@ impl Radios {
         Ok(out)
     }
 
-    /// One request, on a connection kept from an earlier one when there is one.
-    fn ask(&self, addr: &str, cookie: &str, method: &str, path: &str, body: &[u8], wait: Duration) -> Result<serve::http::Reply> {
-        let head = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nUser-Agent: {}\r\nx-squelch: 1\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\n\r\n",
+    fn head(addr: &str, cookie: &str, method: &str, path: &str, length: usize) -> String {
+        format!(
+            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nUser-Agent: {}\r\nx-squelch: 1\r\nContent-Type: application/json\r\n{}Content-Length: {length}\r\n\r\n",
             agent(),
             if cookie.is_empty() { String::new() } else { format!("Cookie: {cookie}\r\n") },
-            body.len()
-        );
+        )
+    }
+
+    /// A radio's sound for `viewer`, as it comes. Nothing for `wait` is an error.
+    pub fn sound(&self, id: &str, viewer: &str, form: &str, wait: Duration) -> Result<BufReader<TcpStream>> {
+        let k = self.with(|b| b.get(id).cloned())?.context("This computer does not know that radio.")?;
+        let head = Self::head(&k.addr, &k.cookie, "POST", &format!("/sound?v={viewer}&as={form}"), 0);
+        let (status, from) = Conn::open(&k.addr, GREET)?.stream(head.as_bytes(), wait)?;
+        if status != 200 {
+            bail!("{} gives no sound: {status}", k.addr);
+        }
+        Ok(from)
+    }
+
+    /// One request, on a connection kept from an earlier one when there is one.
+    fn ask(&self, addr: &str, cookie: &str, method: &str, path: &str, body: &[u8], wait: Duration) -> Result<serve::http::Reply> {
+        let head = Self::head(addr, cookie, method, path, body.len());
         let kept = {
             let mut idle = locked(&self.idle);
             idle.retain(|(_, at, _)| at.elapsed() < FRESH);
@@ -294,7 +306,7 @@ fn row(id: &str, name: &str, addr: &str, known: bool, said: Option<Hello>) -> Ro
     }
 }
 
-async fn apart<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T, String> {
+pub async fn apart<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
 }
 
@@ -343,7 +355,8 @@ pub async fn pair_radio(radios: State<'_, Arc<Radios>>, addr: String, code: Stri
 
 /// The page loads again after this, with the other radio. This computer's own dongle is let go.
 #[tauri::command]
-pub async fn pick_radio(app: State<'_, crate::App>, radios: State<'_, Arc<Radios>>, id: Option<String>) -> Result<(), String> {
+pub async fn pick_radio(app: State<'_, crate::App>, radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Speaker>>, id: Option<String>) -> Result<(), String> {
+    speaker.hush(radios.inner());
     let r = radios.inner().clone();
     let away = id.is_some();
     apart(move || {
@@ -374,185 +387,23 @@ pub fn forget_radio(radios: State<Arc<Radios>>, id: String) -> Result<(), String
         .map_err(|e| format!("{e:#}"))
 }
 
-/// The other radio's sound, played by the shell as this computer's own is: WebKit on Linux has no sound without extra
-/// GStreamer packages.
-pub struct Speaker(Mutex<Out>);
-
-struct Out {
-    out: Option<AudioOut>,
-    volume: f32,
-    failed: Option<Instant>,
-    /// A recording, in place of the live sound.
-    roll: Option<Roll>,
-    /// Counts the recordings asked for, so one that arrives late does not play over a newer one.
-    asked: u64,
-}
-
-/// Decoded this far ahead of what is heard; between the lead and the most `AudioOut::open_for_pieces` keeps.
-const AHEAD: f64 = 0.5;
-const ROLL_EVERY: Duration = Duration::from_millis(100);
-/// The speaker forgets its queue at its next callback, so nothing new may be queued before that.
-const CLEARED_IN: Duration = Duration::from_millis(100);
-
-/// A recording of the other radio, played here. The page is told what is heard, which is behind what is decoded.
-struct Roll {
-    player: Player,
-    /// What was heard when it last started or stopped, seconds.
-    from: f64,
-    /// Since when it plays on from there; none while paused.
-    since: Option<Instant>,
-}
-
-impl Roll {
-    fn info(&self) -> Playing {
-        let p = self.player.info();
-        let secs = (self.from + self.since.map_or(0.0, |t| t.elapsed().as_secs_f64())).min(p.len_secs);
-        Playing { secs, paused: self.since.is_none(), done: secs >= p.len_secs, ..p }
-    }
-    fn rolling(&self) -> bool {
-        let i = self.info();
-        !i.paused && !i.done
-    }
-    /// What has to be queued by now.
-    fn due(&mut self) -> Vec<f32> {
-        let mut out = Vec::new();
-        if let Some(t) = self.since.filter(|t| *t <= Instant::now()) {
-            let want = self.from + t.elapsed().as_secs_f64() + AHEAD - self.player.info().secs;
-            self.player.fill(&mut out, (want.max(0.0) * AUDIO_RATE as f64) as usize);
-        }
-        out
-    }
-    fn go(&mut self, secs: f64, play: bool) -> Result<()> {
-        self.from = secs.clamp(0.0, self.player.info().len_secs);
-        self.since = play.then(|| Instant::now() + CLEARED_IN);
-        self.player.seek(self.from)
-    }
-}
-
-impl Out {
-    fn push(&mut self, samples: &[f32]) {
-        if samples.is_empty() || self.failed.is_some_and(|t| t.elapsed() < SPEAKER_RETRY) {
-            return;
-        }
-        if self.out.is_none() {
-            match AudioOut::open_for_pieces() {
-                Ok(a) => (self.out, self.failed) = (Some(a), None),
-                Err(e) => {
-                    eprintln!("no sound: {e:#}");
-                    self.failed = Some(Instant::now());
-                }
-            }
-        }
-        if let Some(a) = &self.out {
-            a.push(samples, self.volume);
-        }
-    }
-    fn clear(&self) {
-        if let Some(a) = &self.out {
-            a.clear();
-        }
-    }
-}
-
-impl Default for Speaker {
-    fn default() -> Self {
-        Speaker(Mutex::new(Out { out: None, volume: 0.7, failed: None, roll: None, asked: 0 }))
-    }
-}
-
-impl Speaker {
-    /// The live sound.
-    fn play(&self, pcm: &[u8]) {
-        let mut o = locked(&self.0);
-        if !o.roll.as_ref().is_some_and(Roll::rolling) {
-            let samples: Vec<f32> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
-            o.push(&samples);
-        }
-    }
-
-    /// Stops what plays; the number names the recording asked for next.
-    fn stop(&self) -> u64 {
-        let mut o = locked(&self.0);
-        if o.roll.take().is_some() {
-            o.clear();
-        }
-        o.asked += 1;
-        o.asked
-    }
-
-    /// Plays until another recording is asked for.
-    fn roll(self: Arc<Self>, path: &Path, asked: u64) -> Result<()> {
-        let mut roll = Roll { player: Player::open(path)?, from: 0.0, since: None };
-        roll.go(0.0, true)?;
-        {
-            let mut o = locked(&self.0);
-            if o.asked != asked {
-                return Ok(());
-            }
-            o.clear();
-            o.roll = Some(roll);
-        }
-        std::thread::Builder::new().name("recording".into()).spawn(move || loop {
-            {
-                let mut o = locked(&self.0);
-                if o.asked != asked {
-                    return;
-                }
-                let due = o.roll.as_mut().map(Roll::due).unwrap_or_default();
-                o.push(&due);
-            }
-            std::thread::sleep(ROLL_EVERY);
-        })?;
-        Ok(())
-    }
-
-    fn go(&self, secs: Option<f64>, paused: Option<bool>) -> Result<()> {
-        let mut o = locked(&self.0);
-        let Some(roll) = &mut o.roll else { return Ok(()) };
-        let i = roll.info();
-        let done = roll.go(secs.unwrap_or(if i.done { 0.0 } else { i.secs }), !paused.unwrap_or(i.paused));
-        o.clear();
-        done
-    }
-}
-
-/// Takes the sound out of a pull's answer (`Radio::pull` in serve/control.rs), leaving a valid one without any.
-fn take_sound(body: &mut Vec<u8>) -> Option<Vec<u8>> {
-    let len = |at: usize| Some(u32::from_le_bytes(body.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize);
-    let at = len(0)?.checked_add(4)?;
-    let from = at.checked_add(4)?;
-    let to = from.checked_add(len(at)?)?;
-    body.get(from..to)?;
-    body[at..from].fill(0);
-    Some(body.drain(from..to).collect())
-}
-
-#[tauri::command]
-pub fn radio_volume(speaker: State<'_, Arc<Speaker>>, volume: f32) {
-    locked(&speaker.0).volume = volume.clamp(0.0, 1.0);
-}
-
 /// One request of the page to the radio `id`, as that radio's own page would send it.
 #[tauri::command]
-pub async fn radio_ask(radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Speaker>>, id: String, method: String, path: String, body: String) -> Result<Answer, String> {
+pub async fn radio_ask(radios: State<'_, Arc<Radios>>, id: String, method: String, path: String, body: String) -> Result<Answer, String> {
     let r = radios.inner().clone();
-    let speaker = speaker.inner().clone();
     apart(move || {
         if !matches!(method.as_str(), "GET" | "POST") || !path.starts_with('/') || !path.bytes().all(|b| b.is_ascii_graphic()) {
             bail!("not a request for a radio");
         }
         let k = r.with(|b| b.get(&id).cloned())?.context("This computer does not know that radio.")?;
-        let mut a = r.ask(&k.addr, &k.cookie, &method, &path, body.as_bytes(), ANSWER)?;
-        if a.status == 200 && path.starts_with("/feed?") {
-            speaker.play(&take_sound(&mut a.body).unwrap_or_default());
-        }
+        let a = r.ask(&k.addr, &k.cookie, &method, &path, body.as_bytes(), ANSWER)?;
         Ok(Answer { status: a.status, body: base64::engine::general_purpose::STANDARD.encode(&a.body) })
     })
     .await
 }
 
 /// One of the radio's recordings, whole; its name without any folder.
-fn recording(r: &Radios, id: &str, file: &str) -> Result<(String, Vec<u8>)> {
+pub fn recording(r: &Radios, id: &str, file: &str) -> Result<(String, Vec<u8>)> {
     let name = file.rsplit(['/', '\\']).next().unwrap_or("").to_string();
     radio::playback::parse_name(&name).context("no such recording")?;
     let k = r.with(|b| b.get(id).cloned())?.context("This computer does not know that radio.")?;
@@ -561,40 +412,6 @@ fn recording(r: &Radios, id: &str, file: &str) -> Result<(String, Vec<u8>)> {
         bail!("{}", String::from_utf8_lossy(&a.body));
     }
     Ok((name, a.body))
-}
-
-/// Plays one of the radio's recordings on this computer in place of the live sound; none stops it.
-#[tauri::command]
-pub async fn radio_play(radios: State<'_, Arc<Radios>>, speaker: State<'_, Arc<Speaker>>, id: String, file: Option<String>) -> Result<(), String> {
-    let (r, speaker) = (radios.inner().clone(), speaker.inner().clone());
-    let asked = speaker.stop();
-    apart(move || {
-        let Some(file) = file else { return Ok(()) };
-        let (_, bytes) = recording(&r, &id, &file)?;
-        // whole, so a seek needs nothing from the radio; the player opens it again for each seek
-        let dir = dirs::cache_dir().context("no cache directory")?.join("squelch");
-        std::fs::create_dir_all(&dir)?;
-        let (path, part) = (dir.join("playing.opus"), dir.join("playing.part"));
-        std::fs::write(&part, bytes)?;
-        std::fs::rename(&part, &path)?;
-        speaker.roll(&path, asked)
-    })
-    .await
-}
-
-#[tauri::command]
-pub fn radio_play_pause(speaker: State<'_, Arc<Speaker>>, paused: bool) -> Result<(), String> {
-    speaker.go(None, Some(paused)).map_err(|e| format!("{e:#}"))
-}
-
-#[tauri::command]
-pub fn radio_play_seek(speaker: State<'_, Arc<Speaker>>, secs: f64) -> Result<(), String> {
-    speaker.go(Some(secs), None).map_err(|e| format!("{e:#}"))
-}
-
-#[tauri::command]
-pub fn radio_playing(speaker: State<'_, Arc<Speaker>>) -> Option<Playing> {
-    locked(&speaker.0).roll.as_ref().map(Roll::info)
 }
 
 /// Copies one of the radio's recordings into this computer's own recordings folder; says where.
@@ -614,46 +431,6 @@ pub async fn keep_recording(radios: State<'_, Arc<Radios>>, id: String, file: St
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_recording_keeps_the_time_of_what_is_heard() {
-        let dir = std::env::temp_dir().join(format!("squelch-roll-{}", std::process::id()));
-        let rec = radio::record::Recorder::start(dir.clone(), 101.1e6, radio::demod::Mode::Wfm).unwrap();
-        rec.push(&vec![0.1; 3 * AUDIO_RATE as usize]);
-        drop(rec);
-        let path = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
-        let mut r = Roll { player: Player::open(&path).unwrap(), from: 0.0, since: None };
-        assert!(r.info().paused && r.due().is_empty());
-        r.go(0.0, true).unwrap();
-        // the speaker is still forgetting its queue
-        assert!(r.due().is_empty() && r.rolling());
-        let ago = |s: f64| Some(Instant::now() - Duration::from_secs_f64(s));
-        r.since = ago(1.0);
-        let n = r.due().len() as f64 / AUDIO_RATE as f64;
-        assert!((n - 1.0 - AHEAD).abs() < 0.05, "{n}");
-        assert!((r.info().secs - 1.0).abs() < 0.05);
-        r.go(2.0, false).unwrap();
-        assert!(r.info().paused && r.info().secs == 2.0 && r.due().is_empty());
-        r.go(2.0, true).unwrap();
-        r.since = ago(0.8);
-        r.due();
-        // all of it is decoded, but not yet heard
-        assert!(r.player.done && !r.info().done);
-        r.since = ago(1.1);
-        assert!(r.info().done && !r.rolling());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn takes_the_sound_and_leaves_the_rest() {
-        let mut b = [&2u32.to_le_bytes()[..], b"{}", &4u32.to_le_bytes(), &[1, 2, 3, 4], b"feed"].concat();
-        assert_eq!(take_sound(&mut b).unwrap(), [1, 2, 3, 4]);
-        assert_eq!(b, [&2u32.to_le_bytes()[..], b"{}", &0u32.to_le_bytes(), b"feed"].concat());
-        let mut short = [&2u32.to_le_bytes()[..], b"{}", &9u32.to_le_bytes(), b"x"].concat();
-        let before = short.clone();
-        assert!(take_sound(&mut short).is_none() && short == before);
-        assert!(take_sound(&mut vec![1]).is_none());
-    }
 
     #[test]
     fn reads_an_address_as_people_type_it() {

@@ -3,6 +3,8 @@
 
 use crate::{feed, load_schedule};
 use crate::feed::Feed;
+use super::http::Live;
+use radio::aircast::Caster;
 use radio::audio::Sound;
 use radio::engine::{Command, Engine, Status};
 use radio::plans::{self, chrono::Local, Run};
@@ -20,8 +22,8 @@ const READY_SECS: i64 = 60;
 /// A page that has not asked for this long is gone.
 const GONE_AFTER: Duration = Duration::from_secs(10);
 const MAX_VIEWERS: usize = 32;
-/// Sound kept for a page that has not fetched it; older sound is dropped.
-const MAX_SOUND: usize = radio::demod::AUDIO_RATE as usize;
+/// How often a sound stream with nothing to send checks that its page is still there.
+const SOUND_WAIT: Duration = Duration::from_millis(500);
 const FEED_WAIT: Duration = Duration::from_millis(500);
 /// The page's own defaults, for a schedule that runs before any page has opened.
 const DEFAULT_SQUELCH_DB: f32 = 12.0;
@@ -118,8 +120,6 @@ struct Viewer {
 struct ViewerState {
     last_pull: Instant,
     rows: bool,
-    sound: bool,
-    audio: Vec<i16>,
     /// Shared values changed by others and not fetched yet, the newest of each.
     shared: BTreeMap<String, Value>,
     events: Vec<Value>,
@@ -184,6 +184,7 @@ pub struct Radio {
     control: Mutex<Control>,
     viewers: Viewers,
     heard: Arc<Mutex<Heard>>,
+    cast: Caster,
 }
 
 impl Radio {
@@ -221,6 +222,7 @@ impl Radio {
             }),
             viewers: Default::default(),
             heard: Default::default(),
+            cast: Caster::default(),
         }
     }
 
@@ -230,21 +232,8 @@ impl Radio {
     /// stopping it (which waits for that thread) is safe while `control` is held.
     fn start(&self, c: &mut Control) {
         let (source, why) = Engine::open_source();
-        let (rows, tap, statuses, heard) = (self.viewers.clone(), self.viewers.clone(), self.viewers.clone(), self.heard.clone());
-        let sound = Sound::Tap(Box::new(move |samples| {
-            for v in locked(&tap).values() {
-                let mut s = locked(&v.state);
-                match samples {
-                    None => s.audio.clear(),
-                    Some(x) if s.sound => {
-                        s.audio.extend(x.iter().map(|x| (x.clamp(-1.0, 1.0) * i16::MAX as f32) as i16));
-                        let over = s.audio.len().saturating_sub(MAX_SOUND);
-                        s.audio.drain(..over);
-                    }
-                    Some(_) => {}
-                }
-            }
-        }));
+        let (rows, statuses, heard) = (self.viewers.clone(), self.viewers.clone(), self.heard.clone());
+        let sound = Sound::Tap(Box::new(self.cast.tap()));
         let on_row = move |row: radio::engine::Row| {
             let bytes = feed::row_bytes(&row);
             for v in locked(&rows).values().filter(|v| locked(&v.state).rows) {
@@ -404,8 +393,8 @@ impl Radio {
     }
 
     /// The page's pull: a `u32` length and JSON (`shared`, `events`, `radio`, each only when there is something), a
-    /// `u32` length and 16-bit mono sound at 48 kHz, then what `Feed::take` gives. Little endian.
-    pub fn pull(&self, id: &str, name: &str, rows: bool, sound: bool) -> Option<Vec<u8>> {
+    /// then what `Feed::take` gives. Little endian.
+    pub fn pull(&self, id: &str, name: &str, rows: bool) -> Option<Vec<u8>> {
         let (viewer, new) = {
             let mut all = locked(&self.viewers);
             if !all.contains_key(id) && all.len() >= MAX_VIEWERS {
@@ -413,7 +402,7 @@ impl Radio {
             }
             let new = !all.contains_key(id);
             let v = all.entry(id.into()).or_insert_with(|| {
-                let state = ViewerState { last_pull: Instant::now(), rows, sound, audio: vec![], shared: BTreeMap::new(), events: vec![], seen: 0, fresh: true, wants: HashMap::new() };
+                let state = ViewerState { last_pull: Instant::now(), rows, shared: BTreeMap::new(), events: vec![], seen: 0, fresh: true, wants: HashMap::new() };
                 Arc::new(Viewer { name: name.into(), feed: Feed::default(), state: Mutex::new(state) })
             });
             (v.clone(), new)
@@ -421,10 +410,6 @@ impl Radio {
         {
             let mut s = locked(&viewer.state);
             (s.last_pull, s.rows) = (Instant::now(), rows);
-            if sound != s.sound {
-                s.audio.clear();
-                s.sound = sound;
-            }
         }
         // a listener arriving wakes the radio at once
         if new {
@@ -445,16 +430,30 @@ impl Radio {
             s.seen = told.0;
             extra.insert("radio".into(), told.1);
         }
-        let audio = std::mem::take(&mut s.audio);
         drop(s);
         let extra = if extra.is_empty() { vec![] } else { serde_json::to_vec(&extra).unwrap_or_default() };
-        let mut out = Vec::with_capacity(8 + extra.len() + audio.len() * 2 + body.len());
+        let mut out = Vec::with_capacity(4 + extra.len() + body.len());
         out.extend_from_slice(&(extra.len() as u32).to_le_bytes());
         out.extend_from_slice(&extra);
-        out.extend_from_slice(&(audio.len() as u32 * 2).to_le_bytes());
-        audio.iter().for_each(|a| out.extend_from_slice(&a.to_le_bytes()));
         out.extend_from_slice(&body);
         Some(out)
+    }
+
+    /// The sound, for a page that pulls: `None` for one that does not. It goes on while that page pulls.
+    pub fn sound(&self, id: &str, pcm: bool) -> Option<Live> {
+        if !locked(&self.viewers).contains_key(id) {
+            return None;
+        }
+        let (line, viewers, id) = (self.cast.listen(pcm), self.viewers.clone(), id.to_string());
+        Some(Box::new(move |out| {
+            while locked(&viewers).contains_key(&id) {
+                match line.next(SOUND_WAIT) {
+                    Some(p) => out.write_all(&p)?,
+                    None => break,
+                }
+            }
+            Ok(())
+        }))
     }
 
     // ── the schedule and resting ────────────────────────

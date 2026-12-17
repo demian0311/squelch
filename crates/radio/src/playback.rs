@@ -19,7 +19,7 @@ const FRAME: usize = 960;
 /// Packets decoded and dropped before a seek target, so the decoder has settled.
 const PREROLL: usize = 4;
 /// The longest Opus packet, in samples (120 ms).
-const MAX_FRAME: usize = 5760;
+pub(crate) const MAX_FRAME: usize = 5760;
 /// Bytes read from the end of a file to find its last page.
 const TAIL: usize = 64 * 1024;
 const OPUS_RESET_STATE: c_int = 4028;
@@ -122,7 +122,7 @@ pub fn delete(dir: &Path, file: &str) -> Result<()> {
     Ok(())
 }
 
-struct OpusDec {
+pub(crate) struct OpusDec {
     _lib: libloading::Library,
     dec: *mut u8,
     decode: unsafe extern "C" fn(*mut u8, *const u8, c_int, *mut f32, c_int, c_int) -> c_int,
@@ -130,11 +130,11 @@ struct OpusDec {
     destroy: unsafe extern "C" fn(*mut u8),
 }
 
-// Only the radio thread touches the decoder.
+// Whoever holds the decoder is the only one to touch it.
 unsafe impl Send for OpusDec {}
 
 impl OpusDec {
-    fn open() -> Result<Self> {
+    pub(crate) fn open() -> Result<Self> {
         unsafe {
             let lib = crate::native::lib_candidates("opus", &["libopus.so.0", "libopus.so"])
                 .iter()
@@ -153,7 +153,7 @@ impl OpusDec {
         }
     }
 
-    fn decode(&mut self, packet: &[u8], out: &mut [f32; MAX_FRAME]) -> Result<usize> {
+    pub(crate) fn decode(&mut self, packet: &[u8], out: &mut [f32; MAX_FRAME]) -> Result<usize> {
         let n = unsafe { (self.decode)(self.dec, packet.as_ptr(), packet.len() as c_int, out.as_mut_ptr(), MAX_FRAME as c_int, 0) };
         if n < 0 {
             return Err(anyhow!("opus decode: error {n}"));
@@ -161,7 +161,7 @@ impl OpusDec {
         Ok(n as usize)
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         unsafe { (self.ctl)(self.dec, OPUS_RESET_STATE) };
     }
 }

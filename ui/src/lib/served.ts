@@ -1,10 +1,12 @@
 // The page with its radio on another computer (`squelch serve`, src-tauri/src/serve): in a browser, or in the app through `ask`. Commands are POSTs,
-// rows, status and sound come back on one pull at a time, and what another page changes comes with them.
+// rows and status come back on one pull at a time, and what another page changes comes with them; the sound has a stream
+// of its own (sound.ts).
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
 import { invoke } from '@tauri-apps/api/core';
 import { ask, away, inApp } from './away';
 import { decodeFeed, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
+import { Speaker, type SoundNow } from './sound';
 
 /** The values every page follows. `band` null: whichever holds the frequency. */
 export interface Shared {
@@ -41,6 +43,10 @@ export interface Link {
   lostAt: number | null;
   /** The browser keeps the page quiet until it is clicked. */
   needsClick: boolean;
+  /** How far behind the radio the sound is, seconds to one decimal; 0 while there is none. */
+  behind: number;
+  /** The link is late enough that the sound may break. */
+  weak: boolean;
   notice: string | null;
 }
 
@@ -52,15 +58,12 @@ interface Extra {
 
 const text = new TextDecoder();
 
-/** One pull (`Radio::pull` in serve/control.rs): what changed, the sound, then an ordinary feed. */
-export function decodeServed<S>(buf: ArrayBuffer): { extra: Extra; sound: Int16Array; status: S | null; rows: FeedRow[] } {
+/** One pull (`Radio::pull` in serve/control.rs): what changed, then an ordinary feed. */
+export function decodeServed<S>(buf: ArrayBuffer): { extra: Extra; status: S | null; rows: FeedRow[] } {
   const view = new DataView(buf);
   const n = view.getUint32(0, true);
   const extra = n ? (JSON.parse(text.decode(new Uint8Array(buf, 4, n))) as Extra) : {};
-  const a = view.getUint32(4 + n, true);
-  const at = 8 + n;
-  // copies, since samples must start on an even byte
-  return { extra, sound: new Int16Array(buf.slice(at, at + a)), ...decodeFeed<S>(buf.slice(at + a)) };
+  return { extra, ...decodeFeed<S>(buf.slice(4 + n)) };
 }
 
 /** Sets the radio: last one wins, and a page that only follows never sends them. */
@@ -169,64 +172,20 @@ export class Commands {
   }
 }
 
-/** Where a piece of sound starts on the speaker's clock; null drops it. `end` is where the last one ends. */
-export function soundAt(now: number, end: number): number | null {
-  if (end < now + 0.02) return now + SOUND_LEAD_S;
-  return end > now + SOUND_MOST_S ? null : end;
-}
-/** Kept in hand against a late pull: the status, and so a pull, comes five times a second. */
-const SOUND_LEAD_S = 0.3;
-/** More than this in hand is lateness nobody wants; pieces are dropped. */
-const SOUND_MOST_S = 0.9;
-const AUDIO_RATE = 48_000;
-
-class Speaker {
-  private ctx: AudioContext | null = null;
-  private gain: GainNode | null = null;
-  private end = 0;
-  private level = 0.7;
-
-  /** Also the way past the browser's "no sound before a click". */
-  wake() {
-    if (!this.ctx) {
-      this.ctx = new AudioContext({ sampleRate: AUDIO_RATE });
-      this.gain = this.ctx.createGain();
-      this.gain.gain.value = this.level;
-      this.gain.connect(this.ctx.destination);
-      this.ctx.onstatechange = tellLink;
-    }
-    if (this.ctx.state !== 'running') this.ctx.resume().then(tellLink, () => {});
-  }
-  get running() {
-    return this.ctx?.state === 'running';
-  }
-  set volume(v: number) {
-    this.level = v;
-    if (this.gain) this.gain.gain.value = v;
-  }
-  push(pcm: Int16Array) {
-    if (!this.ctx || !this.gain || !pcm.length) return;
-    const at = soundAt(this.ctx.currentTime, this.end);
-    if (at === null) return;
-    const buf = this.ctx.createBuffer(1, pcm.length, AUDIO_RATE);
-    const to = buf.getChannelData(0);
-    for (let i = 0; i < pcm.length; i++) to[i] = pcm[i] / 32768;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(this.gain);
-    src.start(at);
-    this.end = at + buf.duration;
-  }
-}
-
-/** In the app the shell plays the sound as it fetches it (`Speaker` in src-tauri/src/remote.rs), so none reaches the page. */
+/** In the app the shell fetches the sound and plays it (src-tauri/src/speaker.rs), so none reaches the page. */
 class ShellSpeaker {
   readonly running = true;
+  private on = false;
+  now: SoundNow = { held: 0, weak: false, breaks: 0, coming: false };
   wake() {}
   set volume(volume: number) {
     void invoke('radio_volume', { volume });
   }
-  push(_pcm: Int16Array) {}
+  listen(on: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    void invoke('radio_listen', { id: away()?.id ?? '', viewer: on ? me : null });
+  }
 }
 
 // ── this page ───────────────────────────────────────
@@ -245,9 +204,9 @@ const LOST_AFTER_MS = 2_000;
 /** Bodies up to this may still be sent while the page closes. */
 const KEEPALIVE_MAX = 60_000;
 
-const speaker = inApp ? new ShellSpeaker() : new Speaker();
+const speaker = inApp ? new ShellSpeaker() : new Speaker((as, signal) => ask(`/sound?v=${me}&as=${as}`, { method: 'POST', headers: HEADERS, signal }), tellLink);
 let playing = true;
-let link: Link = { viewer: me, radio: null, lostAt: null, needsClick: false, notice: null };
+let link: Link = { viewer: me, radio: null, lostAt: null, needsClick: false, behind: 0, weak: false, notice: null };
 let onLinkChange: (l: Link) => void = () => {};
 const events = new Map<string, Set<(payload: never) => void>>();
 let onShared: (s: Shared, whole: boolean) => void = () => {};
@@ -322,10 +281,12 @@ async function playInShell(file: string | null) {
   });
 }
 async function askShell() {
+  if (!inApp) return;
   const file = shellFile;
-  if (!file) return;
-  const p = await invoke<Playing | null>('radio_playing').catch(() => null);
-  if (file === shellFile) shellPlays = p && { ...p, file };
+  const s = await invoke<SoundNow & { play: Playing | null }>('radio_sound').catch(() => null);
+  if (!s || !(speaker instanceof ShellSpeaker)) return;
+  speaker.now = s;
+  if (file && file === shellFile) shellPlays = s.play && { ...s.play, file };
 }
 const rolling = () => (inApp ? !!shellFile && !(shellPlays && (shellPlays.paused || shellPlays.done)) : !!audio && !audio.paused);
 
@@ -348,6 +309,7 @@ const HERE: Record<string, (a: Record<string, never>) => unknown> = {
   set_playing: (a) => {
     playing = a.playing;
     if (playing) speaker.wake();
+    speaker.listen(sounding());
     tellLink();
   },
   play_recording: (a) => (inApp ? playInShell(a.file) : playRecording(a.file)),
@@ -403,17 +365,23 @@ async function join() {
   commands.release(!s.tune);
 }
 
+function tellSound() {
+  const { held, weak, coming } = speaker.now;
+  const [behind, poor] = sounding() && coming ? [Math.round(held * 10) / 10, weak] : [0, false];
+  if (behind !== link.behind || poor !== link.weak) tellLink({ behind, weak: poor });
+}
+
 async function pull(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void, joined: () => void) {
   let fresh = true;
   let okAt = Date.now();
   for (;;) {
+    speaker.listen(sounding());
     await wanted();
     if (Date.now() - okAt > FORGOTTEN_MS) fresh = true;
     if (fresh) commands.held = true;
-    const sound = sounding();
     let got: ReturnType<typeof decodeServed<Status>>;
     try {
-      const r = await ask(`/feed?v=${me}&rows=${document.hidden ? 0 : 1}&sound=${sound ? 1 : 0}`, { method: 'POST', headers: HEADERS, signal: AbortSignal.timeout(PULL_TIMEOUT_MS) });
+      const r = await ask(`/feed?v=${me}&rows=${document.hidden ? 0 : 1}`, { method: 'POST', headers: HEADERS, signal: AbortSignal.timeout(PULL_TIMEOUT_MS) });
       // the radio has a new code, or forgot this browser
       if (r.status === 401) location.reload();
       if (!r.ok) throw await r.text();
@@ -434,8 +402,8 @@ async function pull(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void, 
     okAt = Date.now();
     if (link.lostAt !== null) tellLink({ lostAt: null });
     for (const e of got.extra.events ?? []) events.get(e.name)?.forEach((f) => f(e.payload as never));
-    if (sound && sounding()) speaker.push(got.sound);
     await askShell();
+    tellSound();
     if (got.status && !commands.moving) onStatus({ ...got.status, playing, play: recordingPlayed() });
     got.rows.forEach(onRow);
   }
