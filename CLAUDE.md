@@ -2,7 +2,7 @@
 
 RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine + Svelte 5 UI.
 
-**This file holds rules and a map. Detail lives in `docs/agents/<topic>.md`: read the topic file before changing that area.** New detail (how a part works, what was measured or seen, why) goes in the topic file, never here. Add a line here only for a rule that applies across areas or a new topic file.
+**This file holds rules and a map. Detail lives in `docs/agents/<topic>.md`: read the topic file before changing that area.** New detail (how a part works, what was measured or seen, why) goes in the topic file, never here. Write one fact per line there, under about 300 characters, so a search returns only what it needs. Add a line here only for a rule that applies across areas or a new topic file.
 
 ## Map
 - `crates/radio/` — engine, no UI deps. `device.rs` (librtlsdr FFI + `SimSource`), `dsp.rs`, `demod.rs`, `spectrum.rs`, `detect.rs`, `bands.rs` + `default_bands.toml`, `audio.rs`, `engine.rs` (receive thread, `Command`/`Row`/`Status`).
