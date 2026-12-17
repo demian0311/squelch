@@ -503,7 +503,7 @@
     width: 0;
     height: 0;
   }
-  /* circles leaving the repeater; they run only while it is on air, the one endless animation in the app (cost: CLAUDE.md) */
+  /* circles leaving the repeater; they run only while it is on air, the one endless animation in the app (cost: docs/agents/performance.md) */
   .rings {
     position: absolute;
     inset: 0;
