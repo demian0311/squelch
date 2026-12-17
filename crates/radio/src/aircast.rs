@@ -168,8 +168,9 @@ fn cast(rx: Receiver<Option<Vec<f32>>>, lines: Lines) {
                 packer.part.clear();
                 give(&now, |_| Some(packet(CUT, &[])));
             }
+            // the radio gives empty pieces between calls: they pay for no time
             Ok(Some(s)) => {
-                until = (until + Duration::from_secs_f64(s.len() as f64 / 48_000.0)).max(Instant::now() - STILL);
+                until += Duration::from_secs_f64(s.len() as f64 / 48_000.0);
                 if now.is_empty() {
                     packer.part.clear();
                 } else {
@@ -305,6 +306,19 @@ mod tests {
         let (out, _) = hear(&gather(&l, 1.0));
         assert!((0.75..1.0).contains(&(out.len() as f64 / 48_000.0)), "{}", out.len());
         assert!(loudness(&out) < 1e-4);
+    }
+
+    #[test]
+    fn empty_pieces_from_the_radio_do_not_shorten_the_silence() {
+        let c = Caster::default();
+        let (l, tap) = (c.listen(false), c.tap());
+        let (start, mut frames) = (Instant::now(), 0);
+        while start.elapsed() < Duration::from_secs(2) {
+            tap(Some(&[]));
+            std::thread::sleep(Duration::from_millis(33));
+            frames += l.next(Duration::ZERO).unwrap().iter().filter(|b| **b == QUIET).count();
+        }
+        assert!((85..=100).contains(&frames), "{frames} frames in 2 s");
     }
 
     #[test]

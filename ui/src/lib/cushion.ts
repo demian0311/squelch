@@ -16,6 +16,7 @@ const WATCH = 300;
 const PIECE = 30;
 const DRIFT = 0.002;
 const STARTING = 4;
+const SOON = 20;
 const WEAK_FOR = 60;
 const SHORT = 240;
 const LONG = 960;
@@ -47,6 +48,7 @@ export class Cushion {
   private since: number | null = null;
   private breaks = 0;
   private broke: number | null = null;
+  private lead = LEAD;
   private fadeIn = true;
   private heard = false;
 
@@ -82,6 +84,7 @@ export class Cushion {
     this.at = this.end = this.owed = 0;
     this.playing = this.heard = false;
     this.fadeIn = true;
+    this.lead = LEAD;
     this.again();
   }
   /** The connection is new: what was on its way is lost, and the clock starts again. */
@@ -107,7 +110,7 @@ export class Cushion {
   /** The next bit to play, about `STEP` long; null while there is not enough. */
   take(now: number, further: number): Float32Array | null {
     if (!this.playing) {
-      if (this.held < LEAD) return null;
+      if (this.held < this.lead) return null;
       this.playing = this.fadeIn = true;
     }
     const target = this.target(now);
@@ -126,6 +129,7 @@ export class Cushion {
       this.playing = false;
       this.owed = 0;
       this.breaks++;
+      this.lead = this.broke !== null && now - this.broke < SOON ? target : LEAD;
       this.broke = this.since !== null && now - this.since > STARTING ? now : null;
       return out;
     }

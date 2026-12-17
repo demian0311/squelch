@@ -30,6 +30,8 @@ const PIECE: f64 = 30.0;
 const DRIFT: f64 = 0.002;
 /// The first seconds say nothing about the link: the radio and the page are still starting.
 const STARTING: f64 = 4.0;
+/// A second break this soon after the last: gather all the link needs first, or it breaks again at once.
+const SOON: f64 = 20.0;
 /// A break makes a weak link for this long.
 const WEAK_FOR: f64 = 60.0;
 
@@ -61,6 +63,8 @@ pub struct Cushion {
     late: VecDeque<(f64, f64)>,
     breaks: u32,
     broke: Option<f64>,
+    /// Seconds to gather before the sound starts.
+    lead: f64,
     fade_in: bool,
     /// Something other than silence came since `cut`. Silence before it is left out, or a new station would be late.
     heard: bool,
@@ -68,7 +72,7 @@ pub struct Cushion {
 
 impl Default for Cushion {
     fn default() -> Self {
-        Cushion { x: vec![], at: 0, playing: false, owed: 0.0, got: 0.0, earliest: None, since: None, late: VecDeque::new(), breaks: 0, broke: None, fade_in: true, heard: false }
+        Cushion { x: vec![], at: 0, playing: false, owed: 0.0, got: 0.0, earliest: None, since: None, late: VecDeque::new(), breaks: 0, broke: None, lead: LEAD, fade_in: true, heard: false }
     }
 }
 
@@ -101,7 +105,7 @@ impl Cushion {
     /// What is held belongs to another station. What was learned about the link stays.
     pub fn cut(&mut self) {
         (self.x, self.at, self.playing, self.owed) = (vec![], 0, false, 0.0);
-        (self.got, self.earliest, self.fade_in, self.heard) = (0.0, None, true, false);
+        (self.got, self.earliest, self.fade_in, self.heard, self.lead) = (0.0, None, true, false, LEAD);
     }
 
     /// The connection is new: what was on its way is lost, and the clock starts again.
@@ -130,7 +134,7 @@ impl Cushion {
     /// The next bit to play, `STEP` long; nothing while there is not enough.
     pub fn take(&mut self, out: &mut Vec<f32>, now: f64, further: f64) -> bool {
         if !self.playing {
-            if self.held() < LEAD {
+            if self.held() < self.lead {
                 return false;
             }
             self.playing = true;
@@ -155,6 +159,7 @@ impl Cushion {
             self.playing = false;
             self.owed = 0.0;
             self.breaks += 1;
+            self.lead = if self.broke.is_some_and(|b| now - b < SOON) { target } else { LEAD };
             self.broke = self.since.is_some_and(|s| now - s > STARTING).then_some(now);
             return true;
         }
@@ -284,6 +289,15 @@ mod tests {
         let mut c = Cushion::default();
         play(&mut c, 30.0, |n| { let t = n as f64 * FRAME; if (0.3..1.5).contains(&t) { 1.5 } else { t } }, tone);
         assert!(!c.health(30.0, 0.0).weak && c.target(30.0) == USUAL);
+    }
+
+    #[test]
+    fn a_link_that_keeps_failing_breaks_once_in_a_while() {
+        let mut c = Cushion::default();
+        // the sound falls 0.4 s further behind every 2 s, for 10 s
+        play(&mut c, 60.0, |n| { let t = n as f64 * FRAME; t + ((t - 20.0).clamp(0.0, 10.0) / 2.0).ceil() * 0.4 }, tone);
+        let breaks = c.health(60.0, 0.0).breaks;
+        assert!((1..=3).contains(&breaks), "{breaks} breaks");
     }
 
     #[test]
