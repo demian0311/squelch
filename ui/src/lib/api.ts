@@ -139,6 +139,8 @@ export interface Status {
   look: { looking: boolean; line: { seq: number; parts: { lo_hz: number; hi_hz: number; cells: number[] }[] } | null } | null;
   /** Aircraft messages, while a band with the ACARS decoder is selected. */
   acars: Acars | null;
+  /** Utility meters, while the 915 MHz band is selected. */
+  meters: Meters | null;
   /** FT8 messages, while USB sits on a band's FT8 frequency. */
   ft8: Ft8 | null;
   cw: Cw | null;
@@ -349,6 +351,24 @@ export interface Ft8Message {
   /** The decoder's sync score: higher is stronger. Not dB. */
   score: number;
   text: string;
+}
+
+/** A meter's message: the number on its plate and the running total on its dial. */
+export interface MeterMessage {
+  /** Counts up from 1 since decoding started. */
+  id: number;
+  /** When it was decoded, Unix milliseconds. */
+  at_ms: number;
+  number: number;
+  kind: 'gas' | 'water' | 'electric' | 'unknown';
+  /** In the meter's own unit. */
+  reading: number;
+  snr_db: number;
+}
+export interface Meters {
+  /** Messages of the last seconds, newest last; the page keeps its own list. */
+  messages: MeterMessage[];
+  heard: number;
 }
 
 export interface Ft8 {
@@ -618,6 +638,8 @@ export const setSondes = (on: boolean) => invoke('set_sondes', { on });
 /** Read CW (Morse) in the tuned sideband audio. */
 export const setCw = (on: boolean) => invoke('set_cw', { on });
 export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
+/** Read gas, water and power meters anywhere in the capture. */
+export const setMeters = (on: boolean) => invoke('set_meters', { on });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */
 export const setAdsb = (on: boolean) => invoke('set_adsb', { on });

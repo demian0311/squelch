@@ -85,9 +85,9 @@ export interface Saved extends Bookmark {
 /**
  * Bands that have given us nothing on eagle so far: the whole data group, MURS, railroad, military
  * aircraft and the ham bands except 2 m and 70 cm. Keyed by id so they apply to an old user bands file too.
- * `keep` are in such a group but do have signals: both aircraft decoders, heard live 2026-11-02.
+ * `keep` are in such a group but do have signals: both aircraft decoders, heard live 2026-11-02, and the meters at 915 MHz, 2026-12-17.
  */
-export const DEAD_AIR = { groups: ['data'], bands: ['rail', 'mil', 'murs', '10m', '6m', '125', '33cm', '23cm'], keep: ['adsb', 'acars'] };
+export const DEAD_AIR = { groups: ['data'], bands: ['rail', 'mil', 'murs', '10m', '6m', '125', '33cm', '23cm'], keep: ['adsb', 'acars', 'ism915'] };
 
 /** Where the dongle switches to direct sampling, its HF antenna path (`device::DIRECT_BELOW_HZ`). */
 export const HF_BELOW_MHZ = 24;

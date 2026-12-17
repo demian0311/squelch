@@ -338,10 +338,10 @@ describe('dead air', () => {
     const b = { id: 'acars', group: 'data', name: 'x', icon: 'msg', mode: 'am', low_mhz: 129, high_mhz: 131.7, start_mhz: 130.4, decoder: 'acars', bookmarks: [] };
     expect(bandEntryHz(b as Band, { acars: 129_600_500 })).toBe(130_500_000);
   });
-  it('keeps the aircraft decoders in an otherwise quiet group', () => {
+  it('keeps the aircraft decoders and the meters in an otherwise quiet group', () => {
     const band = (id: string) => ({ id, group: 'data', name: id, icon: 'pin', mode: 'none', low_mhz: 1, high_mhz: 2, start_mhz: 1, bookmarks: [] });
-    const out = withoutDeadAir({ groups: [{ id: 'data', name: 'Data' }], bands: [band('adsb'), band('acars'), band('sonde')] } as BandPlan);
-    expect(out.bands.map((x) => x.id)).toEqual(['adsb', 'acars']);
+    const out = withoutDeadAir({ groups: [{ id: 'data', name: 'Data' }], bands: [band('adsb'), band('acars'), band('sonde'), band('ism915')] } as BandPlan);
+    expect(out.bands.map((x) => x.id)).toEqual(['adsb', 'acars', 'ism915']);
     expect(out.groups.map((g) => g.id)).toEqual(['data']);
   });
 });

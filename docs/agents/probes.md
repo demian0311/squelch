@@ -26,3 +26,4 @@
 - Live sweep of 400–406 MHz: `cargo run -p radio --release --example sonde_scan -- <secs per step>`.
 - HD Radio sidebands across 88–108 MHz: `cargo run -p radio --release --example hd_scan -- <secs per step> [MHz… to profile]`.
 - Repeaters file: unzip the US-wide .kmz, then `cargo run -p radio --release --example repeaters -- doc.kml` (or `"Colorado All.kml" "Colorado DMR.kml" …`) overwrites it with every on-air repeater passed; the shell keeps those within `NEARBY_KM` of the location (a state keeps its own), nearest per output frequency.
+- Meters: `cargo run -p radio --release --example meters_file -- <file.u8> [channels overlap] [--numbers]` reads an `iq_dump` capture at 912.6 MHz and prints messages, meters and the time taken. Numbers are left out unless asked for.

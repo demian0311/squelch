@@ -12,11 +12,13 @@
   import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
+  import { keepNamed, mergeMeters, METERS_CENTRE_HZ, metersSay, startMeters, updateNamed, type Hidden, type MeterMap, type Named } from './lib/meters';
   import { MAP_KEEP_MS, dialCounts, dialTitle, filterFt8, ft8Dials, ft8Here, ft8Stations, ft8Summary, mergeFt8, squaresOf, type Ft8Filter, type Ft8Show } from './lib/ft8';
   import Ft8List from './components/Ft8List.svelte';
   import CwPanel from './components/CwPanel.svelte';
   import { cwHere, cwSummary, cwTail } from './lib/cw';
   import Ft8Screen from './components/Ft8Screen.svelte';
+  import MetersScreen from './components/MetersScreen.svelte';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -249,7 +251,7 @@
     const fitsAcars = [vs, ve, tuned].every((f) => Math.abs(f - ACARS_CENTRE_HZ) <= half);
     // a control-channel scan owns the dongle until a hand tune (the engine's tuned frequency still matches)
     const scanning = !!p25?.scan && status !== null && Math.abs(status.tuned_hz - tuned) < 1;
-    center = repScreen && repCentre !== null ? repCentre : scanning ? status!.center_hz : band?.decoder === 'acars' && fitsAcars ? ACARS_CENTRE_HZ : captureCenter(center, vs, ve, tuned, half, DC_OFFSET);
+    center = repScreen && repCentre !== null ? repCentre : scanning ? status!.center_hz : band?.decoder === 'acars' && fitsAcars ? ACARS_CENTRE_HZ : metersScreen ? METERS_CENTRE_HZ : captureCenter(center, vs, ve, tuned, half, DC_OFFSET);
     send();
   }
 
@@ -687,13 +689,14 @@
   // Every band has the same bar of views under the top bar: its own screen when it has one (Map, Towers, Repeaters,
   // FT8 map), Radio (the waterfall and its panel) and About (the guide). The view is the user's: it is remembered per
   // band and nothing switches it by itself. Esc goes from Radio back to the band's own screen.
-  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'ft8' | 'radio';
+  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'meters' | 'ft8' | 'radio';
   const VIEW_TAB: Record<BandView, { name: string; icon: string; tip: string }> = {
     air: { name: 'Map', icon: 'map', tip: 'Planes overhead on a map, their messages, and the channels pilots talk on' },
     ems: { name: 'Towers', icon: 'tower', tip: 'The receiver finds the trunked system, reads it and follows calls' },
     rep: { name: 'Repeaters', icon: 'tower', tip: 'Every repeater near you, nearest first; whoever talks plays' },
     fm: { name: 'Map', icon: 'map', tip: 'Every FM station near you on a map: green should reach you' },
     am: { name: 'Map', icon: 'map', tip: 'Every AM station near you on a map, and the far ones that come in after dark' },
+    meters: { name: 'Meters', icon: 'gauge', tip: 'Gas, water and power meters near you: their numbers and readings' },
     ft8: { name: 'FT8 map', icon: 'map', tip: 'Hams around the world sending FT8, on a globe; tunes the FT8 frequency' },
     radio: { name: 'Radio', icon: 'waterfall', tip: 'The waterfall: every signal in the band, click one to listen' },
   };
@@ -708,6 +711,7 @@
     if (repReachKm !== undefined) out.push('rep');
     if (band?.mode === 'wfm') out.push('fm');
     if (band?.id === 'am') out.push('am');
+    if (band?.id === 'ism915') out.push('meters');
     if (ft8DialList.length) out.push('ft8');
     out.push('radio');
     return out;
@@ -1058,6 +1062,47 @@
   $effect(() => {
     api.setAcars(acarsOn);
   });
+  // Meters are read anywhere in the capture while 915 MHz is open. The Meters screen parks the capture where the most are
+  // heard; the Radio view leaves it there until the user drags.
+  let metersOn = $derived(band?.id === 'ism915');
+  let metersScreen = $derived(view === 'meters');
+  let metersNamed = $state.raw<Named>(store.getState('meters.named', {}));
+  let metersHidden = $state.raw<Hidden>(store.getState('meters.hidden', {}));
+  let meters = $state.raw<MeterMap>(startMeters(untrack(() => metersNamed)));
+  $effect(() => {
+    api.setMeters(metersOn);
+  });
+  $effect(() => {
+    if (metersScreen) untrack(() => {
+      tuned = METERS_CENTRE_HZ;
+      [vs, ve] = [METERS_CENTRE_HZ - maxSpan / 2, METERS_CENTRE_HZ + maxSpan / 2];
+      recenter();
+    });
+  });
+  $effect(() => {
+    const incoming = status?.meters?.messages;
+    if (!incoming?.length) return;
+    untrack(() => {
+      meters = mergeMeters(meters, incoming, metersNamed, Date.now());
+      const next = updateNamed(metersNamed, meters);
+      if (next !== metersNamed) saveNamed(next);
+    });
+  });
+  function saveNamed(next: Named) {
+    metersNamed = next;
+    store.setState('meters.named', next);
+  }
+  function nameMeter(n: number, typed: string) {
+    const m = meters.get(n);
+    const name = typed.trim();
+    const { [n]: _, ...rest } = metersNamed;
+    saveNamed(name && m ? { ...rest, [n]: keepNamed(m, name) } : rest);
+  }
+  function hideMeter(n: number, hide: boolean) {
+    const { [n]: _, ...rest } = metersHidden;
+    metersHidden = hide ? { ...rest, [n]: { name: metersNamed[n]?.name ?? '', kind: meters.get(n)?.kind ?? 'unknown' } } : rest;
+    store.setState('meters.hidden', metersHidden);
+  }
   let ft8On = $derived(ft8Here(band, tuned, mode));
   // Morse is read while a sideband sits in the band plan's CW or beacon blocks
   let cwOn = $derived(cwHere(band?.id, tuned, mode));
@@ -1277,14 +1322,16 @@
     const same = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
     return same ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   }
-  let nowTitle = $derived(playTitle ?? airListen?.name ?? (planesScreen ? 'Airplanes' : undefined) ?? (emsScreen ? (band?.name ?? 'EMS') : undefined) ?? (repScreen ? (repPlayingRow?.p.call ?? band?.name ?? 'Repeaters') : undefined) ?? (rds && rdsName(rds)) ?? listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (band ? band.name : 'Tuned'));
+  let nowTitle = $derived(playTitle ?? airListen?.name ?? (planesScreen ? 'Airplanes' : undefined) ?? (emsScreen ? (band?.name ?? 'EMS') : undefined) ?? (metersScreen ? 'Meters' : undefined) ?? (repScreen ? (repPlayingRow?.p.call ?? band?.name ?? 'Repeaters') : undefined) ?? (rds && rdsName(rds)) ?? listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (band ? band.name : 'Tuned'));
   let muted = $derived(playing && status?.squelch_open === false);
+  let metersLine = $derived(metersSay(meters, nowS * 1000));
   let nowSub = $derived(
     playSub ? playSub :
     airWatching ? `${onPlanesTurn ? 'Listening for planes' : 'Listening for messages'} · ${adsb?.aircraft.length ?? 0} overhead` :
     p25 && p25.state === 'searching' ? p25Summary(p25) :
     p25 && !p25.call && picks.hold !== null ? holdSay(p25, picks.hold) :
     repScreen ? repSub :
+    metersScreen ? metersLine :
     dmr ? dmrSummary(dmr) :
     airListen ? hearingSay(airHearing, nowS * 1000) :
     cw?.text ? cwTail(cw.text) :
@@ -1299,6 +1346,7 @@
     p25 && p25.state === 'searching' ? 'search' :
     p25 && !p25.call && picks.hold !== null ? 'users' :
     repScreen ? (repPlayingRow ? 'speaker' : 'tower') :
+    metersScreen ? 'gauge' :
     dmr ? 'users' :
     airListen ? 'headphones' :
     cw?.text ? 'zap' :
@@ -1357,12 +1405,12 @@
   }
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
-  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
+  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
   // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
-  // (above the dial) at the narrowest view, else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
+  // (above the dial) at the narrowest view, the whole capture for meters (they hop all over it), else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
   const MINI_SPAN_HZ = 200_000;
   let miniMid = $derived(ft8Screen ? tuned + 1_500 : tuned);
-  let miniHalf = $derived((ft8Screen ? MIN_SPAN : MINI_SPAN_HZ) / 2);
+  let miniHalf = $derived((ft8Screen ? MIN_SPAN : metersScreen ? maxSpan : MINI_SPAN_HZ) / 2);
   // on FT8 the strip names what is in its view (the dial, `FT8 · n`), as the full waterfall's cards do
   let miniMarks = $derived(
     ft8Screen
@@ -2526,6 +2574,9 @@
             <AmStationList list={amNearby} tunedId={amTuned} dark={amDark} hoverId={amHover} onHover={(id) => (amHover = id)} onTune={tuneCentered} />
           {/snippet}
         </StationsScreen>
+      {/if}
+      {#if metersScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+        <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />

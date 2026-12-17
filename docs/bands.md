@@ -87,7 +87,7 @@ These ids do more than label a band. Keep them on the band they belong to.
 | `fm` | The band opened at start. Without it, the first band opens. |
 | `iss` | Shows space station pass times and a dot in the rail while it may be overhead. |
 | `cb`, `frs`, `wx`, `marine`, `rail` | Name signals from a built-in channel plan (CB, FRS/GMRS, NOAA weather, marine VHF, AAR railroad). A bookmark at the same frequency wins over the channel name. |
-| `rail`, `mil`, and every band in group `data` | Hidden from the rail until the "Dead air" box is ticked. |
+| `rail`, `mil`, and every band in group `data` except `adsb`, `acars` and `ism915` | Hidden from the rail until the "Dead air" box is ticked. |
 
 ## When the file is wrong
 

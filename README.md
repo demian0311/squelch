@@ -59,6 +59,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 - **EMS**: follows P25 trunked radio, the digital system most US public safety agencies use. It finds a control channel by itself, then plays each unencrypted call on its talkgroup. You can hold a talkgroup or skip one. Needs [mbelib](https://github.com/szechyjs/mbelib).
 - **Plain FM dispatch** on the 150 and 450 MHz public-safety bands, found by listening for voice-like carriers.
 - **Weather balloons**: decodes the radiosondes weather services launch twice a day (Graw DFM-06/09/17 and Vaisala RS41), with position and height.
+- **Gas, water and power meters near you** (SCM and SCM+ at 915 MHz): the number and reading each one broadcasts. Name your own, hide the rest.
 - **Channel boards** for CB, walkie-talkies (FRS and GMRS), MURS, marine and NOAA weather: every channel as a tile, lit while it is busy, with a history of what was on the air.
 
 ![Walkie-talkies: every FRS and GMRS channel as a tile](docs/img/walkie.webp)
