@@ -19,7 +19,9 @@
   - `mod.rs`: `Hd` mixes the tuned station out, decimates to 800 kHz, cubic-resamples to 744187.5 S/s and pipes it to nrsc5 on its own thread; digital audio replaces analog after `PRIME_SECS` queued.
   - The decoder runs only while digital audio is asked for: `Command::SetHd(Some(program))` starts it, `SetHd(None)` stops it (it costs a fifth of a core).
   - `sidebands` alone lights the card's HD chip, which is how it is asked for.
-  - The Stations panel's top strip shows it while it runs, traffic and radar get their own tab; it remembers the program per station in `state.json` (`hd`).
+  - `NowPlaying.svelte` opens under the tuned row of the Stations list, in the Radio view and the Map view alike (StationList's `now` snippet): art or logo, song (`nowLines`: HD's tags, else RT+, else RadioText), the FM/HD switch, Traffic and Radar chips that open the HD tab. Hidden when the station named nothing.
+  - HD never starts by itself (a fifth of a core): with sidebands and no program picked, the card offers "HD Radio here · Turn on". The program is remembered per station in `state.json` (`hd`). Mockup 2026-12-17: https://claude.ai/artifact/E5DtyEd9dgvfpDj5pVjQMV, option 2 (owner's pick).
+  - Seen 2026-12-17 only in a browser harness with sample data (HD song with art, RDS with the offer, HD searching, picture arriving); not yet on the dongle.
   - `mark_sidebands` also tests every signal in the capture (`Detected.hd`, `None` when one side is off the capture), remembered in `Heard.hd`.
   - Live false-positive rate unmeasured as of 2026-11-02: a station with neighbours on both sides 200 kHz off could read as HD.
 - libnrsc5 is not packaged: build theori-io/nrsc5 with cmake (CLI needs system `libao`), copy `build/src/libnrsc5.so` to `~/.local/lib`. Without it the HD panel shows the install hint. GPL-3; its audio codec is patented.

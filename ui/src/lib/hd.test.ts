@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hdState, nextHd, trafficGrid } from './hd';
-import type { HdImage } from './api';
+import { hdState, nextHd, nowLines, trafficGrid } from './hd';
+import type { Hd, HdImage, Rds } from './api';
 
 describe('nextHd', () => {
   it('cycles off → HD1 → HD2 → off', () => {
@@ -36,5 +36,21 @@ describe('hdState', () => {
   it('offers digital audio while decoding in the background', () => {
     expect(hdState({ error: null, synced: true, digital: true }, false)).toMatch(/available/);
     expect(hdState({ error: null, synced: true, digital: false }, false)).toBe('Locked on');
+  });
+});
+
+describe('nowLines', () => {
+  const hd = (o: Partial<Hd>): Hd => ({ error: null, program: 0, programs: [0], synced: true, digital: true, name: null, slogan: null, message: null, title: null, artist: null, album: null, mer_db: null, ber: null, images_rev: 0, incoming: null, ...o });
+  const rds = (o: Partial<Rds>): Rds => ({ pi: null, call: null, ps: null, radiotext: null, pty: null, title: null, artist: null, ...o });
+  it('takes the HD song with artist and album', () => {
+    expect(nowLines(hd({ title: 'Heat Waves', artist: 'Glass Animals', album: 'Dreamland' }), rds({ radiotext: 'x' }))).toEqual({ song: 'Heat Waves', who: 'Glass Animals · Dreamland', note: null });
+  });
+  it('falls back on RT+ title and artist, then on RadioText', () => {
+    expect(nowLines(null, rds({ title: 'Ophelia', artist: 'The Lumineers', radiotext: 'Ophelia - The Lumineers' })).song).toBe('Ophelia');
+    expect(nowLines(null, rds({ radiotext: 'Traffic on the 3s' }))).toEqual({ song: 'Traffic on the 3s', who: null, note: null });
+  });
+  it('has no song when nothing was named', () => {
+    expect(nowLines(null, rds({ ps: 'KTCL' })).song).toBe(null);
+    expect(nowLines(hd({ name: 'KVOD', slogan: 'CPR Classical' }), null)).toEqual({ song: null, who: 'KVOD · CPR Classical', note: null });
   });
 });

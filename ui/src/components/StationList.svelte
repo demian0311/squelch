@@ -5,8 +5,10 @@
   import { fmChannel } from '../lib/radio';
   import { firstDesc, holdSignals, sortDial, type DialRow, type DialSort } from '../lib/stations';
   import * as store from '../lib/store';
+  import type { Snippet } from 'svelte';
 
-  let { rows, hue, tuned, vs, ve, meterDb, onTune }: { rows: DialRow[]; hue: string; tuned: number; vs: number; ve: number; meterDb: number; onTune: (hz: number) => void } = $props();
+  // `now` opens under the tuned station's row: what it is playing (NowPlaying)
+  let { rows, hue, tuned, vs, ve, meterDb, onTune, now }: { rows: DialRow[]; hue: string; tuned: number; vs: number; ve: number; meterDb: number; onTune: (hz: number) => void; now?: Snippet } = $props();
 
   const saved = store.getState<{ key: DialSort; desc: boolean }>('stations.sort', { key: 'freq', desc: false });
   let sortKey = $state(saved.key);
@@ -66,6 +68,7 @@
       <span class="h">{#if r.hd}<b title="Also broadcasts digitally (HD Radio)">HD</b>{/if}</span>
       <span class="l" class:old={!r.onAir}>{#if r.snrDb !== null}<Level pct={(r.snrDb / meterDb) * 100} width="100%" height="5px" />{/if}</span>
     </button>
+    {#if now && r.hz === channel}{@render now()}{/if}
   {/each}
 </div>
 

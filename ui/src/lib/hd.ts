@@ -1,5 +1,5 @@
 // HD Radio: which program a station's chip selects, and laying out the traffic map.
-import type { HdImage } from './api';
+import type { Hd, HdImage, Rds } from './api';
 
 /** Next state of a station's HD chip: off → HD1 → HD2 … → off. */
 export function nextHd(current: number | null, programs: number[]): number | null {
@@ -27,4 +27,13 @@ export function hdState(hd: { error: string | null; synced: boolean; digital: bo
   if (!chosen) return hd.digital ? 'Digital audio available — pick a program to switch' : 'Locked on';
   if (!hd.digital) return 'Locked on — digital audio starts in a moment';
   return 'Playing digital audio';
+}
+
+/** The tuned station's now-playing lines: HD's tagged song first, then RDS's (RT+ title and artist, else its text).
+ *  `song` null means nothing is playing that the station named, and the card shows only what else it has. */
+export function nowLines(hd: Hd | null, rds: Rds | null): { song: string | null; who: string | null; note: string | null } {
+  if (hd?.title) return { song: hd.title, who: [hd.artist, hd.album].filter(Boolean).join(' · ') || null, note: hd.message ?? hd.error };
+  if (rds?.title && rds.artist) return { song: rds.title, who: rds.artist, note: hd?.error ?? hd?.message ?? null };
+  if (rds?.radiotext) return { song: rds.radiotext, who: hd?.slogan ?? null, note: hd?.error ?? hd?.message ?? null };
+  return { song: null, who: hd?.name ? [hd.name, hd.slogan].filter(Boolean).join(' · ') : null, note: hd?.error ?? hd?.message ?? null };
 }

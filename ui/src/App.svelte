@@ -9,7 +9,7 @@
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
   import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
   import { apply as applyTheme, groupHue, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
-  import { hdLabel, hdState, nextHd, trafficGrid } from './lib/hd';
+  import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
   import { keepNamed, mergeMeters, METERS_CENTRE_HZ, metersSay, startMeters, updateNamed, type Hidden, type MeterMap, type Named } from './lib/meters';
@@ -30,6 +30,7 @@
   import { addLine, emsRanges, isEms, oneEms, railId, type LookLine } from './lib/ems';
   import { bandBlurb, railGroups } from './lib/nav';
   import StationList from './components/StationList.svelte';
+  import NowPlaying from './components/NowPlaying.svelte';
   import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, amId, amPoints, amRim, AM_LIMITS, AM_WIDEST_KM, noteCarriers, withAmNames, dialRows, localName, localStations, stationPoints, STATION_LIMITS, STATION_WIDEST_KM, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
   import Pane from './components/Pane.svelte';
   import BookmarksScreen from './components/BookmarksScreen.svelte';
@@ -2028,6 +2029,25 @@
 
 <svelte:window onkeydown={onKey} />
 
+<!-- the tuned FM station's now-playing card, opened under its row in the Stations list -->
+{#snippet nowCard()}
+  <NowPlaying
+    {hd}
+    {rds}
+    sidebands={!!status?.hd_sidebands}
+    program={hdProgram}
+    audio={hdAudio}
+    picture={hdPicture}
+    quality={hd?.synced && hd.mer_db !== null ? ((hd.mer_db - HD_MER_DB[0]) / (HD_MER_DB[1] - HD_MER_DB[0])) * 100 : 0}
+    extras={[...(hdTraffic ? ['Traffic'] : []), ...(hdWeather ? ['Radar'] : [])]}
+    onProgram={setHdProgram}
+    onExtras={() => {
+      if (stScreen) showView('radio');
+      panelPick = 'hd';
+    }}
+  />
+{/snippet}
+
 <div class="app" class:lost={lost !== null} style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
     <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} {unheard} />
@@ -2381,40 +2401,7 @@
             </MapSplit>
           {:else if panel === 'stations'}
             <div class="stationsbody">
-              {#if hd}
-                <div class="hdnow">
-                  {#if hdPicture}
-                    <img class="hdart" src={hdPicture.data_url} alt={hdPicture.kind === 'art' ? 'Album art' : 'Station logo'} />
-                  {:else if hd.incoming !== null}
-                    <div class="hdart hdwait" title="A picture is arriving"><Icon name="image" size={20} /></div>
-                  {/if}
-                  <div class="hdtext">
-                    {#if hd.title}<span class="big">{hd.title}</span>{:else if hd.name}<span class="name">{hd.name}</span>{/if}
-                    {#if hd.artist || hd.album}<span class="dim">{[hd.artist, hd.album].filter(Boolean).join(' · ')}</span>{:else if hd.slogan}<span class="dim">{hd.slogan}</span>{/if}
-                    {#if hd.error}<span class="dim">{hd.error}</span>{/if}
-                    {#if hd.message}<span class="dim">{hd.message}</span>{/if}
-                    {#if hd.incoming !== null}<div class="hdload" title="Picture {Math.round(hd.incoming * 100)}% here"><span style:width="{hd.incoming * 100}%"></span></div>{/if}
-                  </div>
-                  <div class="hdside">
-                    {#if !hd.error}
-                      <span class="hdstat" title={hdState({ ...hd, digital: hdAudio }, hdProgram !== null)}>
-                        <span class="step" class:on={hd.synced} class:seek={!hd.synced}><Icon name="tower" size={16} /></span>
-                        <span class="step" class:on={hdAudio} class:live={hdAudio && hdProgram !== null}><Icon name="speaker" size={16} /></span>
-                        <Level pct={hd.synced && hd.mer_db !== null ? ((hd.mer_db - HD_MER_DB[0]) / (HD_MER_DB[1] - HD_MER_DB[0])) * 100 : 0} width="70px" height="8px" />
-                      </span>
-                    {/if}
-                    {#if hd.synced}
-                      <div class="hdprogs">
-                        <button class:sel={hdProgram === null} onclick={() => setHdProgram(null)} title="Analog FM">FM</button>
-                        {#each hd.programs.length ? hd.programs : [0] as p}
-                          <button class:sel={p === hdProgram} onclick={() => setHdProgram(p)} title="Digital program {p + 1}">{hdLabel(p)}</button>
-                        {/each}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-              {/if}
-              <StationList rows={dial} {hue} {tuned} {vs} {ve} meterDb={METER_DB} onTune={tuneCentered} />
+              <StationList rows={dial} {hue} {tuned} {vs} {ve} meterDb={METER_DB} onTune={tuneCentered} now={nowCard} />
               {#if !fmNearby.length}
                 <button class="dialhint" onclick={changeLocation}>Set your location to list every station near you</button>
               {/if}
@@ -2560,7 +2547,7 @@
             {/if}
           {/snippet}
           {#snippet list()}
-            <StationList rows={dial} {hue} {tuned} {vs} {ve} meterDb={METER_DB} onTune={tuneCentered} />
+            <StationList rows={dial} {hue} {tuned} {vs} {ve} meterDb={METER_DB} onTune={tuneCentered} now={nowCard} />
           {/snippet}
         </StationsScreen>
       {/if}
@@ -3905,49 +3892,6 @@
     flex-direction: column;
     height: 100%;
   }
-  .hdnow {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--muted);
-  }
-  .hdart {
-    flex: none;
-    width: 52px;
-    height: 52px;
-    border-radius: 6px;
-    object-fit: cover;
-  }
-  .hdtext {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .hdtext span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .hdtext .big {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--hue);
-  }
-  .hdtext .dim {
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
-  .hdside {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-  }
   .dialhint {
     flex: none;
     padding: 8px 12px;
@@ -3974,79 +3918,6 @@
     width: 100%;
     border-radius: 6px;
     margin-bottom: 4px;
-  }
-  .hdwait {
-    display: grid;
-    place-items: center;
-    height: 120px;
-    border-radius: 6px;
-    color: var(--fg-dim);
-    background: var(--bg-light);
-  }
-  /* a picture on its way; fills as its pieces arrive */
-  .hdload {
-    height: 4px;
-    border-radius: 2px;
-    overflow: hidden;
-    background: var(--muted);
-  }
-  .hdload span {
-    display: block;
-    height: 100%;
-    background: var(--orange);
-    transition: width 0.4s;
-  }
-  .hdprogs {
-    display: flex;
-    gap: 6px;
-  }
-  .hdprogs button {
-    flex: 1;
-    padding: 4px 0;
-    border-radius: 6px;
-    border: 1px solid var(--muted);
-    background: var(--bg-light);
-    color: var(--fg);
-  }
-  .hdprogs button.sel {
-    border-color: var(--orange);
-    color: var(--orange);
-  }
-  /* found → audio → quality, lit as each is reached; the words are in the tooltip */
-  .hdstat {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-  }
-  .hdstat .step {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    color: var(--fg-dim);
-    background: var(--bg-light);
-    opacity: 0.45;
-    transition: color 0.3s, background 0.3s, opacity 0.3s;
-  }
-  .hdstat .step.on {
-    opacity: 1;
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 18%, transparent);
-  }
-  .hdstat .step.live {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 22%, transparent);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--orange) 35%, transparent);
-  }
-  .hdstat .step.seek {
-    animation: hdseek 1.6s ease-in-out infinite;
-  }
-  @keyframes hdseek {
-    50% {
-      opacity: 0.8;
-    }
   }
   .hdgrid {
     display: grid;
