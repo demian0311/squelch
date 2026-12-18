@@ -2,7 +2,7 @@
 
 - `src-tauri/src/serve/` + `lib/served.ts` + `lib/link.ts` + `PairScreen.svelte` — `squelch serve`: the radio here, the page in a browser elsewhere (issue "Run the radio on one computer and use Squelch from another" (#70), mockup https://claude.ai/artifact/NmaSd1GvvFyej3tMyPQwkx).
   - Hand-rolled HTTP/1.1 (`http.rs`), plain http: LAN or Tailscale only.
-  - `pair.rs`: six-digit code, cookie `squelch_<port>`, `serve.json` in the state dir (0600).
+  - `pair.rs`: six-digit code (`--code` sets one and keeps paired browsers, `--new-code` picks a random one and forgets them), cookie `squelch_<port>`, `serve.json` in the state dir (0600).
   - Every POST needs `x-squelch: 1` and `Origin` host = `Host`; `/status` is loopback only.
   - `calls.rs`: the same commands the window uses, plus the `SHARED` keys.
   - `control.rs`: viewers (gone after 10 s without a pull), the rest rule, schedules.

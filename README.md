@@ -141,6 +141,7 @@ It prints an address and a six-digit pairing code. Open the address on the other
 - The desktop app can use that radio too. Open **Settings → Radio**: radios on your network are listed by name, others go in by address. Type the six digits once. With no dongle plugged in, the app opens on that list.
 - `squelch serve --at-boot` starts it with the computer. `--not-at-boot` undoes that.
 - `squelch serve --status` says what it is doing and shows the code.
+- `squelch serve --code 123456` sets a code of your choice; browsers already paired stay paired. `--new-code` picks a random one and makes every browser type it again.
 - Two minutes after the last listener leaves, the radio turns off and the computer cools down. It comes back when somebody opens the page, or one minute before a planned recording. `--keep-on` keeps it on.
 - The connection is plain HTTP. Use it at home or over a private network such as [Tailscale](https://tailscale.com). Never open the port to the internet.
 

@@ -33,6 +33,7 @@ const HELP: &str = "squelch serve          use this computer's radio from other 
   --at-boot            start it with the computer (--not-at-boot undoes this)
   --status             say what it is doing, and the pairing code
   --new-code           change the pairing code and forget every paired browser
+  --code <6 digits>    choose the pairing code; paired browsers stay paired
   --keep-on            never rest: keep the radio on with nobody connected
   --port <number>      listen somewhere else than 7355";
 
@@ -46,6 +47,7 @@ struct Options {
     not_at_boot: bool,
     status: bool,
     new_code: bool,
+    code: Option<String>,
     help: bool,
 }
 
@@ -60,6 +62,7 @@ fn options(args: &[String]) -> Result<Options> {
             "--status" => o.status = true,
             "--new-code" => o.new_code = true,
             "--help" | "-h" => o.help = true,
+            "--code" => o.code = Some(args.next().filter(|c| c.len() == 6 && c.bytes().all(|b| b.is_ascii_digit())).cloned().context("--code needs six digits, such as 004211")?),
             "--port" => o.port = Some(args.next().and_then(|p| p.parse().ok()).filter(|p| *p > 0).context("--port needs a number from 1 to 65535")?),
             other => bail!("squelch serve does not know {other}\n\n{HELP}"),
         }
@@ -300,6 +303,13 @@ pub fn main(args: &[String]) -> Result<()> {
         println!("The new pairing code is {}. Every browser has to type it again.", door.code);
         return Ok(());
     }
+    if let Some(code) = o.code {
+        // a server that is running sees the file change
+        door.code = code;
+        door.save(&door_path)?;
+        println!("The pairing code is now {}. Browsers already paired stay paired.", door.code);
+        return Ok(());
+    }
     if o.status {
         let port = o.port.unwrap_or(if door.port > 0 { door.port } else { PORT });
         let Some(s) = ask_status(port) else { bail!("Squelch is not serving on this computer. Start it with: squelch serve") };
@@ -404,6 +414,10 @@ mod tests {
         assert!(o("--port").is_err());
         assert!(o("--port 99999").is_err());
         assert!(o("--wat").is_err());
+        assert_eq!(o("--code 000311").unwrap().code.as_deref(), Some("000311"));
+        for bad in ["--code", "--code 12345", "--code 1234567", "--code 12a456"] {
+            assert!(o(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
