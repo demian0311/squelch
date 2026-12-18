@@ -141,6 +141,7 @@ export interface Status {
   acars: Acars | null;
   /** Utility meters, while the 915 MHz band is selected. */
   meters: Meters | null;
+  ships: Ships | null;
   /** FT8 messages, while USB sits on a band's FT8 frequency. */
   ft8: Ft8 | null;
   cw: Cw | null;
@@ -369,6 +370,63 @@ export interface Meters {
   /** Messages of the last seconds, newest last; the page keeps its own list. */
   messages: MeterMessage[];
   heard: number;
+}
+
+/** A ship heard on AIS, as it stands: every field is what it last said, null until it says it. */
+export interface Ship {
+  mmsi: number;
+  name: string | null;
+  callsign: string | null;
+  /** AIS ship type, 1-99: 60s passenger, 70s cargo, 80s tanker. */
+  ship_type: number | null;
+  length_m: number | null;
+  beam_m: number | null;
+  destination: string | null;
+  draught: number | null;
+  /** Navigational status: 0 under way, 1 at anchor, 5 moored, 7 fishing, 8 sailing. */
+  status: number | null;
+  lat: number | null;
+  lon: number | null;
+  /** Knots. */
+  speed: number | null;
+  /** Course over ground, degrees true. */
+  course: number | null;
+  /** Where the bow points, degrees true. */
+  heading: number | null;
+  class_b: boolean;
+  first_ms: number;
+  last_ms: number;
+  pos_ms: number;
+  messages: number;
+  /** Mean of its last few messages, dB full scale. */
+  power_db: number;
+  channel: 'A' | 'B';
+}
+export interface Ships {
+  /** Channels being decoded now, Hz; empty when neither is in the capture. */
+  channels: number[];
+  /** Most recently heard first. */
+  ships: Ship[];
+  heard: number;
+}
+/** One ship on one day of the ship log. */
+export interface ShipSeen {
+  mmsi: number;
+  name: string | null;
+  callsign: string | null;
+  ship_type: number | null;
+  length_m: number | null;
+  destination: string | null;
+  class_b: boolean;
+  first_ms: number;
+  last_ms: number;
+  lat: number | null;
+  lon: number | null;
+}
+export interface ShipDay {
+  /** "2026-12-17", UTC. */
+  day: string;
+  ships: ShipSeen[];
 }
 
 export interface Ft8 {
@@ -640,6 +698,8 @@ export const setCw = (on: boolean) => invoke('set_cw', { on });
 export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
 /** Read gas, water and power meters anywhere in the capture. */
 export const setMeters = (on: boolean) => invoke('set_meters', { on });
+export const setShips = (on: boolean) => invoke('set_ships', { on });
+export const shipsHeard = (days: number) => invoke<ShipDay[]>('ships_heard', { days });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */
 export const setAdsb = (on: boolean) => invoke('set_adsb', { on });

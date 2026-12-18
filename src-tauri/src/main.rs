@@ -374,6 +374,12 @@ fn set_meters(app: State<App>, on: bool) {
     send(&app, Command::SetMeters(on));
 }
 
+/// Decode AIS, ships, on both marine channels.
+#[tauri::command]
+fn set_ships(app: State<App>, on: bool) {
+    send(&app, Command::SetShips(on));
+}
+
 #[tauri::command]
 fn set_adsb(app: State<App>, on: bool) {
     send(&app, Command::SetAdsb(on));
@@ -450,6 +456,13 @@ fn iss_track() -> Vec<radio::iss::GroundPoint> {
 async fn air_flights(days: u64) -> Vec<radio::airlog::Flight> {
     let since = radio::airlog::now_ms().saturating_sub(days * 86_400_000);
     tauri::async_runtime::spawn_blocking(move || radio::airlog::dir().map(|d| radio::airlog::flights(&d, since)).unwrap_or_default()).await.unwrap_or_default()
+}
+
+/// The ships heard each day of the ship log, newest day first.
+#[tauri::command]
+async fn ships_heard(days: u64) -> Vec<radio::shiplog::Day> {
+    let since = radio::airlog::now_ms().saturating_sub(days * 86_400_000);
+    tauri::async_runtime::spawn_blocking(move || radio::shiplog::dir().map(|d| radio::shiplog::heard(&d, since)).unwrap_or_default()).await.unwrap_or_default()
 }
 
 /// One flight's track from the aircraft log.
@@ -678,7 +691,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
+        .invoke_handler(tauri::generate_handler![set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_ships, ships_heard, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
         .run(context())
         .expect("error while running the receiver");
 }

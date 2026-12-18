@@ -1,0 +1,406 @@
+<script lang="ts">
+  // Ships near you: AIS ships on a map beside a list, a guess at which ship you are on, and the ships heard on earlier days.
+  // Mockup 2026-12-17 (layout 1), issue "Ships near you" (#81).
+  import type { Snippet } from 'svelte';
+  import * as api from '../lib/api';
+  import type { Ship, ShipDay, ShipSeen } from '../lib/api';
+  import { compassLetters } from '../lib/radio';
+  import { shortAgo } from '../lib/repscreen';
+  import { FAMILY_COLOUR, FAMILY_WORD, HULL, guessOwn, shipFamily, shipName, shipRows, statusWord, type Family } from '../lib/ships';
+  import type { Site } from '../lib/terrain';
+  import Icon from './Icon.svelte';
+  import MapSplit from './MapSplit.svelte';
+  import MiniWaterfall from './MiniWaterfall.svelte';
+  import ShipsMap from './ShipsMap.svelte';
+
+  interface Props {
+    /** the band's colour */
+    hue: string;
+    ships: Ship[];
+    /** MMSIs the user said are not their ship */
+    notMine: number[];
+    onNotMine: (mmsi: number) => void;
+    site: Site | null;
+    /** Unix seconds */
+    now: number;
+    /** the rows' share of the width, App's own panel share: the map is the waterfall's place */
+    share: number;
+    onShare: (share: number, save: boolean) => void;
+    waterfall: Snippet;
+    onSeeRadio: () => void;
+  }
+  let { hue, ships, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio }: Props = $props();
+
+  const SHIP_DAYS = 14;
+  const EARLIER_REFRESH_MS = 60_000;
+
+  // ages move by tens of seconds: the screen redraws when a message comes, not every second
+  const STEP_S = 10;
+  let clockMs = $derived(Math.ceil(now / STEP_S) * STEP_S * 1000);
+
+  let tab = $state<'near' | 'earlier'>('near');
+  let pickMmsi = $state<number | null>(null);
+  let list_el = $state<HTMLElement | undefined>();
+
+  let own = $derived(guessOwn(ships, new Set(notMine), clockMs));
+  let rows = $derived(shipRows(ships, own, site));
+  let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
+  let pickedMmsi = $derived(picked?.mmsi ?? null);
+
+  function pick(mmsi: number | null) {
+    pickMmsi = pickMmsi === mmsi ? null : mmsi;
+  }
+  function mapPick(mmsi: number) {
+    pickMmsi = mmsi;
+    tab = 'near';
+  }
+  // a pick from the map brings its row into view
+  $effect(() => {
+    if (pickedMmsi === null || tab !== 'near') return;
+    list_el?.querySelector('.row.picked')?.scrollIntoView({ block: 'nearest' });
+  });
+
+  // ── earlier days ─────────────────────────────
+  let days = $state.raw<ShipDay[]>([]);
+  $effect(() => {
+    if (tab !== 'earlier') return;
+    const load = () => api.shipsHeard(SHIP_DAYS).then((d) => (days = d));
+    load();
+    const t = setInterval(load, EARLIER_REFRESH_MS);
+    return () => clearInterval(t);
+  });
+  const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  function dayWord(day: string, nowMs: number) {
+    if (day === utcDay(nowMs)) return 'Today';
+    if (day === utcDay(nowMs - 86_400_000)) return 'Yesterday';
+    return new Date(`${day}T12:00:00Z`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const seenLine = (s: ShipSeen) => [FAMILY_WORD[shipFamily(s.ship_type)], s.length_m ? `${Math.round(s.length_m)} m` : null, s.destination].filter(Boolean).join(' · ');
+
+  // ── words ─────────────────────────────
+  const fix = (n: number | null, digits = 0) => (n === null ? '' : n.toFixed(digits));
+  const dist = (nm: number | null) => (nm === null ? '' : `${nm < 10 ? nm.toFixed(1) : Math.round(nm)} nm`);
+  const speedWord = (s: Ship) => (s.speed === null ? null : `${fix(s.speed, 1)} kn`);
+  const degWord = (d: number | null) => (d === null ? null : `${Math.round(d)}°`);
+  function size(s: Ship) {
+    if (s.length_m === null) return null;
+    return s.beam_m === null ? `${Math.round(s.length_m)} m` : `${Math.round(s.length_m)} × ${Math.round(s.beam_m)} m`;
+  }
+  const heardWord = (s: Ship) => `${shortAgo(Math.max(0, (clockMs - s.last_ms) / 1000))} ago`;
+  function facts(s: Ship): [string, string][] {
+    const f: [string, string | null][] = [
+      ['Kind', FAMILY_WORD[shipFamily(s.ship_type)] + (s.class_b ? ' · class B' : '')],
+      ['Callsign', s.callsign],
+      ['MMSI', String(s.mmsi)],
+      ['Size', size(s)],
+      ['Going to', s.destination],
+      ['Draught', s.draught === null ? null : `${fix(s.draught, 1)} m`],
+      ['Speed', speedWord(s)],
+      ['Course', degWord(s.course)],
+      ['Heading', degWord(s.heading)],
+      ['Status', statusWord(s.status)],
+      ['Heard', heardWord(s)],
+    ];
+    return f.filter((x): x is [string, string] => !!x[1]);
+  }
+</script>
+
+{#snippet glyph(f: Family, px: number)}
+  <svg class="glyph" width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true" style="--hull:{FAMILY_COLOUR[f]}">
+    <path d={HULL[f]} class:grey={f === 'unknown'} />
+  </svg>
+{/snippet}
+
+{#snippet card(s: Ship)}
+  <div class="card">
+    <dl>
+      {#each facts(s) as [k, v] (k)}
+        <dt>{k}</dt>
+        <dd class:mono={k !== 'Kind' && k !== 'Going to' && k !== 'Status'}>{v}</dd>
+      {/each}
+    </dl>
+  </div>
+{/snippet}
+
+{#snippet mapCell()}
+  <div class="map">
+    <div class="mapbody">
+      <ShipsMap {ships} {own} {site} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+    </div>
+  </div>
+{/snippet}
+
+{#snippet rowsCell()}
+  <div class="side" style="--hue:{hue}">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now"><Icon name="ship" size={16} />Near</button>
+      <button role="tab" aria-selected={tab === 'earlier'} onclick={() => (tab = 'earlier')} title="Ships heard on earlier days"><Icon name="clock" size={16} />Earlier</button>
+    </div>
+    <div class="scroll" bind:this={list_el}>
+      {#if tab === 'near'}
+        {#if own}
+          <div class="own">
+            <Icon name="anchor" size={16} />
+            <span>You're probably on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button></span>
+            <button class="no" onclick={() => onNotMine(own.mmsi)}>Not my ship</button>
+          </div>
+          {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
+        {:else if ships.length}
+          <p class="quiet">Not sure which ship you're on yet</p>
+        {/if}
+        {#each rows as r (r.ship.mmsi)}
+          {@const s = r.ship}
+          {@const f = shipFamily(s.ship_type)}
+          <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
+            {@render glyph(f, 22)}
+            <b>{shipName(s)}</b>
+            <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
+            <small class="line">
+              <span>{FAMILY_WORD[f]}</span>
+              {#if speedWord(s)}<span class="mono">{speedWord(s)}</span>{/if}
+              {#if statusWord(s.status)}<span>{statusWord(s.status)}</span>{/if}
+            </small>
+          </button>
+          {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
+        {:else}
+          {#if !own}
+            <div class="empty big">
+              <Icon name="ship" size={40} />
+              <p>Listening on 161.975 and 162.025 MHz · no ships yet</p>
+            </div>
+          {/if}
+        {/each}
+      {:else}
+        {#each days as d (d.day)}
+          <h3 class="sect">{dayWord(d.day, clockMs)}</h3>
+          {#each d.ships as s (s.mmsi)}
+            {@const f = shipFamily(s.ship_type)}
+            <div class="row seen">
+              {@render glyph(f, 22)}
+              <b>{shipName(s)}</b>
+              <span class="r mono">{clock(s.first_ms)}</span>
+              <small class="line"><span>{seenLine(s)}</span></small>
+            </div>
+          {/each}
+        {:else}
+          <p class="empty">Nothing yet. Every ship heard stays here for {SHIP_DAYS} days.</p>
+        {/each}
+      {/if}
+    </div>
+    <MiniWaterfall {waterfall} onOpen={onSeeRadio} />
+  </div>
+{/snippet}
+
+<div class="ships">
+  <MapSplit {share} {onShare} map={mapCell} rows={rowsCell} />
+</div>
+
+<style>
+  .ships {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 18px;
+    background: var(--bg);
+  }
+  .map {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .mapbody {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .tabs {
+    display: flex;
+    gap: 3px;
+    padding: 6px 7px 0;
+    border-bottom: 1px solid var(--muted);
+  }
+  .tabs button {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    min-height: 36px;
+    padding: 4px 8px 2px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--r-sm) var(--r-sm) 0 0;
+    background: none;
+    color: var(--fg-dim);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .tabs button:hover {
+    background: var(--bg-light);
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--bg-light);
+    color: var(--hue, var(--accent));
+    border-bottom-color: var(--hue, var(--accent));
+    font-weight: 600;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .own {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: color-mix(in srgb, var(--yellow) 14%, var(--bg));
+    border-bottom: 1px solid var(--muted);
+    color: var(--yellow);
+    font-size: 13px;
+  }
+  .own span {
+    flex: 1;
+    min-width: 0;
+    color: var(--fg);
+  }
+  .own .name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--yellow);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .own .no {
+    padding: 3px 8px;
+    border: 1px solid var(--muted);
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--fg-dim);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .own .no:hover {
+    background: var(--bg-light);
+    color: var(--fg);
+  }
+  .quiet {
+    margin: 0;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--bg-light);
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 10px;
+    align-items: center;
+    width: 100%;
+    padding: 8px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--bg-light);
+    background: none;
+    color: var(--fg);
+    font-size: 14px;
+    text-align: left;
+  }
+  button.row {
+    cursor: pointer;
+  }
+  button.row:hover,
+  .row.picked {
+    background: var(--bg-light);
+  }
+  .row b {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .row .r {
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .row small {
+    grid-column: 2 / -1;
+  }
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 13px;
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .glyph path {
+    fill: var(--hull);
+    stroke: var(--bg);
+    stroke-width: 1;
+  }
+  .glyph path.grey {
+    fill: none;
+    stroke: var(--hull);
+    stroke-width: 1.6;
+  }
+  .card {
+    padding: 6px 14px 12px;
+    background: var(--bg-light);
+    border-bottom: 1px solid var(--bg-light);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 14px;
+    margin: 0;
+    font-size: 13px;
+  }
+  dt {
+    color: var(--fg-dim);
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .sect {
+    margin: 0;
+    padding: 12px 14px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-dim);
+  }
+  .empty {
+    margin: 0;
+    padding: 14px;
+    font-size: 13px;
+    color: var(--fg-dim);
+  }
+  .empty.big {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 36px 24px;
+    text-align: center;
+  }
+  .empty.big :global(svg) {
+    opacity: 0.3;
+  }
+  .empty.big p {
+    margin: 0;
+  }
+  .mono {
+    font-family: var(--mono, ui-monospace, monospace);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import type { Ship } from './api';
+import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+
+const ship = (o: Partial<Ship> = {}): Ship => ({
+  mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
+  lat: 20.5, lon: -87, speed: null, course: null, heading: null, class_b: false, first_ms: 0, last_ms: 300_000, pos_ms: 0, messages: 10, power_db: -40, channel: 'A', ...o,
+});
+
+describe('shipFamily', () => {
+  it('maps the AIS ranges', () => {
+    expect(shipFamily(60)).toBe('passenger');
+    expect(shipFamily(69)).toBe('passenger');
+    expect(shipFamily(40)).toBe('fast');
+    expect(shipFamily(49)).toBe('fast');
+    expect(shipFamily(70)).toBe('cargo');
+    expect(shipFamily(89)).toBe('tanker');
+    expect(shipFamily(80)).toBe('tanker');
+    expect(shipFamily(36)).toBe('pleasure');
+    expect(shipFamily(37)).toBe('pleasure');
+    expect(shipFamily(30)).toBe('fishing');
+    expect(shipFamily(52)).toBe('other');
+    expect(shipFamily(null)).toBe('unknown');
+  });
+  it('has a word, a colour and a hull for each family', () => {
+    for (const f of FAMILIES) {
+      expect(FAMILY_WORD[f]).toBeTruthy();
+      expect(FAMILY_COLOUR[f]).toBeTruthy();
+      expect(HULL[f]).toBeTruthy();
+    }
+    expect(FAMILY_WORD.unknown).toBe('Not said yet');
+  });
+});
+
+describe('sizeStep', () => {
+  it('has three steps', () => {
+    expect(sizeStep(null)).toBe(0);
+    expect(sizeStep(12)).toBe(0);
+    expect(sizeStep(30)).toBe(1);
+    expect(sizeStep(149)).toBe(1);
+    expect(sizeStep(150)).toBe(2);
+    expect(sizeStep(300)).toBe(2);
+  });
+});
+
+describe('distance and bearing', () => {
+  it('measures one degree of latitude', () => {
+    const d = distance({ lat: 20, lon: -87 }, { lat: 21, lon: -87 });
+    expect(d.km).toBeCloseTo(111.2, 0);
+    expect(d.nm).toBeCloseTo(60, 0);
+  });
+  it('gives compass bearings', () => {
+    const a = { lat: 20, lon: -87 };
+    expect(bearing(a, { lat: 21, lon: -87 })).toBeCloseTo(0, 3);
+    expect(bearing(a, { lat: 20, lon: -86 })).toBeCloseTo(90, 0);
+    expect(bearing(a, { lat: 19, lon: -87 })).toBeCloseTo(180, 3);
+    expect(bearing(a, { lat: 20, lon: -88 })).toBeCloseTo(270, 0);
+  });
+});
+
+describe('ahead', () => {
+  it('goes north at 6 kn for 10 minutes: one nautical mile', () => {
+    const p = ahead(ship({ speed: 6, course: 0 }))!;
+    expect(p.lon).toBeCloseTo(-87, 5);
+    expect(distance({ lat: 20.5, lon: -87 }, p).nm).toBeCloseTo(1, 2);
+    expect(p.lat).toBeGreaterThan(20.5);
+  });
+  it('goes east on course 90', () => {
+    const p = ahead(ship({ speed: 12, course: 90 }))!;
+    expect(p.lon).toBeGreaterThan(-87);
+    expect(p.lat).toBeCloseTo(20.5, 2);
+  });
+  it('is none when slow, unknown or without a position', () => {
+    expect(ahead(ship({ speed: 0.4, course: 0 }))).toBeNull();
+    expect(ahead(ship({ speed: null, course: 0 }))).toBeNull();
+    expect(ahead(ship({ speed: 5, course: null, heading: null }))).toBeNull();
+    expect(ahead(ship({ speed: 5, course: 0, lat: null }))).toBeNull();
+  });
+  it('falls back to the heading when there is no course', () => {
+    expect(ahead(ship({ speed: 5, course: null, heading: 90 }))!.lon).toBeGreaterThan(-87);
+  });
+});
+
+describe('guessOwn', () => {
+  const now = 400_000;
+  it('picks the only candidate', () => {
+    expect(guessOwn([ship({ mmsi: 7 })], new Set(), now)?.mmsi).toBe(7);
+  });
+  it('needs 6 dB over the next', () => {
+    const a = ship({ mmsi: 1, power_db: -30 });
+    expect(guessOwn([a, ship({ mmsi: 2, power_db: -35 })], new Set(), now)).toBeNull();
+    expect(guessOwn([a, ship({ mmsi: 2, power_db: -36 })], new Set(), now)?.mmsi).toBe(1);
+  });
+  it('skips ships heard under 2 minutes, silent for 2, without a position, or refused', () => {
+    expect(guessOwn([ship({ first_ms: 250_000, last_ms: 300_000 })], new Set(), now)).toBeNull();
+    expect(guessOwn([ship({ last_ms: 200_000 })], new Set(), now)).toBeNull();
+    expect(guessOwn([ship({ lat: null })], new Set(), now)).toBeNull();
+    expect(guessOwn([ship({ mmsi: 3 })], new Set([3]), now)).toBeNull();
+  });
+  it('moves to the next after "Not my ship"', () => {
+    const list = [ship({ mmsi: 1, power_db: -20 }), ship({ mmsi: 2, power_db: -40 })];
+    expect(guessOwn(list, new Set([1]), now)?.mmsi).toBe(2);
+  });
+  it('is null with no ships', () => {
+    expect(guessOwn([], new Set(), now)).toBeNull();
+  });
+});
+
+describe('shipRows', () => {
+  const own = ship({ mmsi: 1, lat: 20.5, lon: -87 });
+  const list = [
+    own,
+    ship({ mmsi: 2, name: 'Far', lat: 21, lon: -87 }),
+    ship({ mmsi: 3, name: 'Near', lat: 20.51, lon: -87 }),
+    ship({ mmsi: 4, name: 'Zed', lat: null, lon: null }),
+    ship({ mmsi: 5, name: 'Alpha', lat: null, lon: null }),
+  ];
+  it('sorts nearest first from the own ship, positionless last by name, own excluded', () => {
+    const r = shipRows(list, own, null);
+    expect(r.map((x) => x.ship.mmsi)).toEqual([3, 2, 5, 4]);
+    expect(r[0].bearing).toBeCloseTo(0, 1);
+    expect(r[0].nm).toBeGreaterThan(0);
+    expect(r[2].km).toBeNull();
+  });
+  it('measures from the site without an own ship', () => {
+    const r = shipRows(list, null, { lat: 21, lon: -87 });
+    expect(r.map((x) => x.ship.mmsi).slice(0, 3)).toEqual([2, 3, 1]);
+  });
+  it('has no distances without any place to measure from', () => {
+    expect(shipRows(list, null, null).every((x) => x.km === null)).toBe(true);
+  });
+});
+
+describe('words', () => {
+  it('names the status codes', () => {
+    expect(statusWord(0)).toBe('Under way');
+    expect(statusWord(1)).toBe('At anchor');
+    expect(statusWord(5)).toBe('Moored');
+    expect(statusWord(7)).toBe('Fishing');
+    expect(statusWord(8)).toBe('Sailing');
+    expect(statusWord(15)).toBeNull();
+    expect(statusWord(null)).toBeNull();
+  });
+  it('names a ship', () => {
+    expect(shipName({ name: 'CORAL TIDE', mmsi: 1 })).toBe('CORAL TIDE');
+    expect(shipName({ name: null, mmsi: 999000107 })).toBe('MMSI 999000107');
+    expect(shipName({ name: '  ', mmsi: 5 })).toBe('MMSI 5');
+  });
+});
+
+describe('shipsSay', () => {
+  it('says what the screen is doing', () => {
+    expect(shipsSay([], [])).toBe('Both AIS channels are outside the capture');
+    expect(shipsSay([], [161_975_000])).toBe('Listening on 161.975 and 162.025 MHz');
+    expect(shipsSay([ship()], [161_975_000])).toBe('1 ship heard');
+    expect(shipsSay([ship(), ship({ mmsi: 2 })], [161_975_000])).toBe('2 ships heard');
+  });
+  it('has a stable empty list and the capture centre', () => {
+    expect(NO_SHIPS).toEqual([]);
+    expect(SHIPS_CENTRE_HZ).toBe(161_800_000);
+  });
+});
+
+describe('measureFrom', () => {
+  const home = { lat: 39.7, lon: -105.0 };
+  const off = ship({ mmsi: 2, lat: 20.5, lon: -86.9 });
+  it('uses the own ship first', () => {
+    const own = ship({ mmsi: 1, lat: 20.4, lon: -86.95 });
+    expect(measureFrom([own, off], own, home)).toEqual({ lat: 20.4, lon: -86.95 });
+  });
+  it('uses the site while a ship is near it, or before any has a position', () => {
+    expect(measureFrom([ship({ mmsi: 3, lat: 39.9, lon: -105.1 })], null, home)).toEqual(home);
+    expect(measureFrom([ship({ mmsi: 4, lat: null, lon: null })], null, home)).toEqual(home);
+  });
+  it('drops the site when every ship is far from it: on a cruise', () => {
+    expect(measureFrom([off], null, home)).toBeNull();
+    expect(shipRows([off], null, home)[0].nm).toBeNull();
+  });
+});

@@ -65,6 +65,8 @@ pub enum Command {
     SetAcars(bool),
     /// Read the utility meters anywhere in the capture.
     SetMeters(bool),
+    /// Decode AIS (ships) on both channels when they are in the capture.
+    SetShips(bool),
     /// Decode FT8/FT4 on these dials wherever they sit in the capture, whatever is tuned; empty stops it.
     Ft8Dials(Vec<crate::ft8::Dial>),
     /// Read CW (Morse) in the tuned USB or LSB audio.
@@ -147,6 +149,8 @@ pub struct Status {
     /// Aircraft messages, while ACARS decoding is on.
     pub acars: Option<crate::acars::Info>,
     pub meters: Option<crate::meters::Info>,
+    /// Ships heard lately, while AIS decoding is on.
+    pub ships: Option<crate::ais::Info>,
     /// FT8 messages, while FT8 decoding is on.
     pub ft8: Option<crate::ft8::Info>,
     /// CW read on the tuned frequency, while `SetCw(true)`.
@@ -345,6 +349,8 @@ fn run(
     let mut scanner: Option<Scanner> = None;
     let mut acars: Option<Acars> = None;
     let mut meters: Option<Meters> = None;
+    let mut ships: Option<crate::ais::Ais> = None;
+    let mut shiplog: Option<crate::shiplog::Writer> = None;
     let mut ft8: Option<crate::ft8::Dials> = None;
     let mut cw: Option<crate::cw::Cw> = None;
     let mut adsb: Option<Adsb> = None;
@@ -477,6 +483,11 @@ fn run(
                 Ok(Command::SetMeters(on)) => {
                     if on != meters.is_some() {
                         meters = on.then(|| Meters::new(rate));
+                    }
+                }
+                Ok(Command::SetShips(on)) => {
+                    if on != ships.is_some() {
+                        ships = on.then(|| crate::ais::Ais::new(rate));
                     }
                 }
                 Ok(Command::SetAcars(on)) => {
@@ -643,7 +654,7 @@ fn run(
                 if let Some(l) = &mut look {
                     l.abort();
                 }
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
                 std::thread::sleep(Duration::from_millis(500));
                 // a sleep or a replug kills the USB handle: close it and open the dongle again
                 if !simulated {
@@ -700,7 +711,7 @@ fn run(
             }
             if last_status.elapsed() >= Duration::from_millis(200) {
                 last_status = Instant::now();
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
             }
             prof.report();
             continue;
@@ -775,6 +786,16 @@ fn run(
             m.process(&iq, |_, _, _, _| {});
         }
         prof.lap("meters");
+        if let Some(a) = &mut ships {
+            a.process(&iq, center);
+            if !simulated {
+                let now = crate::ais::now_ms();
+                for s in a.take_fresh() {
+                    shiplog.get_or_insert_with(|| crate::shiplog::Writer::start(crate::shiplog::dir().unwrap_or_else(std::env::temp_dir))).offer(now, s);
+                }
+            }
+        }
+        prof.lap("ships");
         if let Some(f) = &mut ft8 {
             f.process(&iq, center);
         }
@@ -911,7 +932,7 @@ fn run(
                     crystal = Some(Crystal { ppm: ppm as f64 - p, hz });
                 }
             }
-            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
         }
         prof.lap("status");
         prof.report();
@@ -1011,6 +1032,7 @@ fn send_status(
     look: Option<crate::look::Info>,
     acars: Option<crate::acars::Info>,
     meters: Option<crate::meters::Info>,
+    ships: Option<crate::ais::Info>,
     ft8: Option<crate::ft8::Info>,
     cw: Option<crate::cw::Info>,
     ppm: i32,
@@ -1046,6 +1068,7 @@ fn send_status(
         look,
         acars,
         meters,
+        ships,
         ft8,
         cw,
         ppm,
@@ -1059,6 +1082,9 @@ pub fn demo_signals() -> Vec<SimSignal> {
     let fm = |mhz: f64, amp: f32| SimSignal { hz: mhz * 1e6, amp, fm_dev: 60_000.0, am_depth: 0.0, tone_hz: 440.0, symbols: None };
     use crate::meters::{sim_signal, Kind, Read};
     let meter = |mhz: f64, amp: f32, number: u32, kind: Kind, reading: u32, plus: bool, secs: f64| sim_signal(mhz * 1e6, amp, Read { number, kind, reading, plus }, secs);
+    let (own, others) = crate::ais::sim_ships();
+    let ais_own = crate::ais::sim_signal(crate::ais::CHANNELS_HZ[0], 0.3, &[own], 120.0);
+    let ais_others = crate::ais::sim_signal(crate::ais::CHANNELS_HZ[1], 0.04, &others, 120.0);
     let nfm = |mhz: f64, amp: f32, tone: f64| SimSignal { hz: mhz * 1e6, amp, fm_dev: 3_000.0, am_depth: 0.0, tone_hz: tone, symbols: None };
     vec![
         fm(100.3, 0.25),
@@ -1090,6 +1116,10 @@ pub fn demo_signals() -> Vec<SimSignal> {
         meter(913.22, 0.06, 55_509_031, Kind::Water, 733, true, 17.0),
         meter(913.48, 0.05, 55_506_675, Kind::Unknown, 52_290, true, 23.0),
         meter(911.72, 0.04, 55_504_419, Kind::Gas, 2_948, false, 13.0),
+        // ships off Cozumel: the one you are on loud on channel A, the rest in turn on B; they move for two
+        // minutes, then start over
+        ais_own,
+        ais_others,
     ]
 }
 

@@ -52,6 +52,10 @@ fn main() {
     let t = Instant::now();
     mt.process(&iq, |_, _, _, _| {});
     println!("meters       {:>6.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let mut ais = radio::ais::Ais::new(SAMPLE_RATE);
+    let t = Instant::now();
+    ais.process(&iq, radio::ais::CENTER_HZ);
+    println!("ais x{}        {:>6.0} ms", ais.info().channels.len(), t.elapsed().as_secs_f64() * 1e3);
     {
         use radio::ft8::{Dial, Dials, Protocol};
         let mut d = Dials::new(SAMPLE_RATE);

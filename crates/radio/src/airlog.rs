@@ -109,7 +109,7 @@ pub fn dir() -> Option<PathBuf> {
 }
 
 /// "2026-11-03" for a time, UTC.
-fn day_name(at_ms: u64) -> String {
+pub(crate) fn day_name(at_ms: u64) -> String {
     // civil-from-days, Howard Hinnant's algorithm
     let z = (at_ms / DAY_MS) as i64 + 719_468;
     let era = z.div_euclid(146_097);
@@ -176,13 +176,13 @@ impl Drop for Writer {
     }
 }
 
-fn open_day(dir: &Path, name: &str) -> Option<BufWriter<File>> {
+pub(crate) fn open_day(dir: &Path, name: &str) -> Option<BufWriter<File>> {
     fs::create_dir_all(dir).ok()?;
     OpenOptions::new().create(true).append(true).open(dir.join(format!("{name}.jsonl"))).ok().map(BufWriter::new)
 }
 
 /// Day files, oldest first.
-fn days(dir: &Path) -> Vec<(String, PathBuf, u64)> {
+pub(crate) fn days(dir: &Path) -> Vec<(String, PathBuf, u64)> {
     let mut out: Vec<_> = fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -197,7 +197,7 @@ fn days(dir: &Path) -> Vec<(String, PathBuf, u64)> {
     out
 }
 
-fn prune(dir: &Path, keep_days: u64, max_bytes: u64, now: u64) {
+pub(crate) fn prune(dir: &Path, keep_days: u64, max_bytes: u64, now: u64) {
     let oldest = day_name(now.saturating_sub(keep_days * DAY_MS));
     let mut files = days(dir);
     let mut total: u64 = files.iter().map(|f| f.2).sum();

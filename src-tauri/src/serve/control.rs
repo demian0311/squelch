@@ -48,6 +48,7 @@ pub enum Want {
     Sondes,
     Acars,
     Meters,
+    Ships,
     Ft8,
     Cw,
     Adsb,
@@ -57,7 +58,7 @@ pub enum Want {
     Scan,
 }
 
-const WANTS: [Want; 10] = [Want::Sondes, Want::Acars, Want::Meters, Want::Ft8, Want::Cw, Want::Adsb, Want::Turns, Want::Look, Want::Hd, Want::Scan];
+const WANTS: [Want; 11] = [Want::Sondes, Want::Acars, Want::Meters, Want::Ships, Want::Ft8, Want::Cw, Want::Adsb, Want::Turns, Want::Look, Want::Hd, Want::Scan];
 
 impl Want {
     fn off(self) -> Command {
@@ -65,6 +66,7 @@ impl Want {
             Want::Sondes => Command::SetSondes(false),
             Want::Acars => Command::SetAcars(false),
             Want::Meters => Command::SetMeters(false),
+            Want::Ships => Command::SetShips(false),
             Want::Ft8 => Command::Ft8Dials(vec![]),
             Want::Cw => Command::SetCw(false),
             Want::Adsb => Command::SetAdsb(false),

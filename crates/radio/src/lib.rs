@@ -1,4 +1,5 @@
 pub mod acars;
+pub mod ais;
 pub mod aircast;
 pub mod adsb;
 pub mod airlog;
@@ -31,6 +32,7 @@ pub mod prefs;
 pub mod rds;
 pub mod repscan;
 pub mod repeaters;
+pub mod shiplog;
 pub mod sonde;
 pub mod record;
 pub mod playback;
