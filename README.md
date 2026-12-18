@@ -100,7 +100,7 @@ The first build takes a few minutes. After that, `./run.sh` starts Squelch, and 
 Paste this in a terminal:
 
 ```sh
-sudo pacman -S --needed rtl-sdr fftw fuse2
+sudo pacman -S --needed rtl-sdr fuse2
 mkdir -p ~/.local/bin ~/.local/share/applications
 curl -fL -o ~/.local/bin/squelch https://github.com/demian0311/squelch/releases/latest/download/Squelch-x86_64.AppImage
 chmod +x ~/.local/bin/squelch
@@ -109,7 +109,7 @@ printf '[Desktop Entry]\nName=Squelch\nExec=%s\nType=Application\nCategories=Aud
 
 Plug in the dongle, then start Squelch from the app launcher (Super + Space) or run `squelch`. To update, run the `curl` line again.
 
-`rtl-sdr` lets your user open the dongle. `fftw` is a maths library that HD Radio uses. `fuse2` lets the AppImage (a single-file Linux app) run.
+`rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run.
 
 ### Then, on either
 
