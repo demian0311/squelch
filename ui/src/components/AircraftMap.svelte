@@ -22,11 +22,11 @@
     tracks?: Record<string, TrailPiece[]>;
     selected?: string | null;
     onpick?: (icao: string) => void;
-    /** an airport was clicked: its card opens */
+    /** an airport was clicked: its card opens and the radio hears it */
     onairport?: (id: string) => void;
     /** a click on the map away from every plane */
     onclear?: () => void;
-    airports?: { id: string; label: string; name: string; x: number; y: number; big: boolean; hit: boolean }[];
+    airports?: { id: string; label: string; name: string; x: number; y: number; big: boolean; hit: boolean; busy?: boolean }[];
     /** a dashed line, plane to airport */
     link?: { x1: number; y1: number; x2: number; y2: number } | null;
     /** spots a message named */
@@ -166,8 +166,9 @@
   {#each airports as a (a.id)}
     {@const l = labels.get(`@${a.id}`)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g class="airport" class:hit={a.hit} class:big={a.big} class:clickable={!!onairport} onclick={(e) => { e.stopPropagation(); pick(() => onairport?.(a.id)); }}>
-      <title>{a.name}: click for its channels</title>
+    <g class="airport" class:hit={a.hit} class:busy={a.busy} class:big={a.big} class:clickable={!!onairport} onclick={(e) => { e.stopPropagation(); pick(() => onairport?.(a.id)); }}>
+      <title>{a.name}{a.busy ? ': someone is talking on one of its channels' : ''}. Click to hear it</title>
+      {#if a.busy}<circle cx={a.x} cy={a.y} r={(a.big ? 11 : 9) * kmPerPx} class="blip" />{/if}
       <!-- a ring crossed by a runway, the way aviation charts draw an airport -->
       <g transform="translate({a.x} {a.y}) scale({(a.big ? 6 : 4.5) * kmPerPx})">
         <circle r="1" />
@@ -231,6 +232,16 @@
   }
   .airport.big text {
     fill: var(--fg-bright);
+  }
+  /* someone is on one of its channels in the capture: a steady ring, no animation (CLAUDE.md, page cost) */
+  .airport.busy circle.blip {
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+  .airport.busy text {
+    fill: var(--green);
   }
   .airport.hit circle,
   .airport.hit line {

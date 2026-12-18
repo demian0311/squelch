@@ -12,7 +12,7 @@
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import { HEIGHT_BANDS, aircraftFacts, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
-  import { airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
+  import { airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -49,7 +49,7 @@
   const MY_MESSAGES = 8;
   const MPH_PER_KT = 1.15078;
 
-  let tab = $state<'now' | 'messages' | 'earlier'>('now');
+  let tab = $state<'now' | 'channels' | 'messages' | 'earlier'>('now');
   let pickId = $state<string | null>(null);
   let list_el = $state<HTMLElement | undefined>();
   let pickedMessage = $state<number | null>(null);
@@ -95,9 +95,12 @@
   // ── airports ────────────────────────────────────
   let airports = $state<Airport[]>([]);
   let airportsAt = '';
-  $effect(() => {
+  // where the airports are looked up from: the user, else the first plane placed
+  let at = $derived.by(() => {
     const first = list.find((a) => a.lat !== null);
-    const at = site ?? (first ? { lat: first.lat!, lon: first.lon! } : null);
+    return site ?? (first ? { lat: first.lat!, lon: first.lon! } : null);
+  });
+  $effect(() => {
     if (!at) return;
     const key = `${at.lat.toFixed(0)},${at.lon.toFixed(0)}`;
     if (key === airportsAt) return;
@@ -114,7 +117,7 @@
   let callLog = $state<Record<string, CallLog>>({});
   let wasBusy = new Set<string>();
   $effect(() => {
-    const busy = airports.flatMap((a) => channelRows(a, capture, signals, {}).filter((r) => r.busy).map((r) => channelKey(r.channel)));
+    const busy = [...airports, EVERY_AIRFIELD].flatMap((a) => channelRows(a, capture, signals, {}).filter((r) => r.busy).map((r) => channelKey(r.channel)));
     callLog = countCalls(untrack(() => callLog), busy, wasBusy, Date.now());
     wasBusy = new Set(busy);
   });
@@ -125,6 +128,16 @@
     airportPick = airportPick === id ? null : id;
     if (airportPick) { pickId = null; tab = 'now'; list_el?.scrollTo(0, 0); }
   }
+  /** A pin on the map: its card opens and the radio hears the airport. Clicking the open one only closes the card. */
+  function mapAirport(id: string) {
+    pickAirport(id);
+    const a = airportPick ? knownAirports.find((k) => k.ident === airportPick) : null;
+    if (a) onListenAirport(a);
+  }
+  // the Channels tab: airports near you folded to a row each, and the board every airfield shares
+  let near = $derived(nearYou(airports, at));
+  let placeOpen = $state<string | null>(null);
+  let everyOpen = $state(false);
   const NEAR_AIRPORT_KM = 30;
   let nearAirport = $derived(pickedAirport ? rows.filter((r) => r.a.lat !== null && kmBetween({ lat: r.a.lat!, lon: r.a.lon! }, pickedAirport!) < NEAR_AIRPORT_KM) : []);
   $effect(() => {
@@ -227,7 +240,8 @@
     return airportsFor(airports, frame.halfKm)
       .map((a) => {
         const [x, y] = toKm(c, a.lon, a.lat);
-        return { id: a.ident, label: airportLabel(a), name: a.name, x, y, big: a.size === 'L', hit: talk?.airport.ident === a.ident };
+        const busy = channelRows(a, capture, signals, {}).some((r) => r.busy);
+        return { id: a.ident, label: airportLabel(a), name: a.name, x, y, big: a.size === 'L', hit: talk?.airport.ident === a.ident || listening?.airport.ident === a.ident, busy };
       })
       .filter((a) => Math.abs(a.x) < reach && Math.abs(a.y) < reach);
   });
@@ -282,7 +296,7 @@
       {/if}
       <div class="mapbody">
       {#if frame}
-        <AircraftMap planes={mapPlanes} centre={frame.centre} halfKm={frame.halfKm} here={!!site} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={pickAirport} link={mapLink} pins={mapPins} {palette} />
+        <AircraftMap planes={mapPlanes} centre={frame.centre} halfKm={frame.halfKm} here={!!site} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} link={mapLink} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
@@ -305,6 +319,7 @@
     <div class="side" class:watching={!listening}>
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'now'} onclick={() => goTab('now')} title="Planes overhead right now"><Icon name="plane" size={16} />Overhead</button>
+        <button role="tab" aria-selected={tab === 'channels'} onclick={() => goTab('channels')} title="Air channels near you and every airfield's: click one to listen"><Icon name="tower" size={16} />Channels</button>
         <button role="tab" aria-selected={tab === 'messages'} onclick={() => goTab('messages')} title="Messages between planes and the ground"><Icon name="msg" size={16} />Messages</button>
         <button role="tab" aria-selected={tab === 'earlier'} onclick={() => goTab('earlier')} title="Flights heard earlier"><Icon name="clock" size={16} />Earlier</button>
       </div>
@@ -418,6 +433,43 @@
           {:else}
               <div class="empty big"><Icon name="plane" size={44} /><p>None heard yet. Try the antenna by a window: a clear view of the sky matters most.</p></div>
           {/each}
+        {:else if tab === 'channels'}
+          <p class="sect">Near you</p>
+          {#each near as n (n.a.ident)}
+            {@const rs = channelRows(n.a, capture, signals, callLog)}
+            {@const calls = rs.reduce((t, r) => t + r.calls, 0)}
+            <button class="row" class:picked={placeOpen === n.a.ident} onclick={() => (placeOpen = placeOpen === n.a.ident ? null : n.a.ident)}>
+              <b><i class="lamp" class:on={rs.some((r) => r.busy)}></i>{n.a.name}</b>
+              <span class="r mono">{n.a.iata || (n.a.size === 'C' ? '' : n.a.ident)}</span>
+              <span class="chev"><Icon name={placeOpen === n.a.ident ? 'chevronDown' : 'chevronRight'} size={16} /></span>
+              <small class="dim">{n.km.toFixed(0)} km · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
+            </button>
+            {#if placeOpen === n.a.ident}<div class="fold">{@render chips(n.a)}</div>{/if}
+          {:else}
+            <p class="empty">{at ? `No airport with a channel within ${NEAR_LIST_KM} km.` : 'Set your location to list the airports near you.'}</p>
+          {/each}
+          <button class="row" class:picked={everyOpen} onclick={() => (everyOpen = !everyOpen)}>
+            <b><i class="lamp" class:on={channelRows(EVERY_AIRFIELD, capture, signals, {}).some((r) => r.busy)}></i>Every airfield</b>
+            <span class="r"></span>
+            <span class="chev"><Icon name={everyOpen ? 'chevronDown' : 'chevronRight'} size={16} /></span>
+            <small class="dim">Channels every airfield shares: guard, plane to plane, unicom</small>
+          </button>
+          {#if everyOpen}
+            <div class="fold">
+              {#each COMMON_CHANNELS as s (s.name)}
+                <p class="sect">{s.name}</p>
+                <div class="tiles">
+                  {#each channelRows({ ...EVERY_AIRFIELD, channels: s.channels }, capture, signals, callLog) as r (r.channel.mhz)}
+                    <button class="tile" class:busy={r.busy} class:on={listening?.channel.mhz === r.channel.mhz} class:far={!r.inReach} onclick={() => onListen({ airport: EVERY_AIRFIELD, channel: r.channel, name: r.channel.name, why: 'A channel every airfield shares' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
+                      <span class="mono">{r.channel.mhz.toFixed(3)}</span><i></i>
+                      <small>{r.channel.name}{r.calls ? ` · ${r.calls}` : ''}</small>
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+              <button class="linkish src" onclick={() => api.openLink(COMMON_SOURCE)} title="Opens in the browser">From the FCC's table, 47 CFR 87.187<Icon name="external" size={16} /></button>
+            </div>
+          {/if}
         {:else if tab === 'messages'}
           <input class="find" bind:value={query} placeholder="Find a flight or a word" aria-label="Find a message" />
           {#each shownMessages as m, i (m.at_ms + ':' + m.id + ':' + m.registration)}
@@ -559,6 +611,64 @@
   .chip.hear {
     border-color: var(--accent);
     color: var(--accent);
+  }
+  .lamp {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    vertical-align: 1px;
+  }
+  .lamp.on {
+    background: var(--green);
+  }
+  .fold {
+    padding: 2px 14px 10px;
+    border-bottom: 1px solid var(--bg-light);
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 5px;
+  }
+  .tile {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1px solid var(--muted);
+    border-radius: var(--r);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tile i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .tile small {
+    grid-column: 1 / -1;
+    color: var(--fg-dim);
+    font-size: 11.5px;
+  }
+  .tile.busy i {
+    background: var(--green);
+  }
+  .tile.on {
+    border-color: var(--accent);
+  }
+  .tile.far {
+    opacity: 0.55;
+  }
+  .src {
+    margin-top: 8px;
   }
   .aircard .card {
     padding-top: 4px;

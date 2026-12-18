@@ -420,3 +420,32 @@ export function airportTalk(a: Airport, halfHz: number): Talk | null {
   const why = `Whichever of its channels is busy: ${list(words)} fit the radio at once${out.length ? `; ${list(out)} ${out.length > 1 ? 'are' : 'is'} out of its reach from here` : ''}`;
   return { airport: a, channel: w[0], name: a.size === 'C' ? a.name : `${airportShort(a)} airport`, why, follow: true };
 }
+
+/** Where the channels every airfield shares come from: the FCC's aviation frequency table. */
+export const COMMON_SOURCE = 'https://www.law.cornell.edu/cfr/text/47/87.187';
+/**
+ * The channels every US airfield shares, as a fixed board like CB's: 47 CFR 87.187 (k) guard, (f) search and rescue,
+ * (j) plane to plane, (y)(3) unicom, (y)(5) 122.9 as the traffic channel. Unicoms are 122.7–123.075, one capture.
+ */
+export const COMMON_CHANNELS: { name: string; channels: AirportChannel[] }[] = [
+  { name: 'Emergency and rescue', channels: [{ kind: 'GUARD', mhz: 121.5, name: 'Emergency guard' }, { kind: 'SAR', mhz: 123.1, name: 'Search and rescue' }] },
+  { name: 'Plane to plane', channels: [{ kind: 'AIR', mhz: 122.75, name: 'Planes' }, { kind: 'AIR', mhz: 123.025, name: 'Helicopters' }] },
+  {
+    name: 'Airfields without a tower',
+    channels: [122.7, 122.725, 122.8, 122.9, 122.95, 122.975, 123.0, 123.05, 123.075].map((mhz) => ({ kind: 'UNIC', mhz, name: mhz === 122.9 ? 'Traffic, no unicom' : 'Unicom' })),
+  },
+];
+/** The board as one airport, so its channels light and count like an airport's. */
+export const EVERY_AIRFIELD: Airport = { ident: '*every', iata: '', size: 'S', lat: 0, lon: 0, name: 'Every airfield', city: '', channels: COMMON_CHANNELS.flatMap((s) => s.channels) };
+
+/** How far the Channels tab lists airports and centre sites. */
+export const NEAR_LIST_KM = 80;
+/** Airports and centre sites with channels within `km`, nearest first. */
+export function nearYou(airports: Airport[], at: { lat: number; lon: number } | null, km = NEAR_LIST_KM): { a: Airport; km: number }[] {
+  if (!at) return [];
+  return airports
+    .filter((a) => a.channels.length)
+    .map((a) => ({ a, km: kmBetween(at, a) }))
+    .filter((n) => n.km <= km)
+    .sort((x, y) => x.km - y.km);
+}
