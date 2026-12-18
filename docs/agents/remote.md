@@ -65,4 +65,5 @@
   - Real dongle 2026-12-16: the desktop app on globe, `anchor` typed, code typed: KOSI 101.1 with RDS and the HD chip.
   - anchor runs `squelch-serve.service` (user unit, linger on) from `~/code/squelch/target/release` since 2026-12-16, with the system's `rtl-sdr` and `mbelib` (owner installed both 2026-12-16; both seen loaded in the running service).
     - Update: pull, build (`ssh anchor "bash -lic '…'"`, else `pnpm` is not found and the old binary restarts), `systemctl --user restart squelch-serve`. A P25 call on it not yet heard. An actual reboot not yet seen.
+    - Updated 2026-12-17 to 1b3a7fe (Meters tab): service active after the restart, and its served page holds `set_meters` (curl of the boot script).
   - Not built: a "Share this radio" switch in the desktop app.
