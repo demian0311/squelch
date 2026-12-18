@@ -36,7 +36,7 @@
 </div>
 
 <style>
-  /* holds the waterfall's strip spectrum, a short picture and its 22 px axis */
+  /* holds the waterfall's strip spectrum, and a short picture; no frequency axis (#88) */
   .mini {
     position: relative;
     flex: none;

@@ -23,8 +23,10 @@
     bandId?: string;
     /** The selected band's edges and name; the view past them is shaded. */
     band?: { lo: number; hi: number; name: string };
+    /** false on a screen's mini strip: too narrow for readable labels, and a click there opens the full waterfall (#88) */
+    axis?: boolean;
   }
-  let { vs, ve, rate, stops, tuned, bandwidth, specH, colors, onTune, onView, bandId, band }: Props = $props();
+  let { vs, ve, rate, stops, tuned, bandwidth, specH, colors, onTune, onView, bandId, band, axis = true }: Props = $props();
 
   let wrap: HTMLDivElement;
   let specCanvas: HTMLCanvasElement;
@@ -47,7 +49,7 @@
   let step = 1;
 
   const AXIS = 22;
-  let wfH = $derived(Math.max(60, height - specH - AXIS));
+  let wfH = $derived(Math.max(60, height - specH - (axis ? AXIS : 0)));
 
   $effect(() => {
     renderer?.setPalette(makeLut(stops));
@@ -321,6 +323,7 @@
   {#if markerLeft >= 0 && markerLeft <= 100}
     <div class="marker" style:left="{markerLeft}%" style:height="{specH + wfH}px" style:background={colors.accent}></div>
   {/if}
+  {#if axis}
   <div class="axis" style:top="{specH + wfH}px">
     {#if chTicks.length}
       {#each chTicks as t (t.left)}
@@ -333,6 +336,7 @@
       {/each}
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
