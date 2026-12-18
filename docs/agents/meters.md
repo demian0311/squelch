@@ -23,4 +23,5 @@
 - The order is held while a row is open, so the row being typed in does not move.
 - Opening the screen parks the capture at `METERS_CENTRE_HZ`. The mini waterfall shows the whole capture, because meters hop across it.
 - `ism915` is in `DEAD_AIR.keep` (`lib/radio.ts`) since 2026-12-17; before, the rail hid the band until "Dead air" was ticked.
-- Seen in the simulator through `squelch serve` in headless Chromium, 2026-12-17: list, name, hide, show the hidden, show again, clear a name, a reload, 700 px width, Radio and About tabs. Not yet seen on a live dongle in the app.
+- Seen in the simulator through `squelch serve` in headless Chromium, 2026-12-17: list, name, hide, show the hidden, show again, clear a name, a reload, 700 px width, Radio and About tabs.
+- Live on anchor's dongle, 2026-12-17 17:27 local, a second `squelch serve` of commit 9df743b with its own HOME: 21 meters after 30 s, 46 after 1 min, 65 after 3 min. The whole app used about 23% of one core while listening (46 s of CPU in 3.3 min).
