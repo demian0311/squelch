@@ -6,6 +6,7 @@
 - Decode a recording: `cargo run -p radio --release --example sonde_file -- <wav>` (mono = FM audio, stereo = I/Q). Verified 2026-10-30 on rs1729's `rs41/wav/20140717_402MHz.wav` (RS41 K1930308, 114 frames) and `iq/dfmIQ.wav` (DFM-06 314377).
 - HD Radio cost: `cargo run -p radio --release --example hd_bench` times the front end (`hd::FrontEnd`) and libnrsc5 on a second of noise.
   - 2026-10-31 on eagle: front end 21 ms, nrsc5 122 ms (live with a signal the `hd` thread takes ~21% of a core, nearly all inside libnrsc5; a rebuild with `-DCMAKE_BUILD_TYPE=Release -DUSE_SSE=ON -march=native` measured the same live, 22.8% vs 21.8%, so the cost is the decoder's own).
+  - 2026-12-17 on eagle, nrsc5 built in by `build.rs`: front end 25 ms, nrsc5 142 ms.
   - `hd_probe` right after another dongle user exits falls back to the simulator: wait a few seconds between runs.
 - HD Radio live: `cargo run -p radio --release --example hd_probe -- 106.7 0 60 <dir>` prints decoder state and writes pictures (base64) to `<dir>`.
 - ACARS live: `cargo run -p radio --release --example acars_probe -- <secs> [centre MHz]` prints every block (default centre 130.5 MHz covers 5 of the 6 US channels).

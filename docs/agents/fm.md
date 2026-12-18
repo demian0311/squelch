@@ -15,7 +15,7 @@
   - `blocks.rs`: sync needs two blocks in order, 2-bit burst correction, loss at >42 bad of 50.
   - `mod.rs`: PS (0A/0B), RadioText (2A/2B), RT+ title/artist.
   - Runs inside the WFM `Demodulator` on the 240 kHz MPX.
-- `crates/radio/src/hd/` — HD Radio. `ffi.rs` dlopens libnrsc5 (loader path, then `~/.local/lib/libnrsc5.so`) and mirrors the header's event layouts — recheck them against `include/nrsc5.h` if nrsc5 is upgraded.
+- `crates/radio/src/hd/` — HD Radio. `ffi.rs` calls nrsc5 linked into the binary and mirrors the header's event layouts — recheck them against `include/nrsc5.h` if nrsc5 is upgraded.
   - `mod.rs`: `Hd` mixes the tuned station out, decimates to 800 kHz, cubic-resamples to 744187.5 S/s and pipes it to nrsc5 on its own thread; digital audio replaces analog after `PRIME_SECS` queued.
   - The decoder runs only while digital audio is asked for: `Command::SetHd(Some(program))` starts it, `SetHd(None)` stops it (it costs a fifth of a core).
   - `sidebands` alone lights the card's HD chip, which is how it is asked for.
@@ -24,4 +24,5 @@
   - Seen 2026-12-17 only in a browser harness with sample data (HD song with art, RDS with the offer, HD searching, picture arriving); not yet on the dongle.
   - `mark_sidebands` also tests every signal in the capture (`Detected.hd`, `None` when one side is off the capture), remembered in `Heard.hd`.
   - Live false-positive rate unmeasured as of 2026-11-02: a station with neighbours on both sides 200 kHz off could read as HD.
-- libnrsc5 is not packaged: build theori-io/nrsc5 with cmake (CLI needs system `libao`), copy `build/src/libnrsc5.so` to `~/.local/lib`. Without it the HD panel shows the install hint. GPL-3; its audio codec is patented.
+- nrsc5 is vendored and built in (issue "HD Radio: nrsc5 comes with the install" (#94), 2026-12-17): `crates/radio/nrsc5` (theori-io/nrsc5 at c88a859) and `crates/radio/faad2` (faad2 2.11.2 with nrsc5's HDC patch already applied), compiled by `build.rs` `hd_radio()`; upgrade steps in `nrsc5/README.squelch`. Links system `fftw3f` (`pacman -S fftw`, `brew install fftw`). GPL-3 like Squelch; its audio codec is patented, and release downloads now carry it.
+  - Checked 2026-12-17 on eagle: nrsc5's `support/sample.xz` piped through `ffi::Session` gave sync, station "KUT" and 22 s of audio from 16.9 s of capture. Not yet seen: a live station, the AppImage, macOS.

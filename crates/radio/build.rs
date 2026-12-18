@@ -34,4 +34,43 @@ fn main() {
         .file(m.join("squelch_morse.cpp"))
         .compile("ggmorse");
     println!("cargo:rerun-if-changed=ggmorse");
+    hd_radio();
+}
+
+/// nrsc5 and its patched faad2 (see nrsc5/README.squelch), linked in so HD Radio needs no separate install.
+fn hd_radio() {
+    let mac = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos");
+    let brew: &[&str] = if mac { &["/opt/homebrew/include", "/usr/local/include"] } else { &[] };
+    let faad = std::path::Path::new("faad2");
+    let mut b = cc::Build::new();
+    b.include(faad.join("include")).include(faad.join("libfaad")).opt_level(2).warnings(false);
+    for d in ["HAVE_INTTYPES_H", "HAVE_MEMCPY", "HAVE_STRING_H", "HAVE_STRINGS_H", "HAVE_SYS_STAT_H", "HAVE_SYS_TYPES_H", "HAVE_LRINTF"] {
+        b.define(d, "1");
+    }
+    b.define("PACKAGE_VERSION", "\"2.11.2\"").define("APPLY_DRC", None).define("HDC_SUPPORT", None);
+    for f in std::fs::read_dir(faad.join("libfaad")).unwrap() {
+        let p = f.unwrap().path();
+        if p.extension().is_some_and(|e| e == "c") {
+            b.file(&p);
+        }
+    }
+    b.compile("faad_hdc");
+    println!("cargo:rerun-if-changed=faad2");
+
+    // nrsc5's config.h, as its CMake writes it for these compilers
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out.join("config.h"), "#pragma once\n#define USE_FAAD2\n#define HAVE_STRNDUP\n#define HAVE_CMPLXF\n#define LIBRARY_DEBUG_LEVEL 5\n").unwrap();
+    let n = std::path::Path::new("nrsc5");
+    let mut b = cc::Build::new();
+    b.include(&out).include(n.join("include")).include(faad.join("include")).std("gnu11").opt_level(3).warnings(false);
+    for d in brew {
+        b.include(d);
+    }
+    b.define("_GNU_SOURCE", None).define("HAVE_FAAD2", None).define("GIT_COMMIT_HASH", "\"c88a859\"");
+    for f in ["acquire", "decode", "frame", "here_images", "input", "nrsc5", "output", "pids", "rtltcp", "sync", "firdecim_cf32", "conv_dec", "rs_init", "rs_decode", "unicode", "strndup"] {
+        b.file(n.join("src").join(format!("{f}.c")));
+    }
+    b.compile("nrsc5");
+    println!("cargo:rerun-if-changed=nrsc5");
+    println!("cargo:rustc-link-lib=fftw3f");
 }

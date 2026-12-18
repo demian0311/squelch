@@ -1,7 +1,7 @@
 //! Records the audio that is heard to an Ogg Opus file.
 //!
 //! The radio thread only sends 48 kHz chunks down a channel; a writer thread encodes them with libopus
-//! (dlopened, like nrsc5 and mbelib: `pacman -S opus`) and muxes them with the `ogg` crate.
+//! (dlopened, like mbelib: `pacman -S opus`) and muxes them with the `ogg` crate.
 //! Files go to `<music dir>/squelch/`, named by UTC time, frequency and mode.
 
 use crate::demod::{Mode, AUDIO_RATE};

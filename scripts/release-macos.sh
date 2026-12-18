@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build Squelch.app and an unsigned Squelch-<version>-arm64.dmg on an Apple-silicon Mac.
-# librtlsdr, libusb and opus come from Homebrew (`brew install librtlsdr opus`) and are copied into the app,
+# librtlsdr, libusb, fftw and opus come from Homebrew (`brew install librtlsdr opus fftw`) and are copied into the app,
 # so users need no Homebrew. Ad-hoc signed only: users allow it once in Privacy & Security.
 set -euo pipefail
 cd "$(dirname "$0")/.."

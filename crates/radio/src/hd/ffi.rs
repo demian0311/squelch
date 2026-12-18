@@ -1,9 +1,7 @@
-//! libnrsc5 (theori-io/nrsc5), loaded at run time so the receiver still starts without it.
+//! libnrsc5 (theori-io/nrsc5), vendored in `crates/radio/nrsc5` and linked in by build.rs.
 //! Layouts mirror `include/nrsc5.h`; only the events this receiver uses are read.
 
-use libloading::Library;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
-use std::sync::OnceLock;
 
 /// `NRSC5_SAMPLE_RATE_NATIVE_FM`: complex samples per second `pipe_samples_cf32` expects.
 pub const SAMPLE_RATE: f64 = 744_187.5;
@@ -216,39 +214,12 @@ unsafe fn parse<'a>(evt: *const c_void) -> Option<Event<'a>> {
 
 type Callback = unsafe extern "C" fn(*const c_void, *mut c_void);
 
-struct Lib {
-    _lib: Library,
-    open_pipe: unsafe extern "C" fn(*mut *mut c_void) -> c_int,
-    set_callback: unsafe extern "C" fn(*mut c_void, Callback, *mut c_void),
-    pipe_cf32: unsafe extern "C" fn(*mut c_void, *const f32, c_uint) -> c_int,
-    close: unsafe extern "C" fn(*mut c_void),
-}
-
-/// Where libnrsc5 is looked for: the loader's own path first, then `~/.local/lib`.
-fn candidates() -> Vec<String> {
-    crate::native::lib_candidates("nrsc5", &["libnrsc5.so"])
-}
-
-fn lib() -> Result<&'static Lib, String> {
-    static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
-    LIB.get_or_init(|| unsafe {
-        let lib = candidates()
-            .into_iter()
-            .find_map(|p| Library::new(p).ok())
-            .ok_or_else(|| format!("HD Radio needs libnrsc5 — build nrsc5 and copy libnrsc5.{} to ~/.local/lib", if cfg!(target_os = "macos") { "dylib" } else { "so" }))?;
-        let sym = |name: &[u8]| -> Result<*const c_void, String> {
-            lib.get::<*const c_void>(name).map(|s| *s).map_err(|e| format!("libnrsc5: {e}"))
-        };
-        Ok(Lib {
-            open_pipe: std::mem::transmute(sym(b"nrsc5_open_pipe")?),
-            set_callback: std::mem::transmute(sym(b"nrsc5_set_callback")?),
-            pipe_cf32: std::mem::transmute(sym(b"nrsc5_pipe_samples_cf32")?),
-            close: std::mem::transmute(sym(b"nrsc5_close")?),
-            _lib: lib,
-        })
-    })
-    .as_ref()
-    .map_err(|e| e.clone())
+// compiled from crates/radio/nrsc5 by build.rs
+extern "C" {
+    fn nrsc5_open_pipe(st: *mut *mut c_void) -> c_int;
+    fn nrsc5_set_callback(st: *mut c_void, cb: Callback, opaque: *mut c_void);
+    fn nrsc5_pipe_samples_cf32(st: *mut c_void, samples: *const f32, length: c_uint) -> c_int;
+    fn nrsc5_close(st: *mut c_void);
 }
 
 type Sink = Box<dyn FnMut(Event) + Send>;
@@ -270,35 +241,30 @@ unsafe impl Send for Session {}
 
 impl Session {
     pub fn open(sink: impl FnMut(Event) + Send + 'static) -> Result<Self, String> {
-        let lib = lib()?;
         let mut st = std::ptr::null_mut();
         unsafe {
-            if (lib.open_pipe)(&mut st) != 0 || st.is_null() {
+            if nrsc5_open_pipe(&mut st) != 0 || st.is_null() {
                 return Err("libnrsc5 would not open".into());
             }
             let sink: *mut Sink = Box::into_raw(Box::new(Box::new(sink)));
-            (lib.set_callback)(st, callback, sink as *mut c_void);
+            nrsc5_set_callback(st, callback, sink as *mut c_void);
             Ok(Session { st, sink })
         }
     }
 
     /// `iq` is interleaved I/Q at `SAMPLE_RATE`.
     pub fn push(&mut self, iq: &[f32]) {
-        if let Ok(lib) = lib() {
-            unsafe {
-                (lib.pipe_cf32)(self.st, iq.as_ptr(), (iq.len() & !1) as c_uint);
-            }
+        unsafe {
+            nrsc5_pipe_samples_cf32(self.st, iq.as_ptr(), (iq.len() & !1) as c_uint);
         }
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if let Ok(lib) = lib() {
-            unsafe {
-                (lib.close)(self.st);
-                drop(Box::from_raw(self.sink));
-            }
+        unsafe {
+            nrsc5_close(self.st);
+            drop(Box::from_raw(self.sink));
         }
     }
 }

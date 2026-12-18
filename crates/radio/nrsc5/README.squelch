@@ -1,0 +1,4 @@
+nrsc5 (GPL-3, theori-io/nrsc5 at c88a859, 2026-12-14): include/ and the library half of src/ (no main.c, log.c: the CLI).
+faad2 (GPL-2+, knik0/faad2 2.11.2 at 673a22a) in ../faad2: libfaad/ and include/, with nrsc5's support/faad2-hdc-support.patch
+already applied (the patch is kept beside it). Both are compiled by build.rs and linked into the binary.
+To upgrade: replace these files, re-apply the patch to a fresh faad2, recheck src/hd/ffi.rs against include/nrsc5.h.

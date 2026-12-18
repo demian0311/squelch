@@ -1,5 +1,5 @@
 //! Where optional C libraries are looked for, per OS. Linux: the loader's path. macOS: dlopen does not search Homebrew's
-//! prefix, so it is named after the app's own Frameworks folder, then `~/.local/lib` for libraries built from source (mbelib and nrsc5 have no Homebrew formula).
+//! prefix, so it is named after the app's own Frameworks folder, then `~/.local/lib` for libraries built from source (mbelib has no Homebrew formula).
 
 /// File names to try for `lib<stem>`, best first. `linux` are the sonames, as the loader takes them.
 pub fn lib_candidates(stem: &str, linux: &[&str]) -> Vec<String> {

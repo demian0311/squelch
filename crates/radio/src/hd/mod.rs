@@ -34,7 +34,7 @@ const PENDING_SECS: f32 = 30.0;
 /// What the tuned station's HD signal has given so far.
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct HdInfo {
-    /// Set when decoding can't run at all, e.g. libnrsc5 is missing.
+    /// Set when decoding can't run at all, e.g. libnrsc5 will not open.
     pub error: Option<String>,
     /// 0 = HD1, 1 = HD2, …
     pub program: u32,

@@ -26,7 +26,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 
 - **Station names and songs** (RDS): station name, RadioText, and title and artist where the station sends them.
 - **Every licensed station near you**, from the FCC's lists, with what it plays and where it is. AM stations are named by the one in reach, or the clear-channel giant you hear at night.
-- **HD Radio**: plays the digital channels of FM stations, and shows their traffic and weather pictures, through [nrsc5](https://github.com/theori-io/nrsc5). Optional.
+- **HD Radio**: plays the digital channels of FM stations, and shows their traffic and weather pictures, through [nrsc5](https://github.com/theori-io/nrsc5), built in.
 
 ### Airplanes
 
@@ -88,7 +88,7 @@ Squelch then opens normally from now on. Each new version you download asks once
 Install [Homebrew](https://brew.sh) if you don't have it, then paste this in Terminal:
 
 ```sh
-brew install librtlsdr opus rust pnpm
+brew install librtlsdr opus fftw rust pnpm
 git clone https://github.com/demian0311/squelch.git && cd squelch
 ./run.sh
 ```
@@ -100,7 +100,7 @@ The first build takes a few minutes. After that, `./run.sh` starts Squelch, and 
 Paste this in a terminal:
 
 ```sh
-sudo pacman -S --needed rtl-sdr fuse2
+sudo pacman -S --needed rtl-sdr fftw fuse2
 mkdir -p ~/.local/bin ~/.local/share/applications
 curl -fL -o ~/.local/bin/squelch https://github.com/demian0311/squelch/releases/latest/download/Squelch-x86_64.AppImage
 chmod +x ~/.local/bin/squelch
@@ -109,7 +109,7 @@ printf '[Desktop Entry]\nName=Squelch\nExec=%s\nType=Application\nCategories=Aud
 
 Plug in the dongle, then start Squelch from the app launcher (Super + Space) or run `squelch`. To update, run the `curl` line again.
 
-`rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run.
+`rtl-sdr` lets your user open the dongle. `fftw` is a maths library that HD Radio uses. `fuse2` lets the AppImage (a single-file Linux app) run.
 
 ### Then, on either
 
@@ -123,7 +123,6 @@ Open Settings (the gear, or `s`) and enter **Where you are**: a ZIP code, a stat
 |---|---|---|
 | Recording | included in the download, or `brew install opus` from source | `sudo pacman -S opus` |
 | EMS voice and DMR voice | build [mbelib](https://github.com/szechyjs/mbelib), put `libmbe.dylib` in `~/.local/lib` | `sudo pacman -S mbelib` |
-| HD Radio | build [nrsc5](https://github.com/theori-io/nrsc5), put `libnrsc5.dylib` in `~/.local/lib` | `nrsc5-git` from the AUR, or build nrsc5 and put `libnrsc5.so` in `~/.local/lib` |
 | Waking the computer for a plan | not yet | run `squelch --setup-wake` once; it asks for your password |
 
 Squelch starts without any of them; only the feature that needs one is missing.
@@ -174,7 +173,7 @@ Recordings go to `~/Music/squelch/`.
 On Arch:
 
 ```sh
-sudo pacman -S rtl-sdr webkit2gtk-4.1 rust pnpm
+sudo pacman -S rtl-sdr fftw webkit2gtk-4.1 rust pnpm
 git clone https://github.com/demian0311/squelch.git && cd squelch
 ./run.sh
 ```
