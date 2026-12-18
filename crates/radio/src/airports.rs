@@ -14,7 +14,7 @@ pub const CENTER_KM: f64 = 400.0;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Channel {
-    /// TWR, GND, APP, DEP, A/D, CTAF, UNIC or CNTR; a centre site's LOW, HIGH, LOW/HIGH or ULTRA-HIGH.
+    /// TWR, GND, APP, DEP, A/D, CTAF, UNIC, CNTR, ATIS, AWOS, ASOS, CLD or RMP; a centre site's LOW, HIGH, LOW/HIGH or ULTRA-HIGH.
     pub kind: &'static str,
     pub mhz: f64,
     pub name: &'static str,

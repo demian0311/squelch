@@ -3,7 +3,8 @@
 
 Kept: every US large and medium airport, US small ones with a radio channel, and the world's large and medium.
 One line each, tab separated: ident, IATA, kind (L M S), lat, lon, name, city, then channels as type:MHz:description;...
-Only channels a pilot talks on. Weather, unicom-less radio aids and the like are left out.
+Channels a pilot talks on, plus the airport's recorded information and weather (ATIS, AWOS, ASOS), clearance
+delivery and ramp. Radio aids and the like are left out; so is anything outside the VHF air band.
 Run: python3 -I ui/scripts/airports.py
 """
 import csv
@@ -14,7 +15,9 @@ import urllib.request
 BASE = "https://davidmegginson.github.io/ourairports-data/"
 OUT = pathlib.Path(__file__).resolve().parent.parent.parent / "crates" / "radio" / "src" / "airports.txt"
 KINDS = {"large_airport": "L", "medium_airport": "M", "small_airport": "S"}
-TALK = {"TWR", "GND", "APP", "DEP", "A/D", "CTAF", "UNIC", "CNTR"}
+TALK = {"TWR", "GND", "APP", "DEP", "A/D", "CTAF", "UNIC", "CNTR", "ATIS", "AWOS", "ASOS", "CLD", "RMP"}
+# the VHF air band, MHz: a military field's UHF channels would tune another band
+AIR_BAND = (118.0, 137.0)
 
 
 def table(name):
@@ -28,7 +31,7 @@ def clean(s):
 
 channels = {}
 for f in table("airport-frequencies.csv"):
-    if f["type"] in TALK and f["frequency_mhz"]:
+    if f["type"] in TALK and f["frequency_mhz"] and AIR_BAND[0] <= float(f["frequency_mhz"]) <= AIR_BAND[1]:
         channels.setdefault(f["airport_ident"], []).append(f"{f['type']}:{float(f['frequency_mhz']):g}:{clean(f['description']).replace(':', ' ')}")
 lines = []
 for a in table("airports.csv"):

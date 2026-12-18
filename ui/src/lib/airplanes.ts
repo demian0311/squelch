@@ -183,17 +183,19 @@ export interface Talk {
   follow?: boolean;
 }
 
-const KIND_WORD: Record<string, string> = { TWR: 'Tower', GND: 'Ground', APP: 'Approach', DEP: 'Departure', 'A/D': 'Approach', CTAF: 'traffic channel', UNIC: 'traffic channel', LOW: 'Low sectors', HIGH: 'High sectors', 'LOW/HIGH': 'All heights', 'ULTRA-HIGH': 'Very high' };
+const KIND_WORD: Record<string, string> = { TWR: 'Tower', GND: 'Ground', APP: 'Approach', DEP: 'Departure', 'A/D': 'Approach', CTAF: 'traffic channel', UNIC: 'traffic channel', LOW: 'Low sectors', HIGH: 'High sectors', 'LOW/HIGH': 'All heights', 'ULTRA-HIGH': 'Very high', ATIS: 'Information', AWOS: 'Weather', ASOS: 'Weather', CLD: 'Clearance', RMP: 'Ramp' };
+/** A recording that plays without stop: never a channel to follow, it would never go quiet. */
+export const BROADCAST = new Set(['ATIS', 'AWOS', 'ASOS']);
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /**
- * A tower, ground or traffic channel is the airport's own, so it carries the airport's name: three airports in the
+ * A tower, ground, traffic, clearance, ramp or weather channel is the airport's own, so it carries the airport's name: three airports in the
  * city of Miami all read "Miami Tower" before 2026-11-05. "MIAMI APP" names who answers on a Fort Lauderdale
  * approach channel; a bare "APP" says nothing, so the city does.
  */
 function talkName(a: Airport, c: AirportChannel): string {
   const word = KIND_WORD[c.kind] ?? c.kind;
-  if (c.kind === 'TWR' || c.kind === 'GND' || c.kind === 'CTAF' || c.kind === 'UNIC') return `${airportShort(a)} ${word}`;
+  if (['TWR', 'GND', 'CTAF', 'UNIC', 'CLD', 'RMP'].includes(c.kind) || BROADCAST.has(c.kind)) return `${airportShort(a)} ${word}`;
   const said = c.name.match(/^([A-Z][A-Z .'-]*?)\s+(APP|DEP|A\/D|APP\/DEP)\b/);
   return `${said ? titleCase(said[1]) : a.city || a.name} ${word}`;
 }
@@ -364,7 +366,7 @@ export const busyAt = (mhz: number, signals: { hz: number }[]) => signals.some((
 
 /** The channels one capture holds at once, the window worth the most; Miami's tower, departure and approach span more than it. */
 export function airportWindow(a: Airport, halfHz: number): AirportChannel[] {
-  const by = a.channels.slice().sort((x, y) => x.mhz - y.mhz);
+  const by = a.channels.filter((c) => !BROADCAST.has(c.kind)).sort((x, y) => x.mhz - y.mhz);
   let best: AirportChannel[] = [];
   let bestWeight = -1;
   for (let i = 0; i < by.length; i++) {
@@ -415,7 +417,7 @@ export function airportTalk(a: Airport, halfHz: number): Talk | null {
   const w = airportWindow(a, halfHz);
   if (!w.length) return null;
   const words = w.map((c) => (KIND_WORD[c.kind] ?? c.kind).toLowerCase());
-  const out = a.channels.filter((c) => !w.includes(c)).map((c) => (KIND_WORD[c.kind] ?? c.kind).toLowerCase());
+  const out = a.channels.filter((c) => !w.includes(c) && !BROADCAST.has(c.kind)).map((c) => (KIND_WORD[c.kind] ?? c.kind).toLowerCase());
   const list = (xs: string[]) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0];
   const why = `Whichever of its channels is busy: ${list(words)} fit the radio at once${out.length ? `; ${list(out)} ${out.length > 1 ? 'are' : 'is'} out of its reach from here` : ''}`;
   return { airport: a, channel: w[0], name: a.size === 'C' ? a.name : `${airportShort(a)} airport`, why, follow: true };

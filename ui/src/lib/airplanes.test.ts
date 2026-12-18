@@ -245,6 +245,12 @@ describe("hearing an airport's channels", () => {
     expect(airportWindow(MIA, half).map((c) => c.mhz)).toEqual([118.3, 119.45]);
     expect(airportWindow(OPF, half).map((c) => c.mhz)).toEqual([120.7]);
   });
+  it('never follows a recorded broadcast, which would hold the radio for ever', () => {
+    const den: Airport = { ...OPF, channels: [{ kind: 'TWR', mhz: 124.3, name: 'TWR' }, { kind: 'ATIS', mhz: 125.6, name: 'ARR ATIS' }] };
+    expect(airportWindow(den, half).map((c) => c.kind)).toEqual(['TWR']);
+    expect(airportTalk(den, half)?.why).not.toMatch(/information/);
+    expect(channelRows(den, null, [], {}).map((r) => r.word)).toEqual(['Tower', 'Information']);
+  });
   it('lights a channel with a carrier near it, only inside the capture', () => {
     const rows = channelRows(MIA, { center: 118.9e6, half }, [{ hz: 118.303e6 }, { hz: 121.8e6 }], { '118.300': { calls: 2, lastAt: 5 } });
     expect(rows.map((r) => [r.word, r.inReach, r.busy, r.calls])).toEqual([['Tower', true, true, 2], ['Approach', false, false, 0], ['Departure', true, false, 0], ['Ground', false, false, 0]]);
