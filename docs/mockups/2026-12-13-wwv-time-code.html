@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WWV time code</title>
+<meta name="claude:search" content="A design mockup for reading the WWV shortwave time signal in a software radio receiver. It shows the 60-second time code as a strip of cells filling in, the decoded UTC time, the computer clock's offset and the crystal error, in three side-by-side options on a dark receiver interface.">
+<style>
+:root{color-scheme:dark;--bg:#161b22;--bg2:#11151b;--bg3:#0c1014;--bgl:#202833;--ink:#e6eaef;--dim:#6e7a87;--mid:#9aa5b1;--acc:#5b9bd5;--mag:#a585c9;--grn:#74b56e;--yel:#d9bd5a;--org:#e0975a;--red:#e07b6e;--mut:#38424f;--r:8px;--r-sm:4px;--r-lg:12px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg3);color:var(--ink);font:16px/1.55 "Inter",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:700}
+h2{font-size:24px;margin:0 0 12px}
+h3{font-size:18px;margin:0 0 4px}
+.date{color:var(--dim);margin:0 0 18px}
+p{max-width:70ch;margin:0 0 12px}
+.lead{color:var(--mid)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:8px}
+.steps div{background:var(--bg);border-radius:var(--r);padding:12px 14px;font-size:15px}
+.steps b{display:block;color:var(--acc);font-size:13px;font-weight:600}
+.opts{display:grid;gap:22px}
+.opt{background:var(--bg2);border-radius:var(--r-lg);padding:18px}
+.opt.rec{outline:2px solid var(--grn)}
+.tag{display:inline-block;font-size:13px;color:var(--bg3);background:var(--grn);border-radius:var(--r-sm);padding:0 8px;margin-left:8px;vertical-align:2px}
+.app{background:var(--bg);border-radius:var(--r);overflow:hidden;margin:12px 0;font-size:14px}
+.top{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:10px 14px;background:var(--bg2)}
+.dig{font:600 26px/1 ui-monospace,Menlo,monospace;letter-spacing:.5px}
+.nm b{display:block;font-size:15px}
+.nm span{color:var(--mid);font-size:13px}
+.nm i{font-style:normal;color:var(--acc)}
+.body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+@media(max-width:760px){.body{grid-template-columns:1fr}}
+.wf{min-height:220px;background:
+ linear-gradient(90deg,transparent 49.2%,rgba(91,155,213,.9) 49.6%,rgba(91,155,213,.9) 50.4%,transparent 50.8%),
+ linear-gradient(90deg,transparent 46%,rgba(91,155,213,.25) 47%,rgba(91,155,213,.25) 53%,transparent 54%),
+ repeating-linear-gradient(0deg,#0d1520 0 3px,#0f1925 3px 6px);position:relative}
+.wf span{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:var(--bgl);border-radius:var(--r-sm);padding:1px 8px;font-size:12px;white-space:nowrap}
+.pan{padding:14px;display:grid;gap:12px;align-content:start}
+.sect{font-size:12px;font-weight:600;color:var(--dim)}
+.big{font:600 34px/1 ui-monospace,Menlo,monospace}
+.big small{font-size:14px;color:var(--mid);font-family:Inter,system-ui,sans-serif;margin-left:8px}
+.code{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px}
+.code i{height:18px;border-radius:2px;background:var(--mut)}
+.code i.one{background:var(--acc)}
+.code i.mk{background:var(--mag)}
+.code i.none{background:transparent;outline:1px solid var(--mut)}
+.code i.todo{background:transparent;outline:1px dashed var(--mut)}
+.code i.now{outline:2px solid var(--yel);outline-offset:1px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mid)}
+.key s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;text-decoration:none;vertical-align:-1px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.facts div{background:var(--bgl);border-radius:var(--r);padding:8px 10px}
+.facts b{display:block;font-size:17px}
+.facts span{font-size:12px;color:var(--mid)}
+.freqs{display:grid;gap:6px}
+.fq{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:13px}
+.bar{height:10px;border-radius:5px;background:var(--mut);overflow:hidden}
+.bar u{display:block;height:100%;background:var(--grn)}
+.fq em{font-style:normal;color:var(--mid)}
+.hist{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px}
+.hist i{height:16px;border-radius:2px;background:var(--mut)}
+.hist i.h{background:var(--grn)}.hist i.w{background:var(--yel)}
+.pros{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;font-size:15px}
+.pros ul{margin:0;padding-left:18px}
+.pros b{font-size:13px;color:var(--dim);font-weight:600}
+.note{font-size:13px;color:var(--dim)}
+ol.q{padding-left:0;list-style:none;display:grid;gap:10px}
+ol.q li{background:var(--bg);border-radius:var(--r);padding:12px 14px}
+ol.q b{color:var(--acc)}
+</style>
+</head>
+<body>
+<section class="band" style="background:var(--bg)">
+<div class="wrap">
+<h1>Reading WWV's time code</h1>
+<p class="date">Mockup · 2026-12-13 · Squelch, Shortwave band</p>
+<p class="lead">WWV (NIST's time station near Fort Collins) sends UTC as a slow 100 Hz code under its audio: one bit a second, one full time stamp a minute. Today Squelch only names 2.5, 5 and 10 MHz. You can tune them, but nothing reads the code or says whether WWV is being heard at all. From Broomfield (about 70 km away), 10 MHz may sit in the skip zone, the gap between ground wave and sky wave. So "is it here?" matters as much as "what time is it?".</p>
+<div class="steps">
+<div><b>1 · Tune</b>Click "WWV time signal" on the Shortwave waterfall, or let the app try 2.5, 5 and 10 MHz.</div>
+<div><b>2 · Hear</b>AM demodulation. A 100 Hz filter takes the code out from under the ticks and voice.</div>
+<div><b>3 · Read</b>Each second's pulse length is a 0, a 1 or a marker. Markers at :09 … :59 lock the frame.</div>
+<div><b>4 · Show</b>After one clean minute: UTC, day, DUT1, DST, leap second. The pulse edges and the carrier also give clock offset and crystal ppm.</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Three ways to show it</h2>
+<div class="opts">
+
+<div class="opt rec">
+<h3>1 · A WWV panel beside the waterfall <span class="tag">Recommended</span></h3>
+<div class="app">
+ <div class="top"><span class="dig">5.000.000</span><div class="nm"><b>WWV time signal</b><span><i>◷</i> 21:30 UTC from WWV · your clock 0.04 s ahead</span></div></div>
+ <div class="body">
+  <div class="wf"><span>WWV time signal</span></div>
+  <div class="pan">
+   <div><div class="sect">Time code</div><div class="big">21:30:41<small>UTC · Sun 13 Dec 2026 (day 347)</small></div></div>
+   <div><div class="code" id="c1"></div></div>
+   <div class="key"><span><s style="background:var(--mut)"></s>0</span><span><s style="background:var(--acc)"></s>1</span><span><s style="background:var(--mag)"></s>marker</span><span><s style="outline:1px solid var(--mut)"></s>minute mark</span><span><s style="outline:1px dashed var(--mut)"></s>still to come</span></div>
+   <div class="facts">
+    <div><b>+0.04 s</b><span>Your clock vs WWV</span></div>
+    <div><b>+0.6 ppm</b><span>Crystal, from the carrier</span></div>
+    <div><b>+0.1 s</b><span>DUT1 (earth vs atomic)</span></div>
+    <div><b>Standard</b><span>US daylight saving</span></div>
+    <div><b>None due</b><span>Leap second</span></div>
+    <div><b>7 of 7</b><span>Minutes read clean</span></div>
+   </div>
+  </div>
+ </div>
+</div>
+<p class="note">Sample reading. The strip's two rows are seconds 0–29 and 30–59; the ringed cell is the current second.</p>
+<div class="pros"><div><b>Good</b><ul><li>Shows the code arriving, so a weak signal is visible as missing cells, not as silence.</li><li>Clock and crystal numbers sit next to their source.</li><li>Fits the panel pattern: CW, FT8 and DMR already work this way.</li></ul></div><div><b>Costs</b><ul><li>One more panel on Shortwave.</li><li>Does not say which WWV frequency to try.</li></ul></div></div>
+</div>
+
+<div class="opt">
+<h3>2 · The sub-line only</h3>
+<div class="app">
+ <div class="top"><span class="dig">5.000.000</span><div class="nm"><b>WWV time signal</b><span><i>◷</i> 21:30 UTC from WWV · your clock 0.04 s ahead · 41 of 60 s</span></div></div>
+ <div class="body"><div class="wf"><span>WWV time signal</span></div><div class="pan"><div class="sect">Stations</div><div class="note">(the usual Shortwave panel, unchanged)</div></div></div>
+</div>
+<div class="pros"><div><b>Good</b><ul><li>Smallest build: the decoder plus one sentence.</li></ul></div><div><b>Costs</b><ul><li>Nothing shows why a minute did not decode.</li><li>No room for crystal, DUT1 or DST.</li></ul></div></div>
+</div>
+
+<div class="opt">
+<h3>3 · "Which WWV can I hear?" turns</h3>
+<div class="app">
+ <div class="top"><span class="dig">5.000.000</span><div class="nm"><b>WWV time signal</b><span><i>⌕</i> Trying 2.5, 5 and 10 MHz in turns · 5 MHz heard</span></div></div>
+ <div class="body">
+  <div class="wf"><span>WWV time signal</span></div>
+  <div class="pan">
+   <div class="sect">Heard in the last hour</div>
+   <div class="freqs" id="fq"></div>
+   <div class="key"><span><s style="background:var(--grn)"></s>minute read</span><span><s style="background:var(--yel)"></s>ticks heard, code not read</span><span><s style="background:var(--mut)"></s>nothing</span></div>
+   <div class="big">21:30<small>UTC from 5 MHz</small></div>
+  </div>
+ </div>
+</div>
+<p class="note">Sample reading. The three channels never fit one 2.4 MHz capture, so the dongle takes turns, a minute each.</p>
+<div class="pros"><div><b>Good</b><ul><li>Answers "too close?" directly: the strips show 10 MHz dark by day and 5 MHz lit.</li><li>Doubles as a propagation reading.</li></ul></div><div><b>Costs</b><ul><li>Takes the dongle away from what you tuned. Only useful while WWV is the point.</li><li>A minute a turn, so three minutes before the first answer.</li></ul></div></div>
+</div>
+
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--bg)">
+<div class="wrap">
+<h2>Open questions</h2>
+<ol class="q">
+<li><b>Q1</b> Should option 3's turns be a button in option 1's panel ("Find WWV") rather than its own view?</li>
+<li><b>Q2</b> Should the crystal error from WWV's carrier be applied by itself, as FM stations are now, or only shown?</li>
+<li><b>Q3</b> Should WWVH (Hawaii, same frequencies, 1200 Hz ticks, voice 15 s before the minute) be told apart and named, or should the app read whichever one is stronger?</li>
+</ol>
+<p class="note">Facts: NIST, "WWV and WWVH Digital Time Code and Broadcast Format"; bit layout from Wikipedia's WWV article, which cites NIST SP 432. 15 and 20 MHz are above the dongle's 14.4 MHz direct-sampling limit.</p>
+</div>
+</section>
+
+<script>
+{
+const bits=Array(60).fill(0),mk=[9,19,29,39,49,59];
+const bcd=(v,secs)=>{secs.forEach(([s,w])=>{if(v>=w){bits[s]=1;v-=w}})};
+// minute 30, hour 21, day 347, year 26, DUT1 +0.1
+bcd(30,[[17,40],[16,20],[15,10],[13,8],[12,4],[11,2],[10,1]]);
+bcd(21,[[26,20],[25,10],[23,8],[22,4],[21,2],[20,1]]);
+bcd(347,[[41,200],[40,100],[38,80],[37,40],[36,20],[35,10],[33,8],[32,4],[31,2],[30,1]]);
+bcd(6,[[7,8],[6,4],[5,2],[4,1]]);
+bcd(2,[[54,80],[53,40],[52,20],[51,10]]);
+bits[50]=1;bits[56]=1;
+const now=41;
+document.getElementById('c1').innerHTML=bits.map((b,s)=>{
+ let c=s===0?'none':mk.includes(s)?'mk':b?'one':'';
+ if(s>now)c='todo';
+ if(s===now)c+=' now';
+ return `<i class="${c}" title=":${String(s).padStart(2,'0')}"></i>`}).join('');
+const rows=[['2.5 MHz','wwwwwwwhhhhhhhhhhhhhhhwwwwwwww','night only'],['5 MHz','hhhhhhhhhhhhhhhhhhhhhhhhhhwhhh','clear'],['10 MHz','..........w.........w.........','skip zone']];
+document.getElementById('fq').innerHTML=rows.map(([f,h,s])=>`<div class="fq"><span>${f}</span><div class="hist">${[...h].map(c=>`<i class="${c==='h'?'h':c==='w'?'w':''}"></i>`).join('')}</div><em>${s}</em></div>`).join('');
+}
+</script>
+</body>
+</html>
