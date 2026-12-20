@@ -29,6 +29,8 @@
 
 ## Page (`ui/src/lib/ships.ts`, `ShipsScreen.svelte`, `ShipsMap.svelte`)
 - Opening the screen parks the capture at `SHIPS_CENTRE_HZ`.
+- Own-ship guess (`guessOwn`): a ship moored/at anchor (status 1/5) or under `SLOW_REPORT_KN` may be silent `OWN_RECENT_SLOW_MS` (3.5 min), others `OWN_RECENT_MS`; slow Class A/B report every 3 min (#95, 2026-12-19, tests only).
+- Own ship with no name yet reads "MMSI n · name comes within 6 minutes" (message 5/24 every 6 min).
 - "Not my ship" MMSIs are in `state.json` as `ships.notMine` (last 20), never in settings.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
 - Land is world-atlas `land-50m`, so islands like Cozumel show.

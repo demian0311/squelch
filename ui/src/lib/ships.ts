@@ -107,11 +107,20 @@ export function ahead(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'headin
 
 export const OWN_HEARD_MS = 120_000;
 export const OWN_RECENT_MS = 120_000;
+/** A moored or anchored Class A ship, or a Class B under 2 knots, reports only every 3 minutes (ITU-R M.1371): wait past that. */
+export const OWN_RECENT_SLOW_MS = 210_000;
+export const SLOW_REPORT_KN = 2;
 export const OWN_LOUDER_DB = 6;
+
+/** How long a ship may be silent and still be the one we are on: longer for one that reports every 3 minutes. */
+export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {
+  const slow = s.status === 1 || s.status === 5 || (s.speed !== null && s.speed < SLOW_REPORT_KN);
+  return slow ? OWN_RECENT_SLOW_MS : OWN_RECENT_MS;
+}
 
 /** The ship we are on: the loudest one heard for 2 minutes and still heard, 6 dB above the next; null when none stands out or the user said no. */
 export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Ship | null {
-  const c = ships.filter((s) => s.lat !== null && s.lon !== null && s.last_ms - s.first_ms >= OWN_HEARD_MS && nowMs - s.last_ms <= OWN_RECENT_MS && !notMine.has(s.mmsi));
+  const c = ships.filter((s) => s.lat !== null && s.lon !== null && s.last_ms - s.first_ms >= OWN_HEARD_MS && nowMs - s.last_ms <= ownSilenceMs(s) && !notMine.has(s.mmsi));
   if (!c.length) return null;
   c.sort((a, b) => b.power_db - a.power_db);
   return c.length === 1 || c[0].power_db - c[1].power_db >= OWN_LOUDER_DB ? c[0] : null;

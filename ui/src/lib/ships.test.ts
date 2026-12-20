@@ -97,6 +97,13 @@ describe('guessOwn', () => {
     expect(guessOwn([ship({ lat: null })], new Set(), now)).toBeNull();
     expect(guessOwn([ship({ mmsi: 3 })], new Set([3]), now)).toBeNull();
   });
+  it('keeps a moored ship that reports every 3 minutes beside a chatty tug', () => {
+    const moored = ship({ mmsi: 1, power_db: -20, status: 5, speed: 0, first_ms: 0, last_ms: now - 170_000 });
+    const tug = ship({ mmsi: 2, power_db: -40, status: 0, speed: 8, first_ms: 0, last_ms: now });
+    expect(guessOwn([moored, tug], new Set(), now)?.mmsi).toBe(1);
+    expect(guessOwn([{ ...moored, last_ms: now - 220_000 }, tug], new Set(), now)?.mmsi).toBe(2);
+    expect(guessOwn([{ ...moored, status: 0, speed: 12 }, tug], new Set(), now)?.mmsi).toBe(2);
+  });
   it('moves to the next after "Not my ship"', () => {
     const list = [ship({ mmsi: 1, power_db: -20 }), ship({ mmsi: 2, power_db: -40 })];
     expect(guessOwn(list, new Set([1]), now)?.mmsi).toBe(2);

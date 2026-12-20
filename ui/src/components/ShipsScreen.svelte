@@ -142,7 +142,7 @@
         {#if own}
           <div class="own">
             <Icon name="anchor" size={16} />
-            <span>You're probably on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button></span>
+            <span>You're probably on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim()}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
             <button class="no" onclick={() => onNotMine(own.mmsi)}>Not my ship</button>
           </div>
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
@@ -283,6 +283,9 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+  }
+  .own .later {
+    color: var(--fg-dim);
   }
   .own .no {
     padding: 3px 8px;
