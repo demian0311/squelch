@@ -67,6 +67,8 @@ pub enum Command {
     SetMeters(bool),
     /// Decode AIS (ships) on both channels when they are in the capture.
     SetShips(bool),
+    /// Record both AIS channels to a file in the ship log's folder while Ships decoding is on (`ais::tape`).
+    SetShipsTape(bool),
     /// Decode FT8/FT4 on these dials wherever they sit in the capture, whatever is tuned; empty stops it.
     Ft8Dials(Vec<crate::ft8::Dial>),
     /// Read CW (Morse) in the tuned USB or LSB audio.
@@ -487,7 +489,16 @@ fn run(
                 }
                 Ok(Command::SetShips(on)) => {
                     if on != ships.is_some() {
-                        ships = on.then(|| crate::ais::Ais::new(rate));
+                        ships = on.then(|| {
+                            let mut a = crate::ais::Ais::new(rate);
+                            a.keep_nmea(!simulated);
+                            a
+                        });
+                    }
+                }
+                Ok(Command::SetShipsTape(on)) => {
+                    if let Some(a) = &mut ships {
+                        a.set_tape(on.then(|| crate::shiplog::dir().unwrap_or_else(std::env::temp_dir)).as_deref());
                     }
                 }
                 Ok(Command::SetAcars(on)) => {
@@ -790,9 +801,11 @@ fn run(
             a.process(&iq, center);
             if !simulated {
                 let now = crate::ais::now_ms();
+                let log = shiplog.get_or_insert_with(|| crate::shiplog::Writer::start(crate::shiplog::dir().unwrap_or_else(std::env::temp_dir)));
                 for s in a.take_fresh() {
-                    shiplog.get_or_insert_with(|| crate::shiplog::Writer::start(crate::shiplog::dir().unwrap_or_else(std::env::temp_dir))).offer(now, s);
+                    log.offer(now, s);
                 }
+                log.nmea(now, a.take_nmea());
             }
         }
         prof.lap("ships");
@@ -1121,6 +1134,10 @@ pub fn demo_signals() -> Vec<SimSignal> {
         ais_own,
         ais_others,
     ]
+    .into_iter()
+    // a replay of ships heard for real stands alone
+    .filter(|s| std::env::var_os("SQUELCH_SHIPS_REPLAY").is_none() || !crate::ais::CHANNELS_HZ.contains(&s.hz))
+    .collect()
 }
 
 #[cfg(test)]

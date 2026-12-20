@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { FAMILY_COLOUR, FAMILY_WORD, HULL, guessOwn, shipFamily, shipName, shipRows, statusWord, type Family } from '../lib/ships';
+  import { FAMILY_COLOUR, FAMILY_WORD, HULL, guessOwn, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Tape } from '../lib/ships';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
@@ -28,8 +28,12 @@
     onShare: (share: number, save: boolean) => void;
     waterfall: Snippet;
     onSeeRadio: () => void;
+    /** the recording of both channels while one runs, and where the last one went */
+    tape: Tape | null;
+    lastTape: string | null;
+    onTape: (on: boolean) => void;
   }
-  let { hue, ships, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio }: Props = $props();
+  let { hue, ships, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -188,6 +192,11 @@
         {/each}
       {/if}
     </div>
+    <div class="tape" class:on={tape && !tape.full}>
+      <Icon name={tape ? 'stop' : 'record'} size={14} />
+      <span title={tape?.path ?? lastTape ?? 'Both ship channels to a file, to test the decoder at home'}>{tapeWord(tape, lastTape)}</span>
+      <button onclick={() => onTape(!tape)}>{tape ? 'Stop' : 'Record the signal'}</button>
+    </div>
     <MiniWaterfall {waterfall} onOpen={onSeeRadio} />
   </div>
 {/snippet}
@@ -283,6 +292,38 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+  }
+  .tape {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-top: 1px solid var(--bg-light);
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .tape.on {
+    color: var(--fg);
+  }
+  .tape span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tape button {
+    padding: 3px 8px;
+    border: 1px solid var(--muted);
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--fg-dim);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .tape button:hover {
+    background: var(--bg-light);
+    color: var(--fg);
   }
   .own .later {
     color: var(--fg-dim);

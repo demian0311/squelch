@@ -56,7 +56,8 @@
   - 2026-11-03 06:33-07:18 local (08:33-09:18 Miami): 52 blocks, all on 130.025 and 131.55 MHz; labels 21 and 22 from N705FR 6 s apart both gave 26.082, -80.075.
   - Each block of an H1 message repeats its header (`#DFB`) and the last letter of the MSN numbers the blocks, so `joinBlocks` drops the repeat and shows `…` for blocks not heard.
   - Positions also sit inside H1 `#DFB` text (`D3M`, `/WX`; layout `N25498W079598` + time) and are not read: no published layout found yet; `#M1BREQPWI` holds route points, not positions.
-- `crates/radio/src/airlog.rs` — aircraft kept across runs: JSON lines per UTC day in `~/.local/state/squelch/aircraft/`.
+- `crates/radio/src/airlog.rs` — aircraft kept across runs: JSON lines per UTC day in `~/.local/state/squelch/aircraft/` (macOS: `~/Library/Application Support/squelch/aircraft/`, `airlog::log_dir`).
+  - Before 2026-12-19 macOS kept them in `~/Library/Caches`, which macOS may empty; `log_dir` moves old `.jsonl` days across once and leaves planeinfo's look-ups behind.
   - The engine sends `Line`s to an `airlog` thread: `a` attributes when they change, `p` a position every `LOG_EVERY`, `m` each ACARS block. Nothing from the simulator is logged.
   - Pruned at `KEEP_DAYS` / `MAX_BYTES`, oldest day first, never today.
   - `flights` folds lines into flights (`FLIGHT_GAP_MS`); commands `air_flights air_track air_tracks air_messages`.

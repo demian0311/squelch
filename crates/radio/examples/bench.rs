@@ -56,6 +56,11 @@ fn main() {
     let t = Instant::now();
     ais.process(&iq, radio::ais::CENTER_HZ);
     println!("ais x{}        {:>6.0} ms", ais.info().channels.len(), t.elapsed().as_secs_f64() * 1e3);
+    let mut tape = radio::ais::tape::Tape::start(&std::env::temp_dir(), SAMPLE_RATE, 0).unwrap();
+    let t = Instant::now();
+    tape.process(&iq, radio::ais::CENTER_HZ).unwrap();
+    println!("ais tape       {:>6.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let _ = std::fs::remove_file(tape.finish().unwrap());
     {
         use radio::ft8::{Dial, Dials, Protocol};
         let mut d = Dials::new(SAMPLE_RATE);

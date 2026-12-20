@@ -365,6 +365,11 @@ impl Radio {
         self.send(&locked(&self.control), Command::Record(on));
     }
 
+    /// Record both ship channels on this computer (`ais::tape`).
+    pub fn ships_tape(&self, on: bool) {
+        self.send(&locked(&self.control), Command::SetShipsTape(on));
+    }
+
     /// A value every page follows; the others hear of it with their next pull.
     pub fn share(&self, viewer: &str, key: &str, value: Value) {
         self.share_in(&mut locked(&self.control), viewer, key, value);

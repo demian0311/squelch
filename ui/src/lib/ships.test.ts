@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
+import { tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -182,5 +183,14 @@ describe('measureFrom', () => {
   it('drops the site when every ship is far from it: on a cruise', () => {
     expect(measureFrom([off], null, home)).toBeNull();
     expect(shipRows([off], null, home)[0].nm).toBeNull();
+  });
+});
+
+describe('tapeWord', () => {
+  it('says the cost, the size so far, the limit and where it went', () => {
+    expect(tapeWord(null, null)).toBe('1.4 GB an hour');
+    expect(tapeWord({ path: '/x/a.cs16', bytes: 314_000_000, full: false }, null)).toBe('Recording the signal · 314 MB');
+    expect(tapeWord({ path: '/x/a.cs16', bytes: 4e9, full: true }, null)).toBe('Recording stopped at 4.0 GB, the limit');
+    expect(tapeWord(null, '/Users/me/Library/Application Support/squelch/ships/ais-2026-12-19T120000Z-162.000MHz-96k.cs16')).toBe('Saved ais-2026-12-19T120000Z-162.000MHz-96k.cs16');
   });
 });

@@ -1,5 +1,5 @@
 //! What ships were heard, kept across runs: a ship as it stood, one JSON line at most a minute apart per ship, one
-//! file per UTC day in `~/.local/state/squelch/ships/`. Day files, their names and pruning are the aircraft log's.
+//! file per UTC day in `~/.local/state/squelch/ships/` (macOS: `~/Library/Application Support/squelch/ships/`). Day files, their names and pruning are the aircraft log's.
 
 use crate::airlog::{day_name, days, open_day, prune};
 use crate::ais::Ship;
@@ -17,7 +17,7 @@ const MAX_BYTES: u64 = 200_000_000;
 pub const EVERY_MS: u64 = 60_000;
 
 pub fn dir() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::cache_dir).map(|d| d.join("squelch").join("ships"))
+    crate::airlog::log_dir("ships")
 }
 
 #[derive(Serialize, Deserialize)]
@@ -28,41 +28,70 @@ struct Line {
 }
 
 pub struct Writer {
-    tx: Option<Sender<(u64, Ship)>>,
+    tx: Option<Sender<Job>>,
     thread: Option<JoinHandle<()>>,
     /// When each ship was last written, and its name, type and destination then.
     last: HashMap<u32, (u64, (Option<String>, Option<u8>, Option<String>))>,
 }
 
+enum Job {
+    Ship(u64, Ship),
+    /// Every message heard, as NMEA lines, for the day's `.nmea` file: a few kB to tens of MB a day, never pruned.
+    Nmea(u64, Vec<String>),
+}
+
 impl Writer {
     pub fn start(dir: PathBuf) -> Writer {
-        let (tx, rx) = channel::<(u64, Ship)>();
+        let (tx, rx) = channel::<Job>();
         let thread = std::thread::Builder::new()
             .name("shiplog".into())
             .spawn(move || {
-                let mut day = String::new();
-                let mut out = None;
+                let (mut day, mut out) = (String::new(), None);
+                let (mut nmea_day, mut nmea_out) = (String::new(), None);
                 while let Ok(first) = rx.recv() {
                     let mut next = Some(first);
-                    while let Some((t, ship)) = next.take() {
-                        let name = day_name(t);
-                        if name != day || out.is_none() {
-                            prune(&dir, KEEP_DAYS, MAX_BYTES, t);
-                            out = open_day(&dir, &name);
-                            day = name;
-                        }
-                        if let (Some(o), Ok(s)) = (&mut out, serde_json::to_string(&Line { t, ship })) {
-                            let _ = writeln!(o, "{s}");
+                    while let Some(job) = next.take() {
+                        match job {
+                            Job::Ship(t, ship) => {
+                                let name = day_name(t);
+                                if name != day || out.is_none() {
+                                    prune(&dir, KEEP_DAYS, MAX_BYTES, t);
+                                    out = open_day(&dir, &name);
+                                    day = name;
+                                }
+                                if let (Some(o), Ok(s)) = (&mut out, serde_json::to_string(&Line { t, ship })) {
+                                    let _ = writeln!(o, "{s}");
+                                }
+                            }
+                            Job::Nmea(t, lines) => {
+                                let name = day_name(t);
+                                if name != nmea_day || nmea_out.is_none() {
+                                    nmea_out = open_nmea(&dir, &name);
+                                    nmea_day = name;
+                                }
+                                if let Some(o) = &mut nmea_out {
+                                    for l in lines {
+                                        let _ = writeln!(o, "{l}");
+                                    }
+                                }
+                            }
                         }
                         next = rx.try_recv().ok();
                     }
-                    if let Some(o) = &mut out {
+                    for o in [&mut out, &mut nmea_out].into_iter().flatten() {
                         let _ = o.flush();
                     }
                 }
             })
             .ok();
         Writer { tx: Some(tx), thread, last: HashMap::new() }
+    }
+
+    /// NMEA lines heard by `now`, appended to the day's `.nmea` file.
+    pub fn nmea(&mut self, now: u64, lines: Vec<String>) {
+        if let (Some(t), false) = (&self.tx, lines.is_empty()) {
+            let _ = t.send(Job::Nmea(now, lines));
+        }
     }
 
     /// A ship as it stands at `now`; written only if a minute has passed or what it says about itself changed.
@@ -76,7 +105,7 @@ impl Writer {
         self.last.insert(ship.mmsi, (now, says));
         self.last.retain(|_, (at, _)| now.saturating_sub(*at) < 24 * 3_600_000);
         if let Some(t) = &self.tx {
-            let _ = t.send((now, ship));
+            let _ = t.send(Job::Ship(now, ship));
         }
     }
 }
@@ -88,6 +117,11 @@ impl Drop for Writer {
             let _ = t.join();
         }
     }
+}
+
+fn open_nmea(dir: &Path, day: &str) -> Option<std::io::BufWriter<File>> {
+    std::fs::create_dir_all(dir).ok()?;
+    std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{day}.nmea"))).ok().map(std::io::BufWriter::new)
 }
 
 /// One ship on one day.
@@ -180,6 +214,23 @@ mod tests {
         assert_eq!(days[1].ships[1].mmsi, 2);
         let lines = std::fs::read_to_string(d.join(format!("{}.jsonl", day_name(T0)))).unwrap();
         assert_eq!(lines.lines().count(), 4, "{lines}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn what_was_heard_goes_to_the_days_nmea_file_and_not_the_list() {
+        let d = std::env::temp_dir().join(format!("squelch-shiplog-nmea-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        {
+            let mut w = Writer::start(d.clone());
+            w.nmea(T0, vec!["!AIVDM,1,1,,A,one,0*00".into(), "!AIVDM,1,1,,B,two,0*00".into()]);
+            w.nmea(T0 + 1000, Vec::new());
+            w.nmea(T0 + 86_400_000, vec!["!AIVDM,1,1,,A,three,0*00".into()]);
+        }
+        let read = |t| std::fs::read_to_string(d.join(format!("{}.nmea", day_name(t)))).unwrap();
+        assert_eq!(read(T0).lines().collect::<Vec<_>>(), ["!AIVDM,1,1,,A,one,0*00", "!AIVDM,1,1,,B,two,0*00"]);
+        assert_eq!(read(T0 + 86_400_000).lines().count(), 1);
+        assert!(heard(&d, T0 - 1).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

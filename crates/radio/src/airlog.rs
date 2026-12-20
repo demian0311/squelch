@@ -105,7 +105,31 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn dir() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::cache_dir).map(|d| d.join("squelch").join("aircraft"))
+    log_dir("aircraft")
+}
+
+/// A log's folder: `~/.local/state/squelch/<name>` on Linux, `~/Library/Application Support/squelch/<name>` on macOS
+/// (no state folder there). Day files were once kept in the caches folder, which macOS may empty when the disk is low;
+/// any found there are moved over. Only `.jsonl` files: the plane look-ups share the old `aircraft` cache folder.
+pub(crate) fn log_dir(name: &str) -> Option<PathBuf> {
+    let dir = dirs::state_dir().or_else(dirs::data_local_dir)?.join("squelch").join(name);
+    if let Some(old) = dirs::cache_dir().map(|d| d.join("squelch").join(name)).filter(|o| *o != dir) {
+        move_days(&old, &dir);
+    }
+    Some(dir)
+}
+
+fn move_days(from: &Path, to: &Path) {
+    let old = days(from);
+    if old.is_empty() || fs::create_dir_all(to).is_err() {
+        return;
+    }
+    for (day, path, _) in old {
+        let dest = to.join(format!("{day}.jsonl"));
+        if !dest.exists() {
+            let _ = fs::rename(&path, &dest).or_else(|_| fs::copy(&path, &dest).and_then(|_| fs::remove_file(&path)));
+        }
+    }
 }
 
 /// "2026-11-03" for a time, UTC.
@@ -354,6 +378,22 @@ mod tests {
     }
 
     const T0: u64 = 1_793_600_000_000;
+
+    #[test]
+    fn old_day_files_move_and_look_ups_stay() {
+        let base = std::env::temp_dir().join(format!("squelch-move-days-{}", std::process::id()));
+        let (from, to) = (base.join("cache"), base.join("state"));
+        fs::create_dir_all(&from).unwrap();
+        fs::write(from.join("2026-12-01.jsonl"), "a\n").unwrap();
+        fs::write(from.join("A1B2C3.json"), "{}").unwrap();
+        fs::create_dir_all(&to).unwrap();
+        fs::write(to.join("2026-12-02.jsonl"), "b\n").unwrap();
+        move_days(&from, &to);
+        assert_eq!(fs::read_to_string(to.join("2026-12-01.jsonl")).unwrap(), "a\n");
+        assert_eq!(fs::read_to_string(to.join("2026-12-02.jsonl")).unwrap(), "b\n");
+        assert!(from.join("A1B2C3.json").exists() && !from.join("2026-12-01.jsonl").exists());
+        fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn day_names() {

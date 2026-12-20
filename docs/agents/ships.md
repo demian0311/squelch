@@ -26,6 +26,9 @@
 ## Ship log (`crates/radio/src/shiplog.rs`)
 - One JSON line per ship at most every `EVERY_MS`, or at once when its name, type or destination changes; one file per UTC day in `~/.local/state/squelch/ships/`. Day files and pruning are `airlog.rs`'s.
 - Written only from a real dongle, never the simulator. `ships_heard(days)` folds it into ships per day for the Earlier tab.
+- macOS folder: `~/Library/Application Support/squelch/ships/` (`airlog::log_dir`), out of `~/Library/Caches` since 2026-12-19.
+- Every message heard also goes to `<day>.nmea` beside the day file (2026-12-19, issue "Feed ships to AISMesh" (#96)): `!AIVDM` lines with an NMEA 4.0 tag block `\c:<unix s>,t:<power dB>*hh\`. Never pruned; real dongle only.
+- `ais/nmea.rs` writes and reads those lines (armour, fill bits, 60 characters a part, multipart, checksum). Tested on the published sentences in `msg.rs`.
 
 ## Page (`ui/src/lib/ships.ts`, `ShipsScreen.svelte`, `ShipsMap.svelte`)
 - Opening the screen parks the capture at `SHIPS_CENTRE_HZ`.
@@ -34,3 +37,10 @@
 - "Not my ship" MMSIs are in `state.json` as `ships.notMine` (last 20), never in settings.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
 - Land is world-atlas `land-50m`, so islands like Cozumel show.
+
+## Recording and replay (`ais/tape.rs`, 2026-12-19)
+- "Record the signal" under the Ships list (`Command::SetShipsTape`): both channels as 16-bit I/Q at `tape::RATE` 96 kHz centred on 162.000 MHz, beside the ship log, `ais-<UTC>-162.000MHz-96k.cs16`. 1.4 GB an hour, stops at `MAX_BYTES`; the line shows the size, then the saved name.
+- Decode one later: `cargo run -p radio --release --example ais_tape -- <tape.cs16> > heard.nmea`. It keeps the tape's own clock (`tape::start_ms`, `Ais::process_at`).
+- Replay an `.nmea` file into the app: `SQUELCH_SHIPS_REPLAY=<file> ./run.sh sim`. Messages come at their tag-time spacing; the simulator's own ships are left out.
+- `bench`, 2026-12-19, Apple laptop: the recording costs 6 ms per second of capture beside the decoder's 10 ms.
+- Seen 2026-12-19 in the simulator through `squelch serve` in headless Chromium: 66 s recorded (25 MB), decoded to 68 messages from all 8 ships, replayed into a fresh simulator with all 8 on the map. The real dongle's `.nmea` file is seen only in tests.

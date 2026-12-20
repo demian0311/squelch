@@ -293,7 +293,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn noise(n: usize, sigma: f32, seed: u32) -> Vec<C32> {
+    pub fn noise(n: usize, sigma: f32, seed: u32) -> Vec<C32> {
         let mut seed = seed;
         let mut u = || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

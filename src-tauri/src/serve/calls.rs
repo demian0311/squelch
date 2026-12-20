@@ -116,6 +116,10 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
             radio.record(get(a, "on")?);
             out(())
         }
+        "set_ships_tape" => {
+            radio.ships_tape(get(a, "on")?);
+            out(())
+        }
 
         // between pages
         "shared" => Ok(radio.shared()),

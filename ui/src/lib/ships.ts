@@ -179,3 +179,15 @@ export function shipsSay(ships: Ship[], channels: number[]): string {
   const n = ships.length;
   return `${n} ship${n === 1 ? '' : 's'} heard`;
 }
+
+/** A recording of both channels, as the Ships screen's tape line says it. */
+export const TAPE_GB_PER_HOUR = 1.4;
+export type Tape = { path: string; bytes: number; full: boolean };
+export function tapeWord(tape: Tape | null, last: string | null): string {
+  if (tape) {
+    const size = tape.bytes < 1e9 ? `${Math.round(tape.bytes / 1e6)} MB` : `${(tape.bytes / 1e9).toFixed(1)} GB`;
+    return tape.full ? `Recording stopped at ${size}, the limit` : `Recording the signal · ${size}`;
+  }
+  if (last) return `Saved ${last.split(/[\\/]/).pop()}`;
+  return `${TAPE_GB_PER_HOUR} GB an hour`;
+}

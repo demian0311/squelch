@@ -408,6 +408,10 @@ export interface Ships {
   /** Most recently heard first. */
   ships: Ship[];
   heard: number;
+  /** The recording of both channels, while one runs. */
+  tape: { path: string; bytes: number; full: boolean } | null;
+  /** Where the last recording went, once stopped. */
+  last_tape: string | null;
 }
 /** One ship on one day of the ship log. */
 export interface ShipSeen {
@@ -699,6 +703,7 @@ export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
 /** Read gas, water and power meters anywhere in the capture. */
 export const setMeters = (on: boolean) => invoke('set_meters', { on });
 export const setShips = (on: boolean) => invoke('set_ships', { on });
+export const setShipsTape = (on: boolean) => invoke('set_ships_tape', { on });
 export const shipsHeard = (days: number) => invoke<ShipDay[]>('ships_heard', { days });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });
 /** Decode aircraft broadcasts across the capture. */

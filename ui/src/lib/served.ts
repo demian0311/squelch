@@ -70,7 +70,7 @@ export function decodeServed<S>(buf: ArrayBuffer): { extra: Extra; status: S | n
 const STATE = new Set(['tune', 'set_mode', 'set_squelch', 'set_gain', 'set_ppm', 'set_p25_picks', 'set_site', 'share']);
 /** What this page wants decoded; the radio forgets them with the page, so they are sent again when it comes back. */
 const WANTS = new Set(['set_sondes', 'set_acars', 'set_meters', 'set_ships', 'set_adsb', 'set_cw', 'set_ft8', 'set_hd', 'set_band_look', 'set_air_turns', 'set_repeater_scan']);
-const ORDERED = new Set([...STATE, ...WANTS, 'record', 'plan_stay', 'plan_end']);
+const ORDERED = new Set([...STATE, ...WANTS, 'record', 'set_ships_tape', 'plan_stay', 'plan_end']);
 
 /** The status comes five times a second, and one may be on its way. */
 const STALE_MS = 350;
