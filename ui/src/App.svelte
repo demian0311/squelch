@@ -1457,7 +1457,7 @@
   );
   let guideDoc = $derived.by(() => {
     const id = guideFor(bandId);
-    return id ? guide(id) : null;
+    return id ? guide(id, view) : null; // the open view's own sections first
   });
   function toggleGuide() {
     if (!guideOpen) {

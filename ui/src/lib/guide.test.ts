@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAMS, GUIDES, guideFor, inline, renderGuide } from './guide';
 import { EMS_IDS } from './ems';
+import { FAMILIES, FAMILY_COLOUR, FAMILY_WORD, HULL } from './ships';
 
 describe('inline', () => {
   it('marks bold, italic, code and escapes the rest', () => {
@@ -23,6 +24,13 @@ describe('renderGuide', () => {
   });
   it('joins a wrapped paragraph and stops it at a list', () => {
     expect(renderGuide('## A\nx\ny\n- z').html).toBe('<section><h2>A</h2><p>x y</p><ul><li>z</li></ul></section>');
+  });
+  it('puts the sections of the open view first, after the lead, and never shows the tag', () => {
+    const md = '# T\n\nLead.\n\n## A\n\na\n\n## B {ships}\n\nb\n\n## C\n\nc\n';
+    const order = (view: string | null) => [...renderGuide(md, view).html.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1]);
+    expect(order('ships')).toEqual(['Lead.', 'b', 'a', 'c']);
+    expect(order('radio')).toEqual(['Lead.', 'a', 'b', 'c']);
+    expect(renderGuide(md).html).toContain('<h2>B</h2>');
   });
   it('inlines a diagram and refuses an unknown one', () => {
     const name = Object.keys(DIAGRAMS)[0];
@@ -49,6 +57,18 @@ describe('the guides', () => {
     for (const [name, svg] of Object.entries(DIAGRAMS)) {
       expect(all, name).toContain(`(diagram/${name})`);
       expect(svg.trimStart().startsWith('<svg'), name).toBe(true);
+    }
+  });
+  it('the Marine guide opens on ships from the Ships tab', () => {
+    const headings = (view: string) => [...renderGuide(GUIDES.marine, view).html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
+    expect(headings('ships')[0]).toBe('Ships on the map');
+    expect(headings('radio')[0]).toBe('What you will hear');
+  });
+  it('the ship marks are the map\'s own shapes, colours and words', () => {
+    for (const f of FAMILIES) {
+      expect(DIAGRAMS['ship-marks'], f).toContain(HULL[f]);
+      expect(DIAGRAMS['ship-marks'], f).toContain(FAMILY_COLOUR[f]);
+      expect(DIAGRAMS['ship-marks'], f).toContain(`>${FAMILY_WORD[f]}<`);
     }
   });
   it('maps the bands onto guides', () => {

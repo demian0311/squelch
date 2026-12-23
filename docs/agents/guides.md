@@ -4,6 +4,8 @@
   - The book glyph beside the top bar's bookmark icon (`?`, Esc) covers `main` under the top bar while the radio plays on (owner's call 2026-11-05 was a ring and a "Back to the radio" tooltip; that text is no longer in `ui/src`, checked 2026-12-17, and the guide is the band bar's About tab, see `navigation.md`; the fuller options are in issue "Band guide: no obvious way back to the radio" (#36)); it follows the rail while open;
   - opening Bookmarks or Recordings closes it.
   - Markdown dialect in `guide.ts` (title, `##` sections flowed into CSS columns, lists, tables, bold/italic/code, links; `![caption](diagram/name)` inlines `guides/diagrams/name.svg`, theme colours via `currentColor` and `--c`; `tune:27.385/lsb` tunes and closes, `band:iss` opens that entry, `https://` goes to `open_link`).
+  - `## Heading {ships}` ties a section to a band view: About opened from that view puts those sections right after the lead (issue "Marine guide says nothing about the Ships tab" (#100), owner's pick 2026-12-22). Only the Marine guide uses it.
+  - `diagrams/ship-marks.svg` copies the shapes, colours and words of `lib/ships.ts`; `guide.test.ts` fails when they differ.
   - `guide.test.ts` holds the rail entry list, renders every guide and checks every diagram is used.
   - Facts fetched 2026-11-05 from eCFR/Cornell 47 CFR Parts 15, 80, 87, 90, 95, 97, ARRL band plans, weather.gov, 14 CFR 91.225;
   - every source named in a guide is a link (owner's rule 2026-11-05), CFR ones to Cornell's LII mirror because eCFR and fcc.gov refuse scripted fetches, so only Cornell's could be checked;

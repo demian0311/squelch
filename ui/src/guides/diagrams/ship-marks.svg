@@ -1,0 +1,10 @@
+<svg viewBox="0 0 320 128" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">
+  <path transform="translate(16 18)" d="M0 -12C4 -7 5 -3 5 4L5 9Q5 11 0 11Q-5 11 -5 9L-5 4C-5 -3 -4 -7 0 -12Z" fill="var(--accent)"/><text x="36" y="22">Passenger</text>
+  <path transform="translate(16 49)" d="M-4 -11L-2 -6L-2 10L-6 10L-6 -6ZM4 -11L6 -6L6 10L2 10L2 -6ZM-6 -2H6V7H-6Z" fill="var(--cyan)"/><text x="36" y="53">Fast ferry</text>
+  <path transform="translate(16 80)" d="M0 -12L5 -5L5 11L-5 11L-5 -5Z" fill="var(--green)"/><text x="36" y="84">Cargo</text>
+  <path transform="translate(16 111)" d="M0 -12C5 -6 5 -4 5 0L5 11L-5 11L-5 0C-5 -4 -5 -6 0 -12Z" fill="var(--red)"/><text x="36" y="115">Tanker</text>
+  <path transform="translate(176 18)" d="M0 -10C3 -5 3 3 2 9L-2 9C-3 3 -3 -5 0 -10Z" fill="#a585c9"/><text x="196" y="22">Sailing or pleasure</text>
+  <path transform="translate(176 49)" d="M0 -8C3 -4 3 2 3 7L-3 7C-3 2 -3 -4 0 -8Z" fill="var(--orange)"/><text x="196" y="53">Fishing</text>
+  <path transform="translate(176 80)" d="M0 -10C4 -6 4 0 4 8L-4 8C-4 0 -4 -6 0 -10Z" fill="var(--fg-dim)"/><text x="196" y="84">Other</text>
+  <path transform="translate(176 111)" d="M0 -9L6 8L-6 8Z" fill="none" stroke="var(--fg-dim)" stroke-width="1.6"/><text x="196" y="115">Not said yet</text>
+</svg>

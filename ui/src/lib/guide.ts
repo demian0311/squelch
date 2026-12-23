@@ -3,6 +3,7 @@
 // known): `#` title, `##` sections, paragraphs, `-` lists, `|` tables, **bold**, *italic*, `code`, [links](url) and
 // `![caption](diagram/name)` for an SVG from `ui/src/guides/diagrams/`. A link to `tune:27.185` or `tune:27.385/lsb`
 // tunes, `band:iss` opens that rail entry, `https://` opens the browser; the screen handles the clicks.
+// `## Heading {ships}` ties a section to a view of the band: opened from that view, its sections come first.
 
 import { EMS_IDS } from './ems';
 
@@ -65,11 +66,14 @@ const cells = (line: string) =>
     .split('|')
     .map((c) => c.trim());
 
-/** Renders a guide. Unknown diagram names throw, so a test catches a typo before a user sees a hole. */
-export function renderGuide(md: string): Guide {
+/** Renders a guide, the sections tied to `view` right after the lead. Unknown diagram names throw, so a test catches a typo before a user sees a hole. */
+export function renderGuide(md: string, view: string | null = null): Guide {
   const lines = md.replace(/\r/g, '').split('\n');
   let title = '';
-  const out: string[] = [];
+  const lead: string[] = [];
+  const first: string[] = [];
+  const rest: string[] = [];
+  let out = lead; // where the open section goes
   let open = false; // inside a <section>
   let i = 0;
   const closeSection = () => {
@@ -89,7 +93,9 @@ export function renderGuide(md: string): Guide {
     }
     if (line.startsWith('## ')) {
       closeSection();
-      out.push(`<section><h2>${inline(line.slice(3).trim())}</h2>`);
+      const [, heading, tied] = /^## (.*?)(?:\s*\{([\w-]+)\})?\s*$/.exec(line)!;
+      out = tied && tied === view ? first : rest;
+      out.push(`<section><h2>${inline(heading.trim())}</h2>`);
       open = true;
       i++;
       continue;
@@ -129,10 +135,10 @@ export function renderGuide(md: string): Guide {
     out.push(`<p>${inline(para.join(' '))}</p>`);
   }
   closeSection();
-  return { title, html: out.join('') };
+  return { title, html: [...lead, ...first, ...rest].join('') };
 }
 
-export function guide(id: string): Guide | null {
+export function guide(id: string, view: string | null = null): Guide | null {
   const md = GUIDES[id];
-  return md ? renderGuide(md) : null;
+  return md ? renderGuide(md, view) : null;
 }
