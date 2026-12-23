@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupHue, rampGradient, resolve, waterfallStops } from './theme';
+import { chartColours, contrast, groupHue, LAND_CONTRAST, rampGradient, resolve, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -16,6 +16,20 @@ describe('groupHue', () => {
   });
   it('falls back to the accent with no group', () => {
     expect(groupHue(t, undefined, [])).toBe(t.accent);
+  });
+});
+
+describe('chartColours', () => {
+  it('keeps land and water apart in dark, washed-out and light themes', () => {
+    const themes = [
+      t,
+      resolve({ background: '#4a4a4a', darker_background: '#444444', light_foreground: '#777777', yellow: '#807a60', blue: '#8899aa' } as never),
+      resolve({ mode: 'light', background: '#fafafa', darker_background: '#e8e8e8', light_foreground: '#606060', yellow: '#b58900', blue: '#268bd2', bright_foreground: '#101010' } as never),
+    ];
+    for (const x of themes) {
+      const c = chartColours(x);
+      expect(contrast(c.land, c.water)).toBeGreaterThanOrEqual(LAND_CONTRAST);
+    }
   });
 });
 

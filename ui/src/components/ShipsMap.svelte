@@ -188,6 +188,10 @@
 
 {#snippet ground(list: Piece[])}
   {#each list as p (p.id)}<rect width={p.units} height={p.units} transform={place(p)} class="earth" />{/each}
+  <!-- the shoreline lies under the water, so only its land side shows, and is cut at the box, so the box's own edge does not -->
+  {#each list as p (p.id)}
+    <g transform={place(p)}><svg width={p.units} height={p.units} class="cut"><path d={p.water} class="shore" /></svg></g>
+  {/each}
   {#each list as p (p.id)}
     <g transform={place(p)}>
       <path d={p.water} class="water" />
@@ -259,27 +263,26 @@
 {#if rough}<p class="note">Rough coastline: no harbour map saved here. Settings can save ports before a trip.</p>{/if}
 
 <style>
-  svg {
+  svg:not(.cut) {
     display: block;
     width: 100%;
     height: 100%;
-    /* land and water at least 2:1 apart: the owner could not tell them apart at 1.05:1 (2026-12-22) */
-    --water: color-mix(in srgb, var(--accent) 9%, var(--bg-darker));
-    --earth: color-mix(in srgb, var(--fg-dim) 32%, var(--bg-light));
-    --built: color-mix(in srgb, var(--fg-dim) 78%, var(--bg-light));
-    background: var(--water);
+    background: var(--map-water);
     cursor: grab;
     touch-action: none;
     user-select: none;
+  }
+  .cut {
+    overflow: hidden;
   }
   svg.dragging {
     cursor: grabbing;
   }
   .land {
-    fill: var(--earth);
+    fill: var(--map-land);
     fill-rule: evenodd;
-    stroke: var(--built);
-    stroke-width: 1;
+    stroke: var(--map-shore);
+    stroke-width: 1.2;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
@@ -289,35 +292,49 @@
     stroke-dasharray: 3 4;
   }
   .earth {
-    fill: var(--earth);
+    fill: var(--map-land);
     shape-rendering: crispEdges;
   }
+  .shore {
+    fill: none;
+    stroke: var(--map-shore);
+    stroke-width: 4;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  /* the thin stroke hides the hairline where two boxes of water meet */
   .water {
-    fill: var(--water);
+    fill: var(--map-water);
     fill-rule: evenodd;
+    stroke: var(--map-water);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
   }
   .road {
     fill: none;
-    stroke: color-mix(in srgb, var(--fg-dim) 58%, var(--bg-light));
+    stroke: var(--map-road);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
   .pier {
-    fill: var(--built);
+    fill: var(--map-shore);
   }
   .note {
     position: absolute;
     left: 10px;
     bottom: 10px;
     margin: 0;
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--bg-darker) 75%, transparent);
     font-size: 12px;
-    color: var(--fg-dim);
+    color: var(--fg);
     pointer-events: none;
   }
   .ring .line {
     fill: none;
-    stroke: var(--accent);
-    stroke-opacity: 0.35;
+    stroke: var(--fg-bright);
+    stroke-opacity: 0.45;
     stroke-width: 1;
     stroke-dasharray: 4 4;
     vector-effect: non-scaling-stroke;
@@ -334,7 +351,7 @@
     vector-effect: non-scaling-stroke;
   }
   .ring text {
-    fill: var(--accent);
+    fill: var(--fg-bright);
     paint-order: stroke;
     stroke: var(--bg-darker);
     stroke-width: 4;
@@ -352,7 +369,7 @@
     cursor: pointer;
   }
   .hull {
-    fill: var(--hull);
+    fill: color-mix(in srgb, var(--hull) 75%, var(--fg-bright));
     stroke: var(--bg-darker);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
@@ -401,9 +418,11 @@
     position: absolute;
     right: 6px;
     top: 4px;
+    padding: 1px 6px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--bg-darker) 60%, transparent);
     font-size: 10px;
-    color: var(--fg-dim);
-    opacity: 0.7;
+    color: var(--fg);
     pointer-events: none;
   }
 </style>

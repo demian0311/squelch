@@ -48,6 +48,7 @@
   <path d={land} class="land" />
   <g class="live" class:faded={pass !== null}>
     {#if reach}<path d={reach} class="reach" />{/if}
+    <path d={past + ahead} class="casing" />
     <path d={past} class="past" />
     <path d={ahead} class="ahead" />
     {#if here}
@@ -59,6 +60,7 @@
     <g style:--pass={colour}>
       <path d={passReach} class="passreach" />
       <path d={passAround} class="passaround" />
+      <path d={passUp} class="casing" />
       <path d={passUp} class="passup" />
       <circle cx={peak.lon + 180} cy={90 - peak.lat} r={1.6 * k} class="peak" />
       {#each passEnds as e, i (i)}
@@ -76,10 +78,10 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    background: var(--map-water);
   }
   .sea {
-    fill: var(--bg-darker);
+    fill: var(--map-water);
   }
   .grid {
     stroke: var(--muted);
@@ -88,9 +90,17 @@
     opacity: 0.5;
   }
   .land {
-    fill: var(--bg-light);
-    stroke: var(--muted);
+    fill: var(--map-land);
+    stroke: var(--map-shore);
     stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  /* a dark edge, so a coloured line reads on land and on water */
+  .casing {
+    fill: none;
+    stroke: var(--bg-darker);
+    stroke-opacity: 0.45;
+    stroke-width: 4;
     vector-effect: non-scaling-stroke;
   }
   .reach {
@@ -103,15 +113,15 @@
   .past,
   .ahead {
     fill: none;
-    stroke: var(--accent);
-    stroke-width: 1.5;
+    stroke: color-mix(in srgb, var(--accent) 55%, var(--fg-bright));
+    stroke-width: 2;
     vector-effect: non-scaling-stroke;
   }
   .ahead {
     stroke-dasharray: 6 4;
   }
   .past {
-    opacity: 0.45;
+    opacity: 0.6;
   }
   .site {
     fill: var(--yellow);
@@ -128,6 +138,11 @@
   .label {
     fill: var(--fg-bright);
     font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--bg-darker);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
   .live.faded {
     opacity: 0.3;
@@ -161,6 +176,11 @@
     vector-effect: non-scaling-stroke;
   }
   .end {
-    fill: var(--fg-dim);
+    fill: var(--fg-bright);
+    paint-order: stroke;
+    stroke: var(--bg-darker);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
 </style>

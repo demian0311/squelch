@@ -47,6 +47,31 @@ export function mix(a: string, b: string, t: number): string {
 const GROUP_HUES: Record<string, keyof Theme> = { listen: 'blue', safety: 'red', ham: 'green', data: 'orange', space: 'magenta' };
 const SPARE_HUES: (keyof Theme)[] = ['cyan', 'yellow', 'blue', 'green', 'orange', 'magenta', 'red'];
 
+function luminance(hex: string): number {
+  const [r, g, b] = rgb(hex).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** WCAG contrast of two colours, 1 (the same) to 21. */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** Land against water is never less than this, whatever the theme. */
+export const LAND_CONTRAST = 3;
+
+/** The night chart of the Ships and world maps: blue water, sand land, a pale shoreline (issue #101). */
+export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
+  const water = mix(t.darker_background, t.blue, 0.3);
+  const sand = mix(t.light_foreground, t.yellow, 0.45);
+  const base = mix(t.background, sand, 0.72);
+  // a theme with too little between the two: land goes on towards the far end until it stands off
+  const end = t.mode === 'light' ? '#000000' : '#ffffff';
+  let land = base;
+  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) land = mix(base, end, k);
+  return { water, land, shore: mix(t.bright_foreground, t.yellow, 0.4), road: mix(land, t.darker_background, 0.55) };
+}
+
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
 export function groupHue(t: Theme, groupId: string | undefined, groupIds: string[]): string {
   if (!groupId) return t.accent;
@@ -87,6 +112,7 @@ export function lut(stops: string[]): Uint8ClampedArray {
 
 export function apply(t: Theme) {
   const r = document.documentElement.style;
+  const chart = chartColours(t);
   const v: Record<string, string> = {
     '--bg': t.background,
     '--bg-dark': t.dark_background,
@@ -105,6 +131,10 @@ export function apply(t: Theme) {
     '--magenta': t.magenta,
     '--cyan': t.cyan,
     '--red': t.red,
+    '--map-water': chart.water,
+    '--map-land': chart.land,
+    '--map-shore': chart.shore,
+    '--map-road': chart.road,
   };
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val);
   r.setProperty('color-scheme', t.mode === 'light' ? 'light' : 'dark');

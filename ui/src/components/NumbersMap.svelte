@@ -48,7 +48,7 @@
 <svg viewBox={view} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Where number stations transmit from">
   <rect x="0" y="0" width="360" height="180" class="sea" />
   <path d={land} class="land" />
-  {#each lines as d, i (i)}<path {d} class="line" />{/each}
+  {#each lines as d, i (i)}<path {d} class="casing" /><path {d} class="line" />{/each}
   {#each dots as { s, air } (key(s))}
     <circle cx={s.lon + 180} cy={90 - s.lat} r={3 * k} class={air ? 'air' : 'next'} />
     <text x={s.lon + 180 + 4 * k} y={90 - s.lat + 1.5 * k} font-size={5 * k}>{s.name}</text>
@@ -61,20 +61,35 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    background: var(--map-water);
   }
   .sea {
-    fill: var(--bg-darker);
+    fill: var(--map-water);
   }
   .land {
-    fill: color-mix(in srgb, var(--fg-dim) 18%, var(--bg-darker));
-    stroke: none;
+    fill: var(--map-land);
+    stroke: var(--map-shore);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  /* a dark edge, so a coloured line reads on land and on water */
+  .casing {
+    fill: none;
+    stroke: var(--bg-darker);
+    stroke-opacity: 0.45;
+    stroke-width: 4;
+    vector-effect: non-scaling-stroke;
+  }
+  circle {
+    stroke: var(--bg-darker);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
   }
   .line {
     fill: none;
     stroke: var(--red);
-    stroke-width: 1.2;
-    stroke-dasharray: 2 1.5;
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
     vector-effect: non-scaling-stroke;
   }
   .air {
@@ -87,6 +102,11 @@
     fill: var(--green);
   }
   text {
-    fill: var(--fg);
+    fill: var(--fg-bright);
+    paint-order: stroke;
+    stroke: var(--bg-darker);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
 </style>

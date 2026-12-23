@@ -182,6 +182,7 @@
   <path d={states} class="state" />
   <!-- arcs under every square and card -->
   {#each back as m (m.s.call)}
+    <path d={arcPath(m.mid, { x: 0, y: 0 })} class="casing" style:opacity={look(m, 0.6)} />
     <path d={arcPath(m.mid, { x: 0, y: 0 })} class="arc" class:sel={m.s.call === picked} class:hot={hot?.has(m.s.call)} style:stroke={m.colour} style:opacity={look(m, 0.6)} />
   {/each}
   {#each marks as m (m.s.call)}
@@ -251,7 +252,7 @@
     cursor: grabbing;
   }
   .sea {
-    fill: var(--bg-darker);
+    fill: var(--map-water);
     stroke: var(--muted);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
@@ -264,22 +265,30 @@
     opacity: 0.35;
   }
   .land {
-    fill: var(--bg-light);
-    stroke: var(--muted);
+    fill: var(--map-land);
+    stroke: var(--map-shore);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
   .state {
     fill: none;
-    stroke: var(--muted);
+    stroke: var(--map-road);
     stroke-width: 0.6;
     vector-effect: non-scaling-stroke;
     opacity: 0.6;
   }
+  /* a dark edge, so a coloured line reads on land and on water */
+  .casing {
+    fill: none;
+    stroke: var(--bg-darker);
+    stroke-opacity: 0.5;
+    stroke-width: 3.2;
+    vector-effect: non-scaling-stroke;
+  }
   .arc {
     fill: none;
     stroke: var(--fg-dim);
-    stroke-width: 1.2;
+    stroke-width: 1.8;
     vector-effect: non-scaling-stroke;
   }
   .arc.hot {
