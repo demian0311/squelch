@@ -261,7 +261,10 @@
     display: block;
     width: 100%;
     height: 100%;
-    --water: color-mix(in srgb, var(--accent) 16%, var(--bg-darker));
+    /* land and water at least 2:1 apart: the owner could not tell them apart at 1.05:1 (2026-12-22) */
+    --water: color-mix(in srgb, var(--accent) 9%, var(--bg-darker));
+    --earth: color-mix(in srgb, var(--fg-dim) 32%, var(--bg-light));
+    --built: color-mix(in srgb, var(--fg-dim) 78%, var(--bg-light));
     background: var(--water);
     cursor: grab;
     touch-action: none;
@@ -271,9 +274,9 @@
     cursor: grabbing;
   }
   .land {
-    fill: var(--bg-light);
+    fill: var(--earth);
     fill-rule: evenodd;
-    stroke: var(--muted);
+    stroke: var(--built);
     stroke-width: 1;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -284,7 +287,7 @@
     stroke-dasharray: 3 4;
   }
   .earth {
-    fill: var(--bg-light);
+    fill: var(--earth);
     shape-rendering: crispEdges;
   }
   .water {
@@ -293,12 +296,12 @@
   }
   .road {
     fill: none;
-    stroke: var(--muted);
+    stroke: color-mix(in srgb, var(--fg-dim) 58%, var(--bg-light));
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
   .pier {
-    fill: color-mix(in srgb, var(--muted) 70%, var(--bg-light));
+    fill: var(--built);
   }
   .note {
     position: absolute;
@@ -353,9 +356,9 @@
     vector-effect: non-scaling-stroke;
   }
   .hull.grey {
-    fill: none;
-    stroke: var(--hull);
-    stroke-width: 1.6;
+    fill: var(--bg-darker);
+    stroke: var(--fg-bright);
+    stroke-width: 1.8;
   }
   .own .hull {
     fill: var(--yellow);

@@ -45,6 +45,8 @@
 - Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.
 - Three layers, `lib/harbour.ts` and `lib/coast.ts`: the ports in the app over fetched tiles over the world coastline. All but the last are drawn up to `DETAIL_HALF_KM`.
 - Ports in the app: `ui/src/lib/harbours/<port>.json` (index in `index.json`), written by `ui/scripts/harbours.py` from OpenStreetMap through Overpass, ODbL. Add a port to `PORTS` there and run it. Each is a box `HALF_KM` each way and loads on its own.
+- Owner, 2026-12-22: the first colours were hard to see. Land against water was 1.03:1; `--earth` and `--water` in `ShipsMap.svelte` are now 2.1:1 in the default theme, piers 2.3:1 on land.
+- Regional files (`--pbf`) are the way round a busy Overpass; an island can be in two (St Maarten), so give them in one run. Look at every new port drawn: a missing half shows as open sea.
 - Overpass, 2026-12-22: the main server answered 502 "at capacity" most of the time; the kumi.systems and private.coffee mirrors answered 200 with an error page (no database). The script keeps each raw answer, so run it again for the rest.
 - Elsewhere: OpenFreeMap vector tiles (`crates/radio/src/harbour.rs`), zoom 14 close in and 12 farther out, fetched only for what the map shows and kept in `harbour-tiles/` in the state folder, not the cache folder (macOS may empty that).
 - OpenFreeMap's terms (read 2026-12-22): no bulk collecting, 4 requests at once, own User-Agent. So its tiles are never bundled.
