@@ -3,10 +3,10 @@
   // Mockup 2026-12-17 (layout 1), issue "Ships near you" (#81).
   import type { Snippet } from 'svelte';
   import * as api from '../lib/api';
-  import type { Ship, ShipDay, ShipSeen } from '../lib/api';
+  import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Refused, type Tape } from '../lib/ships';
+  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, infoFacts, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Family, type Refused, type Tape } from '../lib/ships';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
@@ -50,16 +50,57 @@
   let clockMs = $derived(Math.ceil(now / STEP_S) * STEP_S * 1000);
 
   let tab = $state<'near' | 'earlier'>('near');
+  let days = $state.raw<ShipDay[]>([]);
   let pickMmsi = $state<number | null>(null);
   let list_el = $state<HTMLElement | undefined>();
 
-  let ships = $derived(heard.filter((s) => !isStation(s.mmsi)));
+  // names from the FCC's licences for the ships that have sent none, asked for when such a ship is new, and again
+  // now and then: the list may not have come yet
+  const NAMES_AGAIN_MS = 5 * 60_000;
+  let listed = $state.raw<Record<string, string>>({});
+  let nameless = $derived(
+    [...new Set([...heard, ...days.flatMap((d) => d.ships)].filter((s) => !s.name?.trim() && !isStation(s.mmsi)).map((s) => s.mmsi))].sort().join(),
+  );
+  $effect(() => {
+    if (!nameless) return;
+    const mmsis = nameless.split(',').map(Number);
+    let gone = false;
+    const ask = () => api.shipNames(mmsis).then((n) => { if (!gone) listed = n; }, () => {});
+    ask();
+    const t = setInterval(ask, NAMES_AGAIN_MS);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  });
+
+  let ships = $derived(withListed(heard.filter((s) => !isStation(s.mmsi)), listed));
   let stations = $derived(heard.filter((s) => isStation(s.mmsi)));
   let refused = $derived(refusedNow(notMine, clockMs));
   let own = $derived(onLand ? null : guessOwn(ships, refused, clockMs));
   let groups = $derived(rowGroups(shipRows(ships, own, site)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
+
+  // Wikidata's answer for the ship opened, asked once per opening
+  let info = $state.raw<ShipInfo | null>(null);
+  // Wikidata took from 0.1 to 15 s, 2026-12-22
+  let looking = $state(false);
+  $effect(() => {
+    const mmsi = pickedMmsi;
+    info = null;
+    // the simulator's and other made-up numbers have no country and are never looked up
+    const ask = mmsi !== null && flagOf(mmsi) !== null;
+    looking = ask;
+    if (mmsi === null || !ask) return;
+    let stale = false;
+    api.shipInfo(mmsi).catch(() => null).then((i) => {
+      if (stale) return;
+      info = i;
+      looking = false;
+    });
+    return () => (stale = true);
+  });
 
   function pick(mmsi: number | null) {
     pickMmsi = pickMmsi === mmsi ? null : mmsi;
@@ -75,7 +116,6 @@
   });
 
   // ── earlier days ─────────────────────────────
-  let days = $state.raw<ShipDay[]>([]);
   $effect(() => {
     if (tab !== 'earlier') return;
     const load = () => api.shipsHeard(SHIP_DAYS).then((d) => (days = d));
@@ -112,6 +152,8 @@
     // a fishing boat that is fishing says so once
     return [...new Set(words.filter((w) => !!w))].join(' · ');
   }
+  /** The facts that are words; the others are numbers, in the number face. */
+  const WORDS = new Set(['Kind', 'Going to', 'Status', 'Type', 'Owner', 'Run by', 'In service']);
   const degWord = (d: number | null) => (d === null ? null : `${Math.round(d)}°`);
   function size(s: Ship) {
     if (s.length_m === null) return null;
@@ -144,12 +186,39 @@
 
 {#snippet card(s: Ship)}
   <div class="card">
+    {#if looking}
+      <p class="looking">Looking it up in Wikidata…</p>
+    {:else if info?.known}
+      <div class="about">
+        {#if info.photo}
+          <button class="photo" onclick={() => api.openLink(info!.photo_page)} title="Photo: {info.credit}. Opens in the browser"><img src={info.photo} alt="" /></button>
+        {/if}
+        <div class="what">
+          <b>{info.name || shipName(s)}</b>
+          {#if info.about}<span>{info.about}</span>{/if}
+          <small>From Wikidata{#if info.photo && info.credit}<br />Photo: {info.credit}{/if}</small>
+        </div>
+      </div>
+      {#if infoFacts(info).length}
+        <dl class="looked">
+          {#each infoFacts(info) as [k, v] (k)}
+            <dt>{k}</dt>
+            <dd class:mono={!WORDS.has(k)}>{v}</dd>
+          {/each}
+        </dl>
+      {/if}
+    {/if}
     <dl>
       {#each facts(s) as [k, v] (k)}
         <dt>{k}</dt>
-        <dd class:mono={k !== 'Kind' && k !== 'Going to' && k !== 'Status'}>{v}</dd>
+        <dd class:mono={!WORDS.has(k)}>{v}</dd>
       {/each}
     </dl>
+    <div class="links">
+      {#each shipLinks(s.mmsi, info) as l (l.label)}
+        <button class="linkish" onclick={() => api.openLink(l.url)} title="Opens in the browser">{l.label}<Icon name="external" size={16} /></button>
+      {/each}
+    </div>
     {#if refused.has(s.mmsi)}
       <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
     {/if}
@@ -176,7 +245,7 @@
         {#if own}
           <div class="own guess">
             <Icon name="anchor" size={16} />
-            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim()}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
+            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
             <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
             <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
           </div>
@@ -201,7 +270,7 @@
             {@const f = shipFamily(s.ship_type)}
             <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
               {@render glyph(f, 22)}
-              <b>{shipName(s)}{#if !s.name?.trim()}<span class="later">&nbsp;· no name yet</span>{/if}</b>
+              <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
               <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
               <small class="line">
                 <span>{doing(s)}</span>
@@ -225,7 +294,7 @@
             {@const f = shipFamily(s.ship_type)}
             <div class="row seen">
               {@render glyph(f, 22)}
-              <b>{shipName(s)}</b>
+              <b>{shipName({ ...s, listed: listed[s.mmsi] })}</b>
               <span class="r mono">{clock(s.first_ms)}</span>
               <small class="line"><span>{seenLine(s)}</span></small>
             </div>
@@ -475,6 +544,67 @@
     padding: 6px 14px 12px;
     background: var(--bg-light);
     border-bottom: 1px solid var(--bg-light);
+  }
+  .about {
+    display: flex;
+    gap: 12px;
+    margin: 4px 0 10px;
+  }
+  .photo {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .photo img {
+    display: block;
+    width: 150px;
+    max-height: 120px;
+    object-fit: cover;
+    border-radius: var(--r-sm);
+  }
+  .what {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    min-width: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .looking {
+    margin: 4px 0 10px;
+    font-size: 13px;
+    color: var(--fg-dim);
+  }
+  .looked {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--muted);
+  }
+  .what small {
+    font-size: 11.5px;
+    color: var(--fg-dim);
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 8px;
+  }
+  .links:empty {
+    display: none;
+  }
+  .linkish {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 13px;
+    cursor: pointer;
   }
   dl {
     display: grid;

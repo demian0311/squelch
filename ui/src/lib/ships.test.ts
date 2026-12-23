@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, SIZE_SCALE, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ANSWER_MS, SIZE_SCALE, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -275,5 +275,29 @@ describe('frameShips', () => {
   });
   it('shortens the line ahead close in', () => {
     expect([aheadMinutes(1), aheadMinutes(30)]).toEqual([2, 10]);
+  });
+});
+
+describe('what public sources add', () => {
+  const info = { known: true, name: 'Coral Tide', about: '', kind: 'cruise ship', owner: 'Tide Lines', operator: 'Tide Lines', since: '2009', imo: '', page: 'https://en.wikipedia.org/wiki/X', photo: null, credit: '', photo_page: '' };
+
+  it('names a ship from its licence only until it sends a name', () => {
+    const [a, b, c] = [ship({ mmsi: 367_000_001, name: null }), ship({ mmsi: 367_000_002, name: 'SENT' }), ship({ mmsi: 367_000_003, name: null })];
+    const out = withListed([a, b, c], { '367000001': 'LICENSED', '367000002': 'OTHER' });
+    expect(out.map(shipName)).toEqual(['LICENSED', 'SENT', 'US ship']);
+    expect(out[1]).toBe(b);
+    expect(out[2]).toBe(c);
+  });
+  it('says an owner that runs the ship once and leaves out what is not known', () => {
+    expect(infoFacts(info)).toEqual([['Type', 'cruise ship'], ['Owner', 'Tide Lines'], ['In service', 'since 2009']]);
+    expect(infoFacts({ ...info, about: 'Cruise ship built in 2009' }).map(([k]) => k)).toEqual(['Owner', 'In service']);
+    expect(infoFacts({ ...info, kind: 'ship' }).map(([k]) => k)).toEqual(['Owner', 'In service']);
+    expect(infoFacts({ ...info, known: false })).toEqual([]);
+    expect(infoFacts(null)).toEqual([]);
+  });
+  it('links to the article it has, and to nothing for a made-up ship', () => {
+    expect(shipLinks(367_000_001, info).map((l) => l.label)).toEqual(['Wikipedia', 'VesselFinder']);
+    expect(shipLinks(367_000_001, null).map((l) => l.label)).toEqual(['VesselFinder']);
+    expect(shipLinks(999_000_101, null)).toEqual([]);
   });
 });

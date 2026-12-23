@@ -375,7 +375,10 @@ export interface Meters {
 /** A ship heard on AIS, as it stands: every field is what it last said, null until it says it. */
 export interface Ship {
   mmsi: number;
+  /** what the ship sent */
   name: string | null;
+  /** the name on its FCC licence, put on by the page while the ship has sent none */
+  listed?: string;
   callsign: string | null;
   /** AIS ship type, 1-99: 60s passenger, 70s cargo, 80s tanker. */
   ship_type: number | null;
@@ -756,6 +759,28 @@ export interface PlaneInfo {
   photo: string | null;
 }
 export const planeInfo = (icao: string) => invoke<PlaneInfo | null>('plane_info', { icao });
+/** The names of US ships by MMSI, from the FCC's licences; a ship it does not know is left out. */
+export const shipNames = (mmsis: number[]) => invoke<Record<string, string>>('ship_names', { mmsis });
+/** What Wikidata knows about one ship. */
+export interface ShipInfo {
+  known: boolean;
+  name: string;
+  about: string;
+  kind: string;
+  owner: string;
+  operator: string;
+  /** the year it entered service */
+  since: string;
+  imo: string;
+  /** its Wikipedia article, else its Wikidata page */
+  page: string;
+  photo: string | null;
+  /** the photo's author and licence, and its page */
+  credit: string;
+  photo_page: string;
+}
+/** Null when offline and never asked before. */
+export const shipInfo = (mmsi: number) => invoke<ShipInfo | null>('ship_info', { mmsi });
 /** What the FCC licence record says about a US amateur call. */
 export interface CallInfo {
   known: boolean;

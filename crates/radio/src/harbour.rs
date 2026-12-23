@@ -26,8 +26,12 @@ static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
 const PORTS: &str = "https://raw.githubusercontent.com/demian0311/squelch/main/data/harbours.json";
 
 /// Beside the logs, not in the cache folder: macOS may empty a cache, and at sea it cannot be filled again.
+pub(crate) fn state_dir() -> Option<PathBuf> {
+    Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join("squelch"))
+}
+
 fn dir() -> Option<PathBuf> {
-    Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join("squelch").join("harbour-tiles"))
+    Some(state_dir()?.join("harbour-tiles"))
 }
 
 fn curl(url: &str) -> Result<Vec<u8>> {

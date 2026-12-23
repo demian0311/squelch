@@ -44,6 +44,18 @@
 - Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.
 - No hover card on a ship: it repeated the label (owner, 2026-12-22).
 
+## Look-ups (`crates/radio/src/shipinfo.rs`, 2026-12-22, issue "Ships: the card says nothing beyond what the ship sends" (#103))
+- Owner, 2026-12-22: names offline from the FCC, photo and facts from Wikidata when a ship is opened.
+- Names: `data/ship-names.txt`, MMSI and ship name from active FCC ship licences, US ships only. `ui/scripts/shipnames.py` writes it; a push updates every app. Never add the licence holder: many are private people.
+- The app fetches it from the main branch when the Ships screen first has a nameless ship, and with the harbour maps in Settings. Kept in the state folder, refetched after `NAMES_FRESH`, an old copy still answers.
+- An FCC name (`Ship.listed`, `withListed`) shows only until the ship sends its own, and the row says "FCC licence". It can be the legal name: A Shortfall of Gravitas is MARMAC 302.
+- An MMSI is reused: 368456000 was tug PACIFIC VICTORY, now BOB. The script takes the newest active licence.
+- Wikidata: SPARQL, `wdt:P587` is the MMSI; 38,450 ships have one, 8,687 with a picture (2026-12-22). Answers are kept in `ship-info/` in the state folder for `INFO_FRESH`, "unknown" too; offline an old one still shows.
+- Wikidata answers in 0.1 to 15 s (9 asked, 2026-12-22), so the card says it is looking. It answers 403 to a bare `curl` User-Agent.
+- Wikidata can be wrong: it says the US Navy runs USCGC Vigilant. So its facts stand apart from what the ship sent, under "From Wikidata".
+- Photos are on Wikimedia Commons under many licences, so author and licence are always shown.
+- Not usable: Coast Guard PSIX refused the query, MarineTraffic and VesselFinder answer 403 to scripts. VesselFinder is a link only.
+
 ## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))
 - Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.
 - Three layers, `lib/harbour.ts` and `lib/coast.ts`: downloaded ports over fetched tiles over the world coastline. All but the last are drawn up to `DETAIL_HALF_KM`.

@@ -1,6 +1,6 @@
 // Ships heard on AIS: what family a ship is, how big it draws, where it will be soon, which ship is ours, and the rows.
 // Pure logic for ShipsMap and ShipsScreen. Mockup 2026-12-17, issue "Ships near you" (#81).
-import type { Ship } from './api';
+import type { Ship, ShipInfo } from './api';
 import type { MapLimits, MapView } from './mapview';
 import mids from './mids.json';
 import { kmBetween } from './repeaters';
@@ -172,10 +172,34 @@ const MIDS: Record<string, string> = mids;
 /** The country a ship is registered in: the first three digits of its MMSI (`mids.json`, from the ITU's table by way of Wikipedia). */
 export const flagOf = (mmsi: number): string | null => (mmsi >= 200_000_000 && mmsi < 800_000_000 ? (MIDS[String(mmsi).slice(0, 3)] ?? null) : null);
 
-/** The name, else what the MMSI tells: "US ship". */
-export function shipName(s: Pick<Ship, 'name' | 'mmsi'>): string {
+/** Ships that have sent no name get the one on their FCC licence; a ship that needs none stays the same object. */
+export const withListed = (ships: Ship[], listed: Record<string, string>): Ship[] =>
+  ships.map((s) => (s.name?.trim() || !listed[s.mmsi] ? s : { ...s, listed: listed[s.mmsi] }));
+
+/** The name it sent, else the one on its licence, else what the MMSI tells: "US ship". */
+export function shipName(s: Pick<Ship, 'name' | 'mmsi' | 'listed'>): string {
   const flag = flagOf(s.mmsi);
-  return s.name?.trim() || (flag ? `${flag} ship` : `MMSI ${s.mmsi}`);
+  return s.name?.trim() || s.listed || (flag ? `${flag} ship` : `MMSI ${s.mmsi}`);
+}
+
+/** Where to read more about a ship in the browser. */
+export function shipLinks(mmsi: number, info: Pick<ShipInfo, 'known' | 'page'> | null): { label: string; url: string }[] {
+  const page = info?.known && info.page ? [{ label: info.page.includes('wikipedia.org') ? 'Wikipedia' : 'Wikidata', url: info.page }] : [];
+  return flagOf(mmsi) ? [...page, { label: 'VesselFinder', url: `https://www.vesselfinder.com/vessels/details/${mmsi}` }] : page;
+}
+
+/** What Wikidata adds to a ship's card, in words; a run by its owner says so once. */
+export function infoFacts(i: ShipInfo | null): [string, string][] {
+  if (!i?.known) return [];
+  const f: [string, string][] = [
+    // "ship" says nothing, and the line above the facts often says the type already
+    ['Type', /^(ship|vessel)$/i.test(i.kind) || i.about.toLowerCase().includes(i.kind.toLowerCase()) ? '' : i.kind],
+    ['Owner', i.owner],
+    ['Run by', i.operator === i.owner ? '' : i.operator],
+    ['In service', i.since ? `since ${i.since}` : ''],
+    ['IMO', i.imo],
+  ];
+  return f.filter(([, v]) => v);
 }
 
 const STATUS_WORD: Record<number, string> = { 0: 'Under way', 1: 'At anchor', 2: 'Not under command', 3: 'Restricted', 4: 'Held by draught', 5: 'Moored', 6: 'Aground', 7: 'Fishing', 8: 'Sailing' };

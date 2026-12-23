@@ -174,6 +174,8 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "air_tracks" => out(block_on(crate::air_tracks(get(a, "sinceMs")?))),
         "air_messages" => out(block_on(crate::air_messages(get(a, "days")?, get(a, "max")?))),
         "plane_info" => out(block_on(crate::plane_info(get(a, "icao")?))),
+        "ship_names" => out(block_on(crate::ship_names(get(a, "mmsis")?))),
+        "ship_info" => out(block_on(crate::ship_info(get(a, "mmsi")?))),
         "call_info" => out(block_on(crate::call_info(get(a, "call")?))),
         "terrain_tile" => out(block_on(crate::terrain_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
         "harbour_tile" => out(block_on(crate::harbour_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
