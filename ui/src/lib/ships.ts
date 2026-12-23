@@ -271,8 +271,8 @@ export const NO_SHIPS: Ship[] = [];
 export function shipsSay(ships: Ship[], channels: number[]): string {
   if (!channels.length) return 'Both AIS channels are outside the capture';
   const n = ships.filter((s) => !isStation(s.mmsi)).length;
-  if (!n) return 'Listening on 161.975 and 162.025 MHz';
-  return `${n} ship${n === 1 ? '' : 's'} heard`;
+  if (!n) return 'Listening for ships (AIS)';
+  return `${n} ship${n === 1 ? '' : 's'} heard (AIS)`;
 }
 
 /** A recording of both channels, as the Ships screen's tape line says it. */

@@ -265,6 +265,9 @@ export function aircraftFacts(a: Aircraft): Fact[] {
   return facts.filter((f) => f[1]).map(([label, value]) => ({ label, value }));
 }
 
+/** Why a plane is not on the map: its position is still to come, or it only answers radar and will never send one. */
+export const noPlaceSay = (a: Pick<Aircraft, 'broadcasting'>) => (a.broadcasting ? 'no location yet' : 'answers radar only, no ADS-B');
+
 export const flightName = (f: Flight) => f.callsign ?? f.registration ?? f.icao;
 
 /** Type, top altitude, length and messages of a logged flight. */

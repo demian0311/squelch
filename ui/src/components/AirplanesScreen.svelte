@@ -4,6 +4,8 @@
   import MapSplit from './MapSplit.svelte';
   import AircraftMap from './AircraftMap.svelte';
   import Icon from './Icon.svelte';
+  import SignalLine from './SignalLine.svelte';
+  import { SIGNALS, type SignalName } from '../lib/signals';
   import { untrack } from 'svelte';
   import * as api from '../lib/api';
   import type { Snippet } from 'svelte';
@@ -11,7 +13,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
   import { airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -38,11 +40,13 @@
     onStopListening: () => void;
     onRecord: () => void;
     onSettings: () => void;
+    /** About, at the paragraph on this signal */
+    onAbout: (s: SignalName) => void;
     /** the rows' share of the width, App's own panel share: the map is the waterfall's place */
     share: number;
     onShare: (share: number, save: boolean) => void;
   }
-  let { live, messages, waterfall, trails, site, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
+  let { live, messages, waterfall, trails, site, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, onAbout, share, onShare }: Props = $props();
 
   const FLIGHT_DAYS = 60;
   const FLIGHTS_REFRESH_MS = 60_000;
@@ -323,6 +327,7 @@
         <button role="tab" aria-selected={tab === 'messages'} onclick={() => goTab('messages')} title="Messages between planes and the ground"><Icon name="msg" size={16} />Messages</button>
         <button role="tab" aria-selected={tab === 'earlier'} onclick={() => goTab('earlier')} title="Flights heard earlier"><Icon name="clock" size={16} />Earlier</button>
       </div>
+      {#if tab !== 'earlier'}<SignalLine signal={tab === 'now' ? SIGNALS.adsb : tab === 'channels' ? SIGNALS.voice : SIGNALS.acars} {onAbout} />{/if}
       <div class="scroll" bind:this={list_el}>
         {#if tab === 'now'}
           {#if pickedAirport}
@@ -362,7 +367,7 @@
                   {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{Math.round(r.a.speed_kt * MPH_PER_KT)} mph</span>{/if}
                   {#if open && r.a.heading_deg !== null}<span title={compassWord(r.a.heading_deg)}><i class="arrow" style:transform={`rotate(${Math.round(r.a.heading_deg)}deg)`}><Icon name="arrowUp" size={13} /></i>{compassLetters(r.a.heading_deg)}</span>{/if}
                   {#if open && msgCount(r.a)}<span><Icon name="msg" size={13} />{msgCount(r.a)}</span>{/if}
-                  {#if carriedIds.has(r.a.icao)}<span class="note">from before you listened</span>{:else if r.a.lat === null}<span class="note">no location yet</span>{/if}
+                  {#if carriedIds.has(r.a.icao)}<span class="note">from before you listened</span>{:else if r.a.lat === null}<span class="note">{noPlaceSay(r.a)}</span>{/if}
                 </small>
               </button>
             {#if r.a.icao === pickId}
@@ -913,6 +918,10 @@
   .line.brief .speed {
     order: 1;
     margin-left: auto;
+  }
+  /* after the speed, so a note too long for the line drops under both */
+  .line.brief .note {
+    order: 2;
   }
   .foot {
     display: flex;

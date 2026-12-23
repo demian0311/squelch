@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, pickedFirst, trackPath, trailPath } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, pickedFirst, trackPath, trailPath } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -202,5 +202,12 @@ describe('tracksToDraw', () => {
     const t = { A00001: line(TRAIL_FADE_MS / 60000 + 5) };
     expect(tracksToDraw(t, [{ icao: 'A00001' }], null, centre, now).A00001).toEqual([]);
     expect(tracksToDraw(t, [{ icao: 'A00001' }], 'A00001', centre, now).A00001).toHaveLength(1);
+  });
+});
+
+describe('noPlaceSay', () => {
+  it('tells a position still to come from one that never will', () => {
+    expect(noPlaceSay({ broadcasting: true })).toBe('no location yet');
+    expect(noPlaceSay({ broadcasting: false })).toBe('answers radar only, no ADS-B');
   });
 });

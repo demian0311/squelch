@@ -173,9 +173,9 @@ describe('words', () => {
 describe('shipsSay', () => {
   it('says what the screen is doing', () => {
     expect(shipsSay([], [])).toBe('Both AIS channels are outside the capture');
-    expect(shipsSay([], [161_975_000])).toBe('Listening on 161.975 and 162.025 MHz');
-    expect(shipsSay([ship({ mmsi: 999_000_101 })], [161_975_000])).toBe('1 ship heard');
-    expect(shipsSay([ship({ mmsi: 999_000_101 }), ship({ mmsi: 999_000_102 })], [161_975_000])).toBe('2 ships heard');
+    expect(shipsSay([], [161_975_000])).toBe('Listening for ships (AIS)');
+    expect(shipsSay([ship({ mmsi: 999_000_101 })], [161_975_000])).toBe('1 ship heard (AIS)');
+    expect(shipsSay([ship({ mmsi: 999_000_101 }), ship({ mmsi: 999_000_102 })], [161_975_000])).toBe('2 ships heard (AIS)');
   });
   it('has a stable empty list and the capture centre', () => {
     expect(NO_SHIPS).toEqual([]);
@@ -220,7 +220,7 @@ describe('what an MMSI tells', () => {
   it('tells a shore station, which is no ship', () => {
     expect(isStation(3_660_001)).toBe(true);
     expect(isStation(367_000_001)).toBe(false);
-    expect(shipsSay([ship({ mmsi: 3_660_001 }), ship({ mmsi: 367_000_001 })], [161_975_000])).toBe('1 ship heard');
+    expect(shipsSay([ship({ mmsi: 3_660_001 }), ship({ mmsi: 367_000_001 })], [161_975_000])).toBe('1 ship heard (AIS)');
   });
 });
 

@@ -8,6 +8,8 @@
 
   interface Props {
     guide: Guide;
+    /** Opens at the paragraph that starts with this, marked; else at the top. */
+    at?: string | null;
     /** The group's colour: the heading and the diagrams' accent. */
     hue: string;
     onTune: (hz: number, mode: Mode | null) => void;
@@ -15,7 +17,17 @@
     onOpen: (url: string) => void;
     onClose: () => void;
   }
-  let { guide, hue, onTune, onBand, onOpen, onClose }: Props = $props();
+  let { guide, at = null, hue, onTune, onBand, onOpen, onClose }: Props = $props();
+
+  let body = $state<HTMLElement | undefined>();
+  $effect(() => {
+    void guide;
+    if (!at || !body) return;
+    const p = [...body.querySelectorAll('p')].find((x) => x.textContent?.startsWith(at));
+    p?.classList.add('at');
+    p?.scrollIntoView({ block: 'center' });
+    return () => p?.classList.remove('at');
+  });
 
   function click(e: MouseEvent) {
     const a = (e.target as HTMLElement).closest('a[data-act]') as HTMLAnchorElement | null;
@@ -37,7 +49,7 @@
   </div>
   <!-- the links inside are the interactive parts; the handler only delegates to them -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="body" onclick={click}>{@html guide.html}</div>
+  <div class="body" bind:this={body} onclick={click}>{@html guide.html}</div>
 </section>
 
 <style>
@@ -103,6 +115,11 @@
   .body :global(section) {
     break-inside: avoid;
     margin: 0 0 14px;
+  }
+  .body :global(p.at) {
+    padding: 6px 8px;
+    border-radius: var(--r-sm);
+    background: var(--bg-light);
   }
   .body :global(.lead) {
     column-span: all;

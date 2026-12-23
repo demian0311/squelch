@@ -17,7 +17,7 @@ Every airliner says where it is on 1090 MHz and texts its airline on 130 MHz. Th
 
 ## How this radio reads it
 
-ADS-B (Automatic Dependent Surveillance–Broadcast): each plane takes its position from GPS and broadcasts it, with height, speed and callsign, about twice a second on 1090 MHz. Nothing asks it to and nothing answers. With an antenna that sees the sky, 100 miles or more.
+ADS-B (Automatic Dependent Surveillance–Broadcast): each plane takes its position from GPS and broadcasts it, with height, speed and callsign, about twice a second on 1090 MHz. Nothing asks it to and nothing answers. With an antenna that sees the sky, 100 miles or more. Some planes only answer radar and never send ADS-B: the list shows them without a place on the map.
 
 ![A plane tells everyone where it is](diagram/adsb)
 

@@ -12,6 +12,8 @@
   import MapSplit from './MapSplit.svelte';
   import MiniWaterfall from './MiniWaterfall.svelte';
   import ShipsMap from './ShipsMap.svelte';
+  import SignalLine from './SignalLine.svelte';
+  import { SIGNALS, type SignalName } from '../lib/signals';
 
   interface Props {
     /** the band's colour */
@@ -31,12 +33,14 @@
     onShare: (share: number, save: boolean) => void;
     waterfall: Snippet;
     onSeeRadio: () => void;
+    /** About, at the paragraph on this signal */
+    onAbout: (s: SignalName) => void;
     /** the recording of both channels while one runs, and where the last one went */
     tape: Tape | null;
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, onAbout, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -166,6 +170,7 @@
       <button role="tab" aria-selected={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now"><Icon name="ship" size={16} />Near</button>
       <button role="tab" aria-selected={tab === 'earlier'} onclick={() => (tab = 'earlier')} title="Ships heard on earlier days"><Icon name="clock" size={16} />Earlier</button>
     </div>
+    {#if tab === 'near'}<SignalLine signal={SIGNALS.ais} {onAbout} />{/if}
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
         {#if own}
