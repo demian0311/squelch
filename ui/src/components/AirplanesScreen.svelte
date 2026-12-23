@@ -4,8 +4,6 @@
   import MapSplit from './MapSplit.svelte';
   import AircraftMap from './AircraftMap.svelte';
   import Icon from './Icon.svelte';
-  import SignalLine from './SignalLine.svelte';
-  import { SIGNALS, type SignalName } from '../lib/signals';
   import { untrack } from 'svelte';
   import * as api from '../lib/api';
   import type { Snippet } from 'svelte';
@@ -40,13 +38,11 @@
     onStopListening: () => void;
     onRecord: () => void;
     onSettings: () => void;
-    /** About, at the paragraph on this signal */
-    onAbout: (s: SignalName) => void;
     /** the rows' share of the width, App's own panel share: the map is the waterfall's place */
     share: number;
     onShare: (share: number, save: boolean) => void;
   }
-  let { live, messages, waterfall, trails, site, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, onAbout, share, onShare }: Props = $props();
+  let { live, messages, waterfall, trails, site, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
 
   const FLIGHT_DAYS = 60;
   const FLIGHTS_REFRESH_MS = 60_000;
@@ -322,12 +318,11 @@
 {#snippet rowsCell()}
     <div class="side" class:watching={!listening}>
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'now'} onclick={() => goTab('now')} title="Planes overhead right now"><Icon name="plane" size={16} />Overhead</button>
+        <button role="tab" aria-selected={tab === 'now'} onclick={() => goTab('now')} title="Planes overhead right now, from ADS-B: each plane broadcasts its own position on 1090 MHz"><Icon name="plane" size={16} />Overhead</button>
         <button role="tab" aria-selected={tab === 'channels'} onclick={() => goTab('channels')} title="Air channels near you and every airfield's: click one to listen"><Icon name="tower" size={16} />Channels</button>
-        <button role="tab" aria-selected={tab === 'messages'} onclick={() => goTab('messages')} title="Messages between planes and the ground"><Icon name="msg" size={16} />Messages</button>
+        <button role="tab" aria-selected={tab === 'messages'} onclick={() => goTab('messages')} title="ACARS: short texts between planes and their airlines, around 130 MHz"><Icon name="msg" size={16} />Messages</button>
         <button role="tab" aria-selected={tab === 'earlier'} onclick={() => goTab('earlier')} title="Flights heard earlier"><Icon name="clock" size={16} />Earlier</button>
       </div>
-      {#if tab !== 'earlier'}<SignalLine signal={tab === 'now' ? SIGNALS.adsb : tab === 'channels' ? SIGNALS.voice : SIGNALS.acars} {onAbout} />{/if}
       <div class="scroll" bind:this={list_el}>
         {#if tab === 'now'}
           {#if pickedAirport}
@@ -486,7 +481,7 @@
               {#if openMessage === i}{@render reading(m)}{/if}
             </button>
           {:else}
-            <p class="empty">{query ? 'Nothing matches.' : 'No messages yet. Planes send them every few minutes at busy times, far fewer at night.'}</p>
+            <p class="empty">{query ? 'Nothing matches.' : 'No ACARS messages yet. Planes send them every few minutes at busy times, far fewer at night.'}</p>
           {/each}
         {:else}
           <input class="find" bind:value={flightQuery} placeholder="Find a flight" aria-label="Find a flight" />

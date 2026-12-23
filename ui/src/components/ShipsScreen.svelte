@@ -12,8 +12,6 @@
   import MapSplit from './MapSplit.svelte';
   import MiniWaterfall from './MiniWaterfall.svelte';
   import ShipsMap from './ShipsMap.svelte';
-  import SignalLine from './SignalLine.svelte';
-  import { SIGNALS, type SignalName } from '../lib/signals';
 
   interface Props {
     /** the band's colour */
@@ -33,14 +31,12 @@
     onShare: (share: number, save: boolean) => void;
     waterfall: Snippet;
     onSeeRadio: () => void;
-    /** About, at the paragraph on this signal */
-    onAbout: (s: SignalName) => void;
     /** the recording of both channels while one runs, and where the last one went */
     tape: Tape | null;
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, onAbout, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -172,7 +168,7 @@
       ['Course', degWord(s.course)],
       ['Heading', degWord(s.heading)],
       ['Status', statusWord(s.status)],
-      ['Heard', heardWord(s)],
+      ['Heard', `${heardWord(s)}, on AIS`],
     ];
     return f.filter((x): x is [string, string] => !!x[1]);
   }
@@ -236,10 +232,9 @@
 {#snippet rowsCell()}
   <div class="side" style="--hue:{hue}">
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now"><Icon name="ship" size={16} />Near</button>
+      <button role="tab" aria-selected={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now, from AIS: each ship sends its own name, position and speed"><Icon name="ship" size={16} />Near</button>
       <button role="tab" aria-selected={tab === 'earlier'} onclick={() => (tab = 'earlier')} title="Ships heard on earlier days"><Icon name="clock" size={16} />Earlier</button>
     </div>
-    {#if tab === 'near'}<SignalLine signal={SIGNALS.ais} {onAbout} />{/if}
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
         {#if own}
@@ -282,7 +277,7 @@
           {#if !own}
             <div class="empty big">
               <Icon name="ship" size={40} />
-              <p>Listening on 161.975 and 162.025 MHz · no ships yet</p>
+              <p>Listening for AIS on 161.975 and 162.025 MHz · no ships yet</p>
             </div>
           {/if}
         {/each}

@@ -38,7 +38,6 @@
   import BookmarksScreen from './components/BookmarksScreen.svelte';
   import GuideScreen from './components/GuideScreen.svelte';
   import { guide, guideFor } from './lib/guide';
-  import type { SignalName } from './lib/signals';
   import RadioList from './components/RadioList.svelte';
   import RadioScreen from './components/RadioScreen.svelte';
   import RecordingsScreen from './components/RecordingsScreen.svelte';
@@ -1423,15 +1422,6 @@
   let bookmarksOpen = $state(false);
   // the category's guide (`?`), under the top bar; it follows the rail while open
   let guideOpen = $state(false);
-  /** The start of the paragraph the guide opens at, when a list's signal line opened it. */
-  let guideAt = $state<string | null>(null);
-  $effect(() => {
-    if (!guideOpen) guideAt = null;
-  });
-  function aboutSignal(s: SignalName) {
-    guideAt = s.at;
-    guideOpen = true;
-  }
   // Your own screens, at the foot of the band list: one at a time, over the band's view, which stays as it was.
   type Yours = 'recordings' | 'bookmarks' | 'settings';
   let yours = $derived<Yours | null>(bookmarksOpen ? 'bookmarks' : recordingsOpen ? 'recordings' : settingsOpen ? 'settings' : null);
@@ -2574,7 +2564,7 @@
         </Pane>
       {/if}
       {#if planesScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={iss?.site ?? null} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onAbout={aboutSignal} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
+        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={iss?.site ?? null} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
       {#if repScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>
@@ -2613,7 +2603,7 @@
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <ShipsScreen onAbout={aboutSignal} {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />
@@ -2625,7 +2615,7 @@
         <RecordingsScreen recordings={recordingsList} playing={play} now={nowS} focus={recFocus} {hues} nameOf={recordingName} bandOf={(hz) => bandAt(plan, hz)} onPlay={(f) => api.playRecording(f)} onPause={(p) => api.playPause(p)} onSeek={(s) => api.playSeek(s)} onDelete={removeRecording} onLive={hearLive} onClose={() => (leaveRecordings())} />
       {/if}
       {#if guideOpen && guideDoc}
-        <GuideScreen guide={guideDoc} at={guideAt} {hue} onTune={(hz, m) => { tuneSaved(hz, m); guideOpen = false; }} onBand={(id) => { const b = plan.bands.find((x) => x.id === id); if (b) pickBand(b); }} onOpen={(u) => api.openLink(u)} onClose={() => (guideOpen = false)} />
+        <GuideScreen guide={guideDoc} {hue} onTune={(hz, m) => { tuneSaved(hz, m); guideOpen = false; }} onBand={(id) => { const b = plan.bands.find((x) => x.id === id); if (b) pickBand(b); }} onOpen={(u) => api.openLink(u)} onClose={() => (guideOpen = false)} />
       {/if}
       {#if bookmarksOpen}
         <BookmarksScreen plan={bookmarkPlan} {saved} {hues} {tuned} {slots} now={nowS} {wakeError} onTune={tuneBookmark} onTuneAt={(t) => tuneSaved(Math.round(t.mhz * 1e6), t.mode)} onBand={pickBand} onSave={saveBookmark} onDelete={deleteBookmark} onSlots={setSlots} onClose={() => (bookmarksOpen = false)} />
