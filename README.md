@@ -37,6 +37,14 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 - **Who the plane is talking to**: a labelled guess at the tower, approach or en-route centre, from the nearest airport and the plane's height. One click to listen. "Hear the airport" follows whichever of its channels is busy.
 - **A flight log** kept across runs: every plane heard, by day, with its track.
 
+### Ships
+
+![Ships: Port Canaveral with each ship drawn at its berth, and the card of the cruise ship Harmony of the Seas](docs/img/ships.webp)
+
+- **Ships near you** from their own broadcasts (AIS, near 162 MHz): a harbour map with each ship drawn as its kind, from cruise ships to tugs, and its name, size, speed and destination.
+- **What each ship is**: open one for its photo, type, owner and age, looked up in [Wikidata](https://www.wikidata.org/). A US ship that has not sent its name yet shows the one on its FCC licence.
+- **Works at sea**: download the cruise ports in Settings before the trip, and the map and the US ship names need no network.
+
 ### Repeaters and ham radio
 
 ![The Repeaters screen: every repeater in reach, who is on the air now, and a map](docs/img/repeaters.webp)
@@ -59,7 +67,6 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 - **EMS**: follows P25 trunked radio, the digital system most US public safety agencies use. It finds a control channel by itself, then plays each unencrypted call on its talkgroup. You can hold a talkgroup or skip one. Needs [mbelib](https://github.com/szechyjs/mbelib).
 - **Plain FM dispatch** on the 150 and 450 MHz public-safety bands, found by listening for voice-like carriers.
 - **Weather balloons**: decodes the radiosondes weather services launch twice a day (Graw DFM-06/09/17 and Vaisala RS41), with position and height.
-- **Ships near you** (AIS): a harbour map with each ship drawn as its kind, from cruise ships to tugs, and its name, size, speed and destination. Works with no network once you have downloaded the cruise ports in Settings.
 - **Gas, water and power meters near you** (SCM and SCM+ at 915 MHz): the number and reading each one broadcasts. Name your own, hide the rest.
 - **Channel boards** for CB, walkie-talkies (FRS and GMRS), MURS, marine and NOAA weather: every channel as a tile, lit while it is busy, with a history of what was on the air.
 
