@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { FAMILY_COLOUR, FAMILY_WORD, HULL, guessOwn, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Tape } from '../lib/ships';
+  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, isStation, kindWord, MIN_MOVING_KN, rowGroups, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Tape } from '../lib/ships';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
@@ -33,7 +33,7 @@
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -46,8 +46,10 @@
   let pickMmsi = $state<number | null>(null);
   let list_el = $state<HTMLElement | undefined>();
 
+  let ships = $derived(heard.filter((s) => !isStation(s.mmsi)));
+  let stations = $derived(heard.filter((s) => isStation(s.mmsi)));
   let own = $derived(guessOwn(ships, new Set(notMine), clockMs));
-  let rows = $derived(shipRows(ships, own, site));
+  let groups = $derived(rowGroups(shipRows(ships, own, site)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
 
@@ -80,12 +82,28 @@
     return new Date(`${day}T12:00:00Z`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
   const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const seenLine = (s: ShipSeen) => [FAMILY_WORD[shipFamily(s.ship_type)], s.length_m ? `${Math.round(s.length_m)} m` : null, s.destination].filter(Boolean).join(' · ');
+  const seenLine = (s: ShipSeen) => [kindWord(s.ship_type), s.length_m ? `${Math.round(s.length_m)} m` : null, s.destination].filter(Boolean).join(' · ');
 
   // ── words ─────────────────────────────
   const fix = (n: number | null, digits = 0) => (n === null ? '' : n.toFixed(digits));
   const dist = (nm: number | null) => (nm === null ? '' : `${nm < 10 ? nm.toFixed(1) : Math.round(nm)} nm`);
   const speedWord = (s: Ship) => (s.speed === null ? null : `${fix(s.speed, 1)} kn`);
+  /** What a row says under the name: what it is, then what it does. */
+  function doing(s: Ship): string {
+    const moving = (s.speed ?? 0) >= MIN_MOVING_KN;
+    const dir = s.course ?? s.heading;
+    const status = statusWord(s.status);
+    const words = [
+      kindWord(s.ship_type) ?? (s.name?.trim() || !flagOf(s.mmsi) ? null : `MMSI ${s.mmsi}`),
+      s.length_m ? `${Math.round(s.length_m)} m` : null,
+      moving ? `${speedWord(s)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
+      // "Under way" adds nothing to a speed, and is wrong for a ship that stands still
+      status && s.status !== 0 ? status : !moving && s.speed !== null ? 'Stopped' : null,
+      s.destination ? `to ${s.destination}` : null,
+    ];
+    // a fishing boat that is fishing says so once
+    return [...new Set(words.filter((w) => !!w))].join(' · ');
+  }
   const degWord = (d: number | null) => (d === null ? null : `${Math.round(d)}°`);
   function size(s: Ship) {
     if (s.length_m === null) return null;
@@ -94,7 +112,7 @@
   const heardWord = (s: Ship) => `${shortAgo(Math.max(0, (clockMs - s.last_ms) / 1000))} ago`;
   function facts(s: Ship): [string, string][] {
     const f: [string, string | null][] = [
-      ['Kind', FAMILY_WORD[shipFamily(s.ship_type)] + (s.class_b ? ' · class B' : '')],
+      ['Kind', (kindWord(s.ship_type) ?? 'Not sent yet') + (s.class_b ? ' · class B' : '')],
       ['Callsign', s.callsign],
       ['MMSI', String(s.mmsi)],
       ['Size', size(s)],
@@ -153,20 +171,21 @@
         {:else if ships.length}
           <p class="quiet">Not sure which ship you're on yet</p>
         {/if}
-        {#each rows as r (r.ship.mmsi)}
-          {@const s = r.ship}
-          {@const f = shipFamily(s.ship_type)}
-          <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
-            {@render glyph(f, 22)}
-            <b>{shipName(s)}</b>
-            <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
-            <small class="line">
-              <span>{FAMILY_WORD[f]}</span>
-              {#if speedWord(s)}<span class="mono">{speedWord(s)}</span>{/if}
-              {#if statusWord(s.status)}<span>{statusWord(s.status)}</span>{/if}
-            </small>
-          </button>
-          {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
+        {#each groups as g (g.title)}
+          <h3 class="sect">{g.title}</h3>
+          {#each g.rows as r (r.ship.mmsi)}
+            {@const s = r.ship}
+            {@const f = shipFamily(s.ship_type)}
+            <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
+              {@render glyph(f, 22)}
+              <b>{shipName(s)}{#if !s.name?.trim()}<span class="later">&nbsp;· no name yet</span>{/if}</b>
+              <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
+              <small class="line">
+                <span>{doing(s)}</span>
+              </small>
+            </button>
+            {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
+          {/each}
         {:else}
           {#if !own}
             <div class="empty big">
@@ -175,6 +194,7 @@
             </div>
           {/if}
         {/each}
+        {#if stations.length}<p class="quiet">Shore station{stations.length === 1 ? '' : 's'} heard: {stations.map(shipName).join(', ')}</p>{/if}
       {:else}
         {#each days as d (d.day)}
           <h3 class="sect">{dayWord(d.day, clockMs)}</h3>
@@ -325,7 +345,7 @@
     background: var(--bg-light);
     color: var(--fg);
   }
-  .own .later {
+  .later {
     color: var(--fg-dim);
   }
   .own .no {
@@ -372,6 +392,9 @@
   .row b {
     font-weight: 500;
     overflow-wrap: anywhere;
+  }
+  .row .later {
+    font-weight: 400;
   }
   .row .r {
     font-size: 12.5px;

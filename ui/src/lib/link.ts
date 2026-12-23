@@ -8,7 +8,7 @@ import * as remote from './served';
 export const served = typeof window !== 'undefined' && (!inApp || away() !== null);
 
 /** In the app these stay this computer's, whichever radio it uses: its colours, its browser, its cache of maps. */
-const OWN = new Set(['theme', 'open_link', 'notify', 'terrain_tile', 'ground', 'save_ground']);
+const OWN = new Set(['theme', 'open_link', 'notify', 'terrain_tile', 'harbour_tile', 'ground', 'save_ground']);
 const own = (name: string) => !served || (inApp && OWN.has(name));
 
 export const invoke = <T>(name: string, args?: Record<string, unknown>): Promise<T> => (own(name) ? tauriInvoke<T>(name, args) : (remote.call(name, args) as Promise<T>));

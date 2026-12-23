@@ -19,6 +19,7 @@ pub mod airports;
 pub mod am_list;
 pub mod fm_list;
 pub mod ft8;
+pub mod harbour;
 pub mod hd;
 pub mod iss;
 pub mod look;

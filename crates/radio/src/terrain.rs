@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 const URL: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
-const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
+pub(crate) const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
 /// Deepest zoom we ask for; the local map needs no more than about 500 m per pixel.
 pub const MAX_ZOOM: u8 = 10;
 /// Shaded maps kept: one per place and theme.
@@ -30,7 +30,7 @@ pub fn cache_path(z: u8, x: u32, y: u32) -> Option<PathBuf> {
 }
 
 /// Reads a cached file and marks it used now, so it is the last to be pruned.
-fn read_used(path: &Path) -> Option<Vec<u8>> {
+pub(crate) fn read_used(path: &Path) -> Option<Vec<u8>> {
     let data = fs::read(path).ok()?;
     if let Ok(f) = File::options().write(true).open(path) {
         let _ = f.set_modified(SystemTime::now());
@@ -46,7 +46,7 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Deletes the `.png` files under `dir` beyond the `keep` most recently used, and any unused for `max_age`.
+/// Deletes the tiles and pictures under `dir` beyond the `keep` most recently used, and any unused for `max_age`.
 pub fn prune(dir: &Path, keep: usize, max_age: Duration) {
     fn walk(dir: &Path, out: &mut Vec<(SystemTime, PathBuf)>) {
         let Ok(entries) = fs::read_dir(dir) else { return };
@@ -54,7 +54,7 @@ pub fn prune(dir: &Path, keep: usize, max_age: Duration) {
             let p = e.path();
             if p.is_dir() {
                 walk(&p, out);
-            } else if p.extension().is_some_and(|x| x == "png") {
+            } else if p.extension().is_some_and(|x| x == "png" || x == "pbf") {
                 out.push((e.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH), p));
             }
         }

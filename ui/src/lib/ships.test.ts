@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { tapeWord } from './ships';
+import { aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -160,8 +160,8 @@ describe('shipsSay', () => {
   it('says what the screen is doing', () => {
     expect(shipsSay([], [])).toBe('Both AIS channels are outside the capture');
     expect(shipsSay([], [161_975_000])).toBe('Listening on 161.975 and 162.025 MHz');
-    expect(shipsSay([ship()], [161_975_000])).toBe('1 ship heard');
-    expect(shipsSay([ship(), ship({ mmsi: 2 })], [161_975_000])).toBe('2 ships heard');
+    expect(shipsSay([ship({ mmsi: 999_000_101 })], [161_975_000])).toBe('1 ship heard');
+    expect(shipsSay([ship({ mmsi: 999_000_101 }), ship({ mmsi: 999_000_102 })], [161_975_000])).toBe('2 ships heard');
   });
   it('has a stable empty list and the capture centre', () => {
     expect(NO_SHIPS).toEqual([]);
@@ -192,5 +192,74 @@ describe('tapeWord', () => {
     expect(tapeWord({ path: '/x/a.cs16', bytes: 314_000_000, full: false }, null)).toBe('Recording the signal · 314 MB');
     expect(tapeWord({ path: '/x/a.cs16', bytes: 4e9, full: true }, null)).toBe('Recording stopped at 4.0 GB, the limit');
     expect(tapeWord(null, '/Users/me/Library/Application Support/squelch/ships/ais-2026-12-19T120000Z-162.000MHz-96k.cs16')).toBe('Saved ais-2026-12-19T120000Z-162.000MHz-96k.cs16');
+  });
+});
+
+describe('what an MMSI tells', () => {
+  it('names the flag', () => {
+    expect(flagOf(367_000_001)).toBe('US');
+    expect(flagOf(244_000_001)).toBe('Netherlands');
+    expect(flagOf(311_000_001)).toBe('Bahamas');
+    expect(flagOf(999_000_101)).toBeNull();
+    expect(shipName(ship({ mmsi: 367_000_001 }))).toBe('US ship');
+  });
+  it('tells a shore station, which is no ship', () => {
+    expect(isStation(3_660_001)).toBe(true);
+    expect(isStation(367_000_001)).toBe(false);
+    expect(shipsSay([ship({ mmsi: 3_660_001 }), ship({ mmsi: 367_000_001 })], [161_975_000])).toBe('1 ship heard');
+  });
+});
+
+describe('kindWord', () => {
+  it('names working ships, else the family, and nothing before the ship says', () => {
+    expect([52, 32, 55, 70, 99, null].map(kindWord)).toEqual(['Tug', 'Towing', 'Law enforcement', 'Cargo', 'Other', null]);
+  });
+});
+
+describe('rowGroups', () => {
+  it('splits moving, still and unplaced, and leaves out the empty', () => {
+    const rows = shipRows([ship({ mmsi: 1, speed: 6 }), ship({ mmsi: 2, speed: 0 }), ship({ mmsi: 3, lat: null, lon: null })], null, null);
+    expect(rowGroups(rows).map((g) => [g.title, g.rows.map((r) => r.ship.mmsi)])).toEqual([['Moving', [1]], ['Not moving', [2]], ['No position yet', [3]]]);
+    expect(rowGroups(rows.slice(0, 1))).toHaveLength(1);
+  });
+});
+
+describe('hullScale', () => {
+  const big = ship({ ship_type: 70, length_m: 168, beam_m: 26 });
+  it('draws true size close in: 168 m is 100 px at 1.68 m a pixel', () => {
+    const k = hullScale(big, 0.00168);
+    expect(k.true).toBe(true);
+    expect(k.y * 23).toBeCloseTo(100, 5);
+    expect(k.x * 10).toBeCloseTo(26 / 1.68, 5);
+  });
+  it('is the symbol far out and for a ship of unknown length', () => {
+    expect(hullScale(big, 0.05)).toEqual({ x: 1.4, y: 1.4, true: false });
+    expect(hullScale(ship(), 0.0001).true).toBe(false);
+  });
+});
+
+describe('frameShips', () => {
+  const lim = { nearestKm: 0.2, widestKm: 400 };
+  const quay = [{ x: -1.6, y: -1.2 }, { x: -1.4, y: -0.9 }, { x: -1, y: -0.8 }, { x: -0.8, y: -0.6 }];
+  const shows = (v: { x: number; y: number; halfKm: number }, p: { x: number; y: number }) => Math.abs(p.x - v.x) < v.halfKm && Math.abs(p.y - v.y) < v.halfKm;
+  it('frames a harbour closely, away from the site', () => {
+    const v = frameShips(quay, 1, lim);
+    expect(v.halfKm).toBeLessThan(1);
+    expect(quay.every((p) => shows(v, p))).toBe(true);
+  });
+  it('is not widened by one ship far out', () => {
+    expect(frameShips([...quay, { x: 30, y: 5 }], 1, lim).halfKm).toBeLessThan(1);
+  });
+  it('shows every ship when they are spread out at sea, and always your own', () => {
+    const sea = [{ x: 0, y: 0 }, { x: 15, y: 4 }, { x: -12, y: 9 }, { x: 6, y: -18 }];
+    expect(sea.every((p) => shows(frameShips(sea, 1, lim), p))).toBe(true);
+    expect(shows(frameShips(quay, 1, lim, { x: 9, y: 9 }), { x: 9, y: 9 })).toBe(true);
+  });
+  it('stands still while ships move a little', () => {
+    const v = frameShips(quay, 1.3, lim);
+    expect(frameShips(quay.map((p) => ({ x: p.x + 0.002, y: p.y })), 1.3, lim)).toEqual(v);
+  });
+  it('shortens the line ahead close in', () => {
+    expect([aheadMinutes(1), aheadMinutes(30)]).toEqual([2, 10]);
   });
 });

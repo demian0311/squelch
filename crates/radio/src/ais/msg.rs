@@ -83,8 +83,9 @@ fn position(b: &Bits, lon_at: usize, lat_at: usize) -> (Option<f64>, Option<f64>
     }
 }
 
+/// 1023 is "not available"; 1022 is "102.2 knots or more", which no ship does: a moored one sent it on 2026-12-22.
 fn speed(v: Option<u32>) -> Option<f32> {
-    v.filter(|&v| v < 1023).map(|v| v as f32 / 10.0)
+    v.filter(|&v| v < 1022).map(|v| v as f32 / 10.0)
 }
 fn course(v: Option<u32>) -> Option<f32> {
     v.filter(|&v| v < 3600).map(|v| v as f32 / 10.0)
@@ -281,6 +282,12 @@ pub(crate) mod tests {
 
     fn near(a: Option<f64>, b: f64) -> bool {
         a.is_some_and(|a| (a - b).abs() < 2e-6)
+    }
+
+    #[test]
+    fn a_speed_no_ship_does_is_unknown() {
+        assert_eq!(speed(Some(1021)), Some(102.1));
+        assert_eq!((speed(Some(1022)), speed(Some(1023))), (None, None));
     }
 
     #[test]

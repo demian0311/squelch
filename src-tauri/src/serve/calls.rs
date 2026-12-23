@@ -176,6 +176,7 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "plane_info" => out(block_on(crate::plane_info(get(a, "icao")?))),
         "call_info" => out(block_on(crate::call_info(get(a, "call")?))),
         "terrain_tile" => out(block_on(crate::terrain_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
+        "harbour_tile" => out(block_on(crate::harbour_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
         "ground" => out(crate::ground(get(a, "key")?)),
         "save_ground" => {
             crate::save_ground(get(a, "key")?, get(a, "dataUrl")?);

@@ -2,7 +2,7 @@
 
 - Issue "Ships: AIS on a map" (#81). Mockup: https://claude.ai/artifact/AQwoNMEMDdgqXbBmm1nRSE.
 - Owner, 2026-12-17: a Ships tab on the Marine band (`marine`), not a rail entry. Map left, ships right (`MapSplit`). Built for a Caribbean cruise, where there is no site but ships send GPS positions.
-- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; grey triangle until the static report arrives; 3 sizes by length; a line to where the ship will be in 10 minutes.
+- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; grey triangle until the static report arrives; 3 sizes by length; a line to where the ship will be in 10 minutes (2 close in since 2026-12-22).
 - Owner, 2026-12-17: rings at 5, 10 and 20 nm around your own ship only; a ring's label shows only on hover.
 - Owner, 2026-12-17: own ship = the loudest steady ship; "Not my ship" moves the guess on. NMEA output is out of scope for #81.
 - Simulator MMSIs are 999000101-108, made up. Never put a real MMSI in a test.
@@ -36,7 +36,24 @@
 - Own ship with no name yet reads "MMSI n · name comes within 6 minutes" (message 5/24 every 6 min).
 - "Not my ship" MMSIs are in `state.json` as `ships.notMine` (last 20), never in settings.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
-- Land is world-atlas `land-50m`, so islands like Cozumel show.
+- Rows are grouped Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.
+- An MMSI under 10,000,000 is a shore station (00MIDxxxx): one line under the list, never a ship, a mark or the own-ship guess (`isStation`).
+- Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.
+- No hover card on a ship: it repeated the label (owner, 2026-12-22).
+
+## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))
+- Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.
+- Three layers, `lib/harbour.ts` and `lib/coast.ts`: the ports in the app over fetched tiles over the world coastline. All but the last are drawn up to `DETAIL_HALF_KM`.
+- Ports in the app: `ui/src/lib/harbours/<port>.json` (index in `index.json`), written by `ui/scripts/harbours.py` from OpenStreetMap through Overpass, ODbL. Add a port to `PORTS` there and run it. Each is a box `HALF_KM` each way and loads on its own.
+- Overpass, 2026-12-22: the main server answered 502 "at capacity" most of the time; the kumi.systems and private.coffee mirrors answered 200 with an error page (no database). The script keeps each raw answer, so run it again for the rest.
+- Elsewhere: OpenFreeMap vector tiles (`crates/radio/src/harbour.rs`), zoom 14 close in and 12 farther out, fetched only for what the map shows and kept in `harbour-tiles/` in the state folder, not the cache folder (macOS may empty that).
+- OpenFreeMap's terms (read 2026-12-22): no bulk collecting, 4 requests at once, own User-Agent. So its tiles are never bundled.
+- After a failed connection no tile is asked for during `QUIET_FOR`; a wifi login page is refused (`is_tile`, `address_in`).
+- Close in with neither port nor tile, the coastline is faint and dashed and the map says so (`rough`).
+- World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
+- `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
+- `hullScale` draws a hull at its true length and width once that is longer than its symbol. The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
+- Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
 ## Recording and replay (`ais/tape.rs`, 2026-12-19)
 - "Record the signal" under the Ships list (`Command::SetShipsTape`): both channels as 16-bit I/Q at `tape::RATE` 96 kHz centred on 162.000 MHz, beside the ship log, `ais-<UTC>-162.000MHz-96k.cs16`. 1.4 GB an hour, stops at `MAX_BYTES`; the line shows the size, then the saved name.

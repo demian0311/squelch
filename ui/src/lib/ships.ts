@@ -1,6 +1,8 @@
 // Ships heard on AIS: what family a ship is, how big it draws, where it will be soon, which ship is ours, and the rows.
 // Pure logic for ShipsMap and ShipsScreen. Mockup 2026-12-17, issue "Ships near you" (#81).
 import type { Ship } from './api';
+import type { MapLimits, MapView } from './mapview';
+import mids from './mids.json';
 import { kmBetween } from './repeaters';
 
 export type Family = 'passenger' | 'fast' | 'cargo' | 'tanker' | 'pleasure' | 'fishing' | 'other' | 'unknown';
@@ -31,6 +33,13 @@ export const FAMILY_WORD: Record<Family, string> = {
   unknown: 'Not said yet',
 };
 
+/** The types with a job a newcomer knows, by AIS ship type code (https://gpsd.gitlab.io/gpsd/AIVDM.html, table 11). */
+const JOB: Record<number, string> = {
+  31: 'Towing', 32: 'Towing', 33: 'Dredger', 34: 'Dive boat', 35: 'Military', 50: 'Pilot boat', 51: 'Search and rescue', 52: 'Tug', 53: 'Port tender', 54: 'Pollution control', 55: 'Law enforcement', 58: 'Medical',
+};
+/** What a ship is, in words; null until it says. */
+export const kindWord = (type: number | null): string | null => (type === null ? null : (JOB[type] ?? FAMILY_WORD[shipFamily(type)]));
+
 /** The fill of a family's hull; theme variables where the app has one, the purple has none. */
 export const FAMILY_COLOUR: Record<Family, string> = {
   passenger: 'var(--accent)',
@@ -54,6 +63,23 @@ export const HULL: Record<Family, string> = {
   other: 'M0 -10C4 -6 4 0 4 8L-4 8C-4 0 -4 -6 0 -10Z',
   unknown: 'M0 -9L6 8L-6 8Z',
 };
+
+/** Each hull shape's length and width in its own units, to draw it at true size. */
+export const HULL_SIZE: Record<Family, [length: number, width: number]> = {
+  passenger: [23, 10], fast: [21, 12], cargo: [23, 10], tanker: [23, 10], pleasure: [19, 6], fishing: [15, 6], other: [18, 8], unknown: [17, 12],
+};
+/** A ship that does not say its width is about this share of its length. */
+const BEAM_SHARE = 0.16;
+
+/** How a hull is scaled: true size once that is longer on screen than its symbol, else the symbol. Pixels per unit, across and along. */
+export function hullScale(s: Pick<Ship, 'ship_type' | 'length_m' | 'beam_m'>, kmPerPx: number): { x: number; y: number; true: boolean } {
+  const [long, wide] = HULL_SIZE[shipFamily(s.ship_type)];
+  const symbol = SIZE_SCALE[sizeStep(s.length_m)];
+  if (!s.length_m) return { x: symbol, y: symbol, true: false };
+  const y = s.length_m / 1000 / kmPerPx / long;
+  if (y <= symbol) return { x: symbol, y: symbol, true: false };
+  return { x: (s.beam_m || s.length_m * BEAM_SHARE) / 1000 / kmPerPx / wide, y, true: true };
+}
 
 export type SizeStep = 0 | 1 | 2;
 export const SMALL_UNDER_M = 30;
@@ -91,6 +117,10 @@ export function bearing(a: Point, b: Point): number {
 /** A ship slower than this is not going anywhere. */
 export const MIN_MOVING_KN = 0.5;
 export const AHEAD_MIN = 10;
+/** Close in, 10 minutes runs off the map: the line is 2 minutes long there. */
+export const AHEAD_CLOSE_MIN = 2;
+export const AHEAD_CLOSE_HALF_KM = 4;
+export const aheadMinutes = (halfKm: number) => (halfKm <= AHEAD_CLOSE_HALF_KM ? AHEAD_CLOSE_MIN : AHEAD_MIN);
 
 /** Where the ship will be in `minutes` at its speed and course; null when it is not moving, or speed, course or position are unknown. */
 export function ahead(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'heading'>, minutes = AHEAD_MIN): Point | null {
@@ -126,7 +156,18 @@ export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Sh
   return c.length === 1 || c[0].power_db - c[1].power_db >= OWN_LOUDER_DB ? c[0] : null;
 }
 
-export const shipName = (s: Pick<Ship, 'name' | 'mmsi'>) => s.name?.trim() || `MMSI ${s.mmsi}`;
+/** A shore station's MMSI is 00 and seven digits, so as a number it has at most seven. */
+export const isStation = (mmsi: number) => mmsi < 10_000_000;
+
+const MIDS: Record<string, string> = mids;
+/** The country a ship is registered in: the first three digits of its MMSI (`mids.json`, from the ITU's table by way of Wikipedia). */
+export const flagOf = (mmsi: number): string | null => (mmsi >= 200_000_000 && mmsi < 800_000_000 ? (MIDS[String(mmsi).slice(0, 3)] ?? null) : null);
+
+/** The name, else what the MMSI tells: "US ship". */
+export function shipName(s: Pick<Ship, 'name' | 'mmsi'>): string {
+  const flag = flagOf(s.mmsi);
+  return s.name?.trim() || (flag ? `${flag} ship` : `MMSI ${s.mmsi}`);
+}
 
 const STATUS_WORD: Record<number, string> = { 0: 'Under way', 1: 'At anchor', 2: 'Not under command', 3: 'Restricted', 4: 'Held by draught', 5: 'Moored', 6: 'Aground', 7: 'Fishing', 8: 'Sailing' };
 /** The navigational status in words; null for "not defined" and codes the screen has no word for. */
@@ -167,6 +208,51 @@ export function shipRows(ships: Ship[], own: Ship | null, site: Point | null): S
   return rows.sort((a, b) => (a.km === null ? 1 : 0) - (b.km === null ? 1 : 0) || (a.km !== null && b.km !== null ? a.km - b.km : 0) || byName(a, b));
 }
 
+export interface RowGroup {
+  title: string;
+  rows: ShipRow[];
+}
+/** The rows under what the ships are doing, in the order given; empty groups are left out. */
+export function rowGroups(rows: ShipRow[]): RowGroup[] {
+  const placed = (r: ShipRow) => r.ship.lat !== null && r.ship.lon !== null;
+  const moving = (r: ShipRow) => (r.ship.speed ?? 0) >= MIN_MOVING_KN;
+  return [
+    { title: 'Moving', rows: rows.filter((r) => placed(r) && moving(r)) },
+    { title: 'Not moving', rows: rows.filter((r) => placed(r) && !moving(r)) },
+    { title: 'No position yet', rows: rows.filter((r) => !placed(r)) },
+  ].filter((g) => g.rows.length);
+}
+
+/** Ships this many times farther out than the middle one do not widen the map. */
+const FRAME_FAR = 4;
+const FRAME_NEAR_KM = 2.5;
+const FRAME_ROOM = 1.3;
+const FRAME_NEAREST_KM = 0.4;
+/** The view goes in steps, so the map stands still while ships move a little. */
+const FRAME_STEP = 1.3;
+
+/**
+ * The view that frames the ships by itself: the group round the middle ship, so that one ship far out does not press a
+ * harbour full of them into one spot. `keep` (your own ship) is always in it. Points in km; `aspect` is width over height.
+ */
+export function frameShips(points: { x: number; y: number }[], aspect: number, lim: MapLimits, keep: { x: number; y: number } | null = null): MapView {
+  if (!points.length) return { x: 0, y: 0, halfKm: 8 };
+  const mid = (v: number[]) => v.sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)];
+  const mx = mid(points.map((p) => p.x));
+  const my = mid(points.map((p) => p.y));
+  const far = (p: { x: number; y: number }) => Math.hypot(p.x - mx, p.y - my);
+  const reach = Math.max(FRAME_NEAR_KM, FRAME_FAR * mid(points.map(far)));
+  const group = points.filter((p) => far(p) <= reach);
+  if (keep) group.push(keep);
+  const xs = group.map((p) => p.x);
+  const ys = group.map((p) => p.y);
+  const [w, e, n, s] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const need = Math.max(FRAME_NEAREST_KM, FRAME_ROOM * Math.max((s - n) / 2, (e - w) / 2 / aspect));
+  const halfKm = Math.min(lim.widestKm, FRAME_NEAREST_KM * FRAME_STEP ** Math.ceil(Math.log(need / FRAME_NEAREST_KM) / Math.log(FRAME_STEP) - 1e-9));
+  const grid = halfKm / 8;
+  return { x: Math.round((w + e) / 2 / grid) * grid || 0, y: Math.round((n + s) / 2 / grid) * grid || 0, halfKm };
+}
+
 /** Where the Ships screen parks the capture: the middle of the two AIS channels, as the engine's `ais::CENTER_HZ`. */
 export const SHIPS_CENTRE_HZ = 161_800_000;
 /** A list that is the same object each time, so nothing redraws for "still none". */
@@ -175,8 +261,8 @@ export const NO_SHIPS: Ship[] = [];
 /** The screen's sub-line. */
 export function shipsSay(ships: Ship[], channels: number[]): string {
   if (!channels.length) return 'Both AIS channels are outside the capture';
-  if (!ships.length) return 'Listening on 161.975 and 162.025 MHz';
-  const n = ships.length;
+  const n = ships.filter((s) => !isStation(s.mmsi)).length;
+  if (!n) return 'Listening on 161.975 and 162.025 MHz';
   return `${n} ship${n === 1 ? '' : 's'} heard`;
 }
 

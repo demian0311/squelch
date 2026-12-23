@@ -1,17 +1,20 @@
 <script lang="ts">
-  // AIS ships on a map in km around your ship (else your site, else the ships): land from the bundled world map,
-  // a hull glyph per ship turned to its heading, a line to where it will be in 10 minutes, rings at 5, 10 and 20 nm
-  // around your ship that name themselves under the pointer. The map frames the ships by itself until the user
-  // zooms or drags. Mockup 2026-12-17, issue "Ships near you" (#81).
-  import { geoPath, geoProjection } from 'd3-geo';
+  // AIS ships on a map in km around your ship (else your site, else the ships): shoreline, piers and roads close in
+  // (`lib/harbour.ts`), the world coastline farther out, a hull per ship turned to its heading and at true size once
+  // that is larger than its symbol, a line to where it will be soon, rings at 5, 10 and 20 nm around your ship that name
+  // themselves under the pointer. The map frames the ships by itself until the user zooms or drags.
+  // Issues "Ships near you" (#81) and "Ships in port are drawn on land and in one pile" (#98).
+  import { untrack } from 'svelte';
   import { feature } from 'topojson-client';
   import type { GeometryCollection, Topology } from 'topojson-specification';
-  import type { Ship } from '../lib/api';
+  import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
-  import { mapGestures, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { coastPath, ringsOf } from '../lib/coast';
+  import { CLOSE_HALF_KM, Harbours, holds, RETRY_MS, type Box, type Piece } from '../lib/harbour';
+  import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { kmBetween } from '../lib/repeaters';
-  import { toKm, type Site } from '../lib/terrain';
-  import { ahead, FAMILY_COLOUR, HULL, kmToNm, measureFrom, nmToKm, shipFamily, shipName, sizeStep, SIZE_SCALE } from '../lib/ships';
+  import { fromKm, toKm, type Site } from '../lib/terrain';
+  import { ahead, aheadMinutes, FAMILY_COLOUR, frameShips, HULL, HULL_SIZE, hullScale, measureFrom, nmToKm, shipFamily, shipName } from '../lib/ships';
   import MapZoom from './MapZoom.svelte';
 
   interface Props {
@@ -29,9 +32,9 @@
 
   const LABEL_PX = 11;
   const PICKED_SCALE = 1.35;
+  const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
-  const MIN_FIT_KM = 8;
-  const LIMITS: MapLimits = { nearestKm: 0.5, widestKm: 400 };
+  const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 400 };
   /** land is drawn again only once the centre has moved this far from where it was projected */
   const LAND_DRIFT_KM = 25;
   const LAND_CLIP_KM = LIMITS.widestKm * 2 + LAND_DRIFT_KM * 2;
@@ -48,25 +51,24 @@
   let lat = $derived(centre.lat);
   let lon = $derived(centre.lon);
 
-  type Dot = { s: Ship; x: number; y: number; to: { x: number; y: number } | null };
+  type Dot = { s: Ship; x: number; y: number };
   let dots = $derived.by<Dot[]>(() => {
     const c = { lat, lon };
     return placed.map((s) => {
       const [x, y] = toKm(c, s.lon!, s.lat!);
-      const a = ahead(s);
-      const [ax, ay] = a ? toKm(c, a.lon, a.lat) : [0, 0];
-      return { s, x, y, to: a ? { x: ax, y: ay } : null };
+      return { s, x, y };
     });
   });
   // the picked ship last, so it lies over the rest
   let drawn = $derived(picked === null ? dots : [...dots].sort((a, b) => Number(a.s.mmsi === picked) - Number(b.s.mmsi === picked)));
 
   // ---- zoom and pan; null = the map frames its ships by itself ----
-  let fitKm = $derived(Math.min(LIMITS.widestKm, Math.max(MIN_FIT_KM, 1.25 * Math.max(0, ...dots.map((d) => Math.hypot(d.x, d.y))))));
+  let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
+  let ownDot = $derived(own ? dots.find((d) => d.s.mmsi === own.mmsi) : undefined);
   let user = $state<MapView | null>(null);
-  let view = $derived(user ?? viewOf(fitKm));
+  let view = $derived(user ?? frameShips(dots, aspect, LIMITS, ownDot ?? null));
   let halfKm = $derived(view.halfKm);
-  let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : 1));
+  let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
@@ -75,8 +77,58 @@
     if (!g.dragged()) go();
   };
 
-  // ---- land: Natural Earth 50 m, so an island like Cozumel shows; loaded on first use ----
-  let landShape = $state.raw<ReturnType<typeof feature> | null>(cachedLand);
+  // a ship picked in the list comes into view
+  let pickedWas: number | null = null;
+  $effect(() => {
+    const p = picked;
+    if (p === pickedWas) return;
+    pickedWas = p;
+    untrack(() => {
+      const d = dots.find((d) => d.s.mmsi === p);
+      if (d && (Math.abs(d.x - view.x) > halfW || Math.abs(d.y - view.y) > halfKm)) user = clampView({ x: d.x, y: d.y, halfKm }, LIMITS);
+    });
+  });
+
+  // ---- close in: shoreline, piers and roads, from the ports the app carries, the disk or the network ----
+  let viewBox = $derived.by<Box>(() => {
+    const c = { lat, lon };
+    const [west, north] = fromKm(c, view.x - halfW, view.y - halfKm);
+    const [east, south] = fromKm(c, view.x + halfW, view.y + halfKm);
+    return { west, north, east, south };
+  });
+  let came = $state(0);
+  const harbours = new Harbours(harbourTile, () => came++);
+  let tries = $state(0);
+  $effect(() => {
+    const t = setInterval(() => tries++, RETRY_MS);
+    return () => clearInterval(t);
+  });
+  $effect(() => {
+    tries;
+    const b = viewBox;
+    const h = halfKm;
+    // a drag or a wheel passes many views: ask for the one it stops at
+    const t = setTimeout(() => harbours.want(b, h), SETTLE_MS);
+    return () => clearTimeout(t);
+  });
+  let pieces = $derived.by<Piece[]>(() => {
+    came;
+    return harbours.pieces(viewBox, halfKm);
+  });
+  let ports = $derived(pieces.filter((p) => !p.id.includes('/')));
+  let tiles = $derived(pieces.filter((p) => p.id.includes('/')));
+  let middle = $derived({ lat: (viewBox.north + viewBox.south) / 2, lon: (viewBox.west + viewBox.east) / 2 });
+  /** close in with nothing but the world coastline, which can be a mile out */
+  let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
+  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : ports.length ? '© OpenStreetMap contributors' : 'Natural Earth');
+  function place(p: Piece) {
+    const [x, y] = toKm({ lat, lon }, p.west, p.north);
+    const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
+    return `translate(${x} ${y}) scale(${(x2 - x) / p.units} ${(y2 - y) / p.units})`;
+  }
+
+  // ---- land farther out: Natural Earth 10 m, the finest there is; loaded on first use ----
+  let landShape = $state.raw<ReturnType<typeof ringsOf> | null>(cachedLand);
   $effect(() => {
     if (!landShape) loadLand().then((l) => (landShape = l));
   });
@@ -88,36 +140,60 @@
   });
   let landPath = $derived.by(() => {
     if (!landShape || !anchor) return '';
-    const k = Math.cos((anchor.lat * Math.PI) / 180);
-    // flat km projection like `toKm`: x east, y south, from the anchor
-    const p = geoProjection((l, f) => [l * k, f]).rotate([-anchor.lon, 0]).scale(6371).translate([0, (anchor.lat * Math.PI) / 180 * 6371]).clipExtent([[-LAND_CLIP_KM, -LAND_CLIP_KM], [LAND_CLIP_KM, LAND_CLIP_KM]]);
-    return geoPath(p).digits(1)(landShape) ?? '';
+    return coastPath(landShape, anchor, LAND_CLIP_KM);
   });
   let landAt = $derived(anchor ? toKm({ lat, lon }, anchor.lon, anchor.lat) : [0, 0]);
 
   // ---- rings round your ship; a ring names itself under the pointer ----
   let ringAt = $state<number | null>(null);
-  let ownDot = $derived(own ? dots.find((d) => d.s.mmsi === own.mmsi) : undefined);
 
   // the picked ship's name first, then the nearest: what has no room goes without
   let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-    return placeLabels(order.map((d) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: shipName(d.s), r: 13 * SIZE_SCALE[sizeStep(d.s.length_m)] * (d.s.mmsi === picked ? PICKED_SCALE : 1) })), kmPerPx, LABEL_PX * 0.56, LABEL_PX * 1.15);
+    const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
+    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: shipName(d.s), r }))], kmPerPx, LABEL_PX * 0.56, LABEL_PX * 1.15);
   });
+  /** half of the hull's longer side on screen, px */
+  function reach(s: Ship) {
+    const k = hullScale(s, kmPerPx);
+    const [long, wide] = HULL_SIZE[shipFamily(s.ship_type)];
+    return (Math.max(k.x * wide, k.y * long) / 2) * (!k.true && s.mmsi === picked ? PICKED_SCALE : 1);
+  }
+  /** A long hull is in the way of labels along its length, not as a square as wide as it is long. */
+  function hullSpots(d: Dot) {
+    const k = hullScale(d.s, kmPerPx);
+    if (!k.true) return { r: reach(d.s) + 1, spots: [] };
+    const [long, wide] = HULL_SIZE[shipFamily(d.s.ship_type)];
+    const r = Math.max(4, (k.x * wide) / 2);
+    const end = (k.y * long) / 2;
+    const a = (facing(d.s) * Math.PI) / 180;
+    const n = Math.min(12, Math.ceil(end / r));
+    return { r, spots: Array.from({ length: 2 * n + 1 }, (_, i) => ((i - n) / n) * end * kmPerPx).map((t) => ({ id: '', text: '', r, x: d.x + t * Math.sin(a), y: d.y - t * Math.cos(a) })) };
+  }
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
 </script>
 
 <script lang="ts" module>
-  import type { feature as F } from 'topojson-client';
-  let cachedLand: ReturnType<typeof F> | null = null;
+  let cachedLand: ReturnType<typeof ringsOf> | null = null;
   async function loadLand() {
     if (!cachedLand) {
-      const topo = (await import('world-atlas/land-50m.json')).default as unknown as Topology<{ land: GeometryCollection }>;
-      cachedLand = feature(topo, topo.objects.land);
+      const topo = (await import('world-atlas/land-10m.json')).default as unknown as Topology<{ land: GeometryCollection }>;
+      cachedLand = ringsOf(feature(topo, topo.objects.land));
     }
     return cachedLand;
   }
 </script>
+
+{#snippet ground(list: Piece[])}
+  {#each list as p (p.id)}<rect width={p.units} height={p.units} transform={place(p)} class="earth" />{/each}
+  {#each list as p (p.id)}
+    <g transform={place(p)}>
+      <path d={p.water} class="water" />
+      <path d={p.road} class="road" />
+      <path d={p.pier} class="pier" />
+    </g>
+  {/each}
+{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <svg
@@ -136,7 +212,9 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.ship')) onClear?.(); })}
 >
-  {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" />{/if}
+  {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
+  {@render ground(tiles)}
+  {@render ground(ports)}
   {#if ownDot}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}
@@ -159,27 +237,32 @@
     {@const isPicked = s.mmsi === picked}
     {@const isOwn = s.mmsi === own?.mmsi}
     {@const l = labels.get(String(s.mmsi))}
+    {@const a = ahead(s, aheadMinutes(halfKm))}
+    {@const to = a && toKm({ lat, lon }, a.lon, a.lat)}
+    {@const k = hullScale(s, kmPerPx)}
+    {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{FAMILY_COLOUR[fam]}" onclick={() => pick(() => onPick(s.mmsi))}>
-      <title>{shipName(s)}</title>
-      {#if d.to}<line x1={d.x} y1={d.y} x2={d.to.x} y2={d.to.y} class="ahead" />{/if}
-      <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({kmPerPx * SIZE_SCALE[sizeStep(s.length_m)] * (isPicked ? PICKED_SCALE : 1)})">
+      {#if to}<line x1={d.x} y1={d.y} x2={to[0]} y2={to[1]} class="ahead" />{/if}
+      <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({k.x * grow} {k.y * grow})">
         <path d={HULL[fam]} class="hull" class:grey={fam === 'unknown'} />
       </g>
-      {#if isPicked}<circle cx={d.x} cy={d.y} r={18 * kmPerPx} class="mark" />{/if}
+      {#if isPicked}<circle cx={d.x} cy={d.y} r={Math.max(18, reach(s) + 5) * kmPerPx} class="mark" />{/if}
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{shipName(s)}</text>{/if}
     </g>
   {/each}
 </svg>
-<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every ship: the map follows them again', onFit: () => (user = null) }} />
-<span class="attrib">Natural Earth</span>
+<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<span class="attrib">{attrib}</span>
+{#if rough}<p class="note">Rough coastline. The harbour map needs a network once.</p>{/if}
 
 <style>
   svg {
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    --water: color-mix(in srgb, var(--accent) 16%, var(--bg-darker));
+    background: var(--water);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -189,10 +272,42 @@
   }
   .land {
     fill: var(--bg-light);
+    fill-rule: evenodd;
     stroke: var(--muted);
     stroke-width: 1;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
+  }
+  /* close in without a harbour map: too coarse to trust, so it stays faint */
+  .land.rough {
+    fill-opacity: 0.35;
+    stroke-dasharray: 3 4;
+  }
+  .earth {
+    fill: var(--bg-light);
+    shape-rendering: crispEdges;
+  }
+  .water {
+    fill: var(--water);
+    fill-rule: evenodd;
+  }
+  .road {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .pier {
+    fill: color-mix(in srgb, var(--muted) 70%, var(--bg-light));
+  }
+  .note {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--fg-dim);
+    pointer-events: none;
   }
   .ring .line {
     fill: none;
