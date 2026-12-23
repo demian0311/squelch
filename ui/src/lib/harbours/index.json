@@ -96,6 +96,38 @@
   "east": -75.064654
  },
  {
+  "id": "mobile",
+  "name": "Mobile",
+  "north": 30.743959,
+  "west": -88.097748,
+  "south": 30.636041,
+  "east": -87.972252
+ },
+ {
+  "id": "new-orleans",
+  "name": "New Orleans",
+  "north": 29.993959,
+  "west": -90.122269,
+  "south": 29.886041,
+  "east": -89.997731
+ },
+ {
+  "id": "galveston",
+  "name": "Galveston",
+  "north": 29.363959,
+  "west": -94.856881,
+  "south": 29.256041,
+  "east": -94.733119
+ },
+ {
+  "id": "houston",
+  "name": "Houston",
+  "north": 29.788959,
+  "west": -95.262142,
+  "south": 29.681041,
+  "east": -95.137858
+ },
+ {
   "id": "nassau",
   "name": "Nassau",
   "north": 25.133959,
@@ -496,6 +528,14 @@
   "east": -68.224804
  },
  {
+  "id": "cartagena",
+  "name": "Cartagena",
+  "north": 10.458959,
+  "west": -75.589861,
+  "south": 10.351041,
+  "east": -75.480139
+ },
+ {
   "id": "colon",
   "name": "Colon",
   "north": 9.413959,
@@ -510,5 +550,13 @@
   "west": -79.614624,
   "south": 8.891041,
   "east": -79.505376
+ },
+ {
+  "id": "limon",
+  "name": "Puerto Limon",
+  "north": 10.048959,
+  "west": -83.104791,
+  "south": 9.941041,
+  "east": -82.995209
  }
 ]
