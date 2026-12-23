@@ -141,8 +141,15 @@ export const OWN_RECENT_MS = 120_000;
 export const OWN_RECENT_SLOW_MS = 210_000;
 export const SLOW_REPORT_KN = 2;
 export const OWN_LOUDER_DB = 6;
-/** How long "I'm on land" stands before the guess starts again by itself. */
-export const ON_LAND_MS = 6 * 3600_000;
+/** How long "I'm on land" or "Not my ship" stands before the guess forgets it. */
+export const ANSWER_MS = 6 * 3600_000;
+
+/** A ship the user said is not theirs, and when that was. */
+export interface Refused {
+  mmsi: number;
+  ms: number;
+}
+export const refusedNow = (refused: Refused[], nowMs: number): Set<number> => new Set(refused.filter((r) => nowMs - r.ms < ANSWER_MS).map((r) => r.mmsi));
 
 /** How long a ship may be silent and still be the one we are on: longer for one that reports every 3 minutes. */
 export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {

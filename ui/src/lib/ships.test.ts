@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -79,6 +79,14 @@ describe('ahead', () => {
   });
   it('falls back to the heading when there is no course', () => {
     expect(ahead(ship({ speed: 5, course: null, heading: 90 }))!.lon).toBeGreaterThan(-87);
+  });
+});
+
+describe('refusedNow', () => {
+  it('forgets "Not my ship" after ANSWER_MS', () => {
+    const refused = [{ mmsi: 1, ms: 0 }, { mmsi: 2, ms: 1000 }];
+    expect([...refusedNow(refused, ANSWER_MS - 1)]).toEqual([1, 2]);
+    expect([...refusedNow(refused, ANSWER_MS)]).toEqual([2]);
   });
 });
 

@@ -20,7 +20,7 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
-  import { ON_LAND_MS, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay } from './lib/ships';
+  import { ANSWER_MS, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -1078,22 +1078,22 @@
     api.setMeters(metersOn);
   });
   // Ships are decoded while the Marine band is open and both AIS channels are in the capture; the Ships screen parks the
-  // capture on them. Which ship you are on is a guess; "Not my ship" moves it on, kept in state, never in settings.
+  // capture on them. Which ship you are on is a guess; "Not my ship" moves it on and "I'm on land" stops it. Both
+  // are in memory only and run out by themselves, so a click on the pier cannot spoil the cruise.
   let shipsScreen = $derived(view === 'ships');
   let shipsOn = $derived(band?.id === 'marine');
   let shipList = $derived(status?.ships?.ships ?? NO_SHIPS);
   let shipsTape = $derived(status?.ships?.tape ?? null);
   let shipsLastTape = $derived(status?.ships?.last_tape ?? null);
-  let shipsNotMine = $state.raw<number[]>(store.getState('ships.notMine', []));
-  function notMyShip(mmsi: number) {
-    shipsNotMine = [...shipsNotMine.filter((m) => m !== mmsi), mmsi].slice(-20);
-    store.setState('ships.notMine', shipsNotMine);
+  let shipsNotMine = $state.raw<Refused[]>([]);
+  function setNotMine(mmsi: number, on: boolean) {
+    const rest = shipsNotMine.filter((r) => r.mmsi !== mmsi);
+    shipsNotMine = on ? [...rest, { mmsi, ms: Date.now() }] : rest;
   }
-  // "I'm on land" stops the guess: in memory only, and it runs out by itself, so a click on the pier cannot spoil the cruise
   let landUntilS = $state(0);
   let onLand = $derived(nowS < landUntilS);
   function setOnLand(on: boolean) {
-    landUntilS = on ? Date.now() / 1000 + ON_LAND_MS / 1000 : 0;
+    landUntilS = on ? Date.now() / 1000 + ANSWER_MS / 1000 : 0;
   }
   let shipsLine = $derived(shipsSay(shipList, status?.ships?.channels ?? []));
   $effect(() => {
@@ -2602,7 +2602,7 @@
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={notMyShip} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />

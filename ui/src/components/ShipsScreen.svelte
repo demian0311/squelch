@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, isStation, kindWord, MIN_MOVING_KN, rowGroups, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Tape } from '../lib/ships';
+  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipName, shipRows, statusWord, tapeWord, type Family, type Refused, type Tape } from '../lib/ships';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
@@ -17,9 +17,9 @@
     /** the band's colour */
     hue: string;
     ships: Ship[];
-    /** MMSIs the user said are not their ship */
-    notMine: number[];
-    onNotMine: (mmsi: number) => void;
+    /** ships the user said are not theirs */
+    notMine: Refused[];
+    onNotMine: (mmsi: number, on: boolean) => void;
     /** the user said they are on land: no ship is guessed */
     onLand: boolean;
     onOnLand: (on: boolean) => void;
@@ -51,7 +51,8 @@
 
   let ships = $derived(heard.filter((s) => !isStation(s.mmsi)));
   let stations = $derived(heard.filter((s) => isStation(s.mmsi)));
-  let own = $derived(onLand ? null : guessOwn(ships, new Set(notMine), clockMs));
+  let refused = $derived(refusedNow(notMine, clockMs));
+  let own = $derived(onLand ? null : guessOwn(ships, refused, clockMs));
   let groups = $derived(rowGroups(shipRows(ships, own, site)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
@@ -145,6 +146,9 @@
         <dd class:mono={k !== 'Kind' && k !== 'Going to' && k !== 'Status'}>{v}</dd>
       {/each}
     </dl>
+    {#if refused.has(s.mmsi)}
+      <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
+    {/if}
   </div>
 {/snippet}
 
@@ -168,7 +172,7 @@
           <div class="own guess">
             <Icon name="anchor" size={16} />
             <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim()}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
-            <button class="no" onclick={() => onNotMine(own.mmsi)}>Not my ship</button>
+            <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
             <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
           </div>
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
@@ -381,7 +385,8 @@
   .later {
     color: var(--fg-dim);
   }
-  .own .no {
+  .own .no,
+  .refused .no {
     padding: 3px 8px;
     border: 1px solid var(--muted);
     border-radius: var(--r-sm);
@@ -390,7 +395,8 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .own .no:hover {
+  .own .no:hover,
+  .refused .no:hover {
     background: var(--bg-light);
     color: var(--fg);
   }
@@ -453,6 +459,14 @@
     fill: none;
     stroke: var(--hull);
     stroke-width: 1.6;
+  }
+  .refused {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--fg-dim);
   }
   .card {
     padding: 6px 14px 12px;
