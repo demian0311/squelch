@@ -8,6 +8,12 @@ Broadcast stations on 535–1705 kHz: news, talk, sports and religion, each on a
 - The big stations run 50 kW, and the band is where the oldest call signs live.
 - Static from storms, buzz from power lines and chargers, and a hum under everything: the band carries noise the way FM never does.
 
+## The map {am}
+
+- Every licensed station near you, at its tower. Green should reach you by day.
+- Arrows on the edge point to the big stations far away that come in after dark. They are faint by day.
+- Click a tower, an arrow or a row in the list to listen.
+
 ## How this radio reads it
 
 The dongle's tuner stops at 24 MHz. Below it the dongle samples the antenna straight (direct sampling), and the tuner's gain and its filters are out of the path: the antenna alone sets the level, so Settings shows no signal boost here. A whip meant for FM and aircraft is a poor AM antenna; a long wire, even one laid along a wall, hears far more. The capture reaches down to 0 Hz, so the whole band fits in one view.

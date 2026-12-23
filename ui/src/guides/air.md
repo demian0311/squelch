@@ -8,6 +8,13 @@ Every airliner says where it is on 1090 MHz and texts its airline on 130 MHz. Th
 - Messages (ACARS) read like telegrams: gate, weather, delays, position reports, engine faults. Near a big airport a few a minute.
 - Pilots and controllers talk on the Aircraft voice channels in AM. Short, formal, and in English everywhere in the world. A plane's card guesses which channel from the nearest big airport and its height.
 
+## Airports and their channels {air}
+
+- Click an airport on the map to hear it. The radio moves between its channels as people talk.
+- The Channels tab beside the map lists the airports near you with their tower, ground, approach and recorded weather. Click a channel to listen.
+- Below them, "Every airfield" holds the channels all airfields share, such as guard and plane to plane.
+- The map pauses while you listen: the radio does one thing at a time.
+
 ## How this radio reads it
 
 ADS-B (Automatic Dependent Surveillance–Broadcast): each plane takes its position from GPS and broadcasts it, with height, speed and callsign, about twice a second on 1090 MHz. Nothing asks it to and nothing answers. With an antenna that sees the sky, 100 miles or more.

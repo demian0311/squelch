@@ -11,6 +11,15 @@ The amateur bands this receiver reaches below its tuner: 3.5–4, 5.3–5.4 (fiv
 - 20 m is a daytime band open to the world when the sun is up at either end. 40 m carries the country by evening and the world by night. 80 m is a night band, local by day.
 - Slow-scan television (pictures sent as sound) and the few AM enthusiasts around their calling frequencies.
 
+## The FT8 map {ft8}
+
+FT8 is short text messages sent as tones, in turns of 15 seconds. It gets through when a voice would not. Squelch reads it, and FT4, its faster cousin, on the dials of each band; 40 m is the one to try first at night, 20 m by day.
+
+- The FT8 map is a globe centred on you. Each station heard is drawn in the map square it gave, about 100 miles across.
+- The list shows who calls whom, and in plain words what they say. "CQ" calls anyone.
+- Click a call sign or a square to see only that. Show all brings the rest back.
+- Point at a station to see who it is talking to.
+
 ## How this radio reads it
 
 Below 24 MHz the dongle samples the antenna straight (direct sampling): no tuner gain, so the antenna sets the level, and a whip hears little. Voice is lower sideband on 80 and 40 m and upper sideband on 60 and 20 m, the convention since the 1950s; the bands enter in those modes. Tune in 100 Hz steps until the voice sounds right. FT8, FT4 and Morse are decoded; other digital modes show as thin lines.

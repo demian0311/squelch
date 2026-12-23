@@ -8,7 +8,7 @@ Police, fire and ambulance dispatch. Most cities run a digital trunked system on
 - Fire ground, EMS to hospital, police tactical: each is a talkgroup, which is who is talking rather than a frequency.
 - Encrypted talkgroups are silent here (counted, not played). Many police departments encrypt everything; fire and EMS mostly do not.
 
-## How this radio reads it
+## How this radio reads it {ems}
 
 A trunked system shares a few channels among hundreds of talkgroups. One channel, the control channel, is always on and says which talkgroup is on which channel right now. This receiver finds the control channel, reads it, and jumps to each call. It follows P25 Phase 1, the digital voice most US public safety systems use.
 

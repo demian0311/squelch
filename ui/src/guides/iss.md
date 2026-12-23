@@ -11,6 +11,10 @@ The International Space Station carries a ham radio. On 145.800 MHz it talks to 
 
 ![A pass: up over one horizon, down the other, ten minutes at most](diagram/iss-pass)
 
+## Record a pass
+
+Each pass in the Space station panel has a record button. Click it, and Squelch records 145.800 MHz for that pass, starting a little early and stopping a little late. Click again to cancel. The recording is under Recordings.
+
 ## How this radio reads it
 
 Narrow FM at 145.800 MHz. The station moves at 17,000 mph, so its signal arrives about 3.5 kHz high as it rises and 3.5 kHz low as it sets; the FM channel is wide enough that you just hear it. The Space station panel works out the passes offline from the orbit data (a TLE from [CelesTrak](https://celestrak.org/), refreshed every few hours) and your location, says how high each one climbs (higher is louder and longer), and draws the ground track; the rail's dot says it may be overhead now.
