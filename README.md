@@ -105,17 +105,19 @@ The first build takes a few minutes. After that, `./run.sh` starts Squelch, and 
 
 ### On Linux (Omarchy or any Arch)
 
+The newest version with a Linux download is 0.2.0. It does not have the newer screens described here, such as Ships.
+
 Paste this in a terminal:
 
 ```sh
 sudo pacman -S --needed rtl-sdr fuse2
 mkdir -p ~/.local/bin ~/.local/share/applications
-curl -fL -o ~/.local/bin/squelch https://github.com/demian0311/squelch/releases/latest/download/Squelch-x86_64.AppImage
+curl -fL -o ~/.local/bin/squelch https://github.com/demian0311/squelch/releases/download/v0.2.0/Squelch-x86_64.AppImage
 chmod +x ~/.local/bin/squelch
 printf '[Desktop Entry]\nName=Squelch\nExec=%s\nType=Application\nCategories=AudioVideo;\n' ~/.local/bin/squelch > ~/.local/share/applications/squelch.desktop
 ```
 
-Plug in the dongle, then start Squelch from the app launcher (Super + Space) or run `squelch`. To update, run the `curl` line again.
+Plug in the dongle, then start Squelch from the app launcher (Super + Space) or run `squelch`.
 
 `rtl-sdr` lets your user open the dongle. `fuse2` lets the AppImage (a single-file Linux app) run.
 
