@@ -141,6 +141,8 @@ export const OWN_RECENT_MS = 120_000;
 export const OWN_RECENT_SLOW_MS = 210_000;
 export const SLOW_REPORT_KN = 2;
 export const OWN_LOUDER_DB = 6;
+/** How long "I'm on land" stands before the guess starts again by itself. */
+export const ON_LAND_MS = 6 * 3600_000;
 
 /** How long a ship may be silent and still be the one we are on: longer for one that reports every 3 minutes. */
 export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {
@@ -148,12 +150,12 @@ export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {
   return slow ? OWN_RECENT_SLOW_MS : OWN_RECENT_MS;
 }
 
-/** The ship we are on: the loudest one heard for 2 minutes and still heard, 6 dB above the next; null when none stands out or the user said no. */
+/** The ship we are on: the loudest one still heard, 6 dB above every other, once heard for 2 minutes and with a position;
+ * null when none stands out or the user said no. A ship heard for less time cannot be the guess, but it can rule one out. */
 export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Ship | null {
-  const c = ships.filter((s) => s.lat !== null && s.lon !== null && s.last_ms - s.first_ms >= OWN_HEARD_MS && nowMs - s.last_ms <= ownSilenceMs(s) && !notMine.has(s.mmsi));
-  if (!c.length) return null;
-  c.sort((a, b) => b.power_db - a.power_db);
-  return c.length === 1 || c[0].power_db - c[1].power_db >= OWN_LOUDER_DB ? c[0] : null;
+  const [top, next] = ships.filter((s) => nowMs - s.last_ms <= ownSilenceMs(s) && !notMine.has(s.mmsi)).sort((a, b) => b.power_db - a.power_db);
+  if (!top || top.lat === null || top.lon === null || top.last_ms - top.first_ms < OWN_HEARD_MS) return null;
+  return !next || top.power_db - next.power_db >= OWN_LOUDER_DB ? top : null;
 }
 
 /** A shore station's MMSI is 00 and seven digits, so as a number it has at most seven. */

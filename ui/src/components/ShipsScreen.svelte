@@ -20,6 +20,9 @@
     /** MMSIs the user said are not their ship */
     notMine: number[];
     onNotMine: (mmsi: number) => void;
+    /** the user said they are on land: no ship is guessed */
+    onLand: boolean;
+    onOnLand: (on: boolean) => void;
     site: Site | null;
     /** Unix seconds */
     now: number;
@@ -33,7 +36,7 @@
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -48,7 +51,7 @@
 
   let ships = $derived(heard.filter((s) => !isStation(s.mmsi)));
   let stations = $derived(heard.filter((s) => isStation(s.mmsi)));
-  let own = $derived(guessOwn(ships, new Set(notMine), clockMs));
+  let own = $derived(onLand ? null : guessOwn(ships, new Set(notMine), clockMs));
   let groups = $derived(rowGroups(shipRows(ships, own, site)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
@@ -162,14 +165,25 @@
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
         {#if own}
-          <div class="own">
+          <div class="own guess">
             <Icon name="anchor" size={16} />
-            <span>You're probably on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim()}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
+            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim()}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
             <button class="no" onclick={() => onNotMine(own.mmsi)}>Not my ship</button>
+            <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
           </div>
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
+        {:else if onLand}
+          <div class="own none">
+            <Icon name="pin" size={16} />
+            <span>On land</span>
+            <button class="no" title="Guess which ship you are on again" onclick={() => onOnLand(false)}>I'm on a ship</button>
+          </div>
         {:else if ships.length}
-          <p class="quiet">Not sure which ship you're on yet</p>
+          <div class="own none">
+            <Icon name="anchor" size={16} />
+            <span>No ship stands out as yours</span>
+            <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
+          </div>
         {/if}
         {#each groups as g (g.title)}
           <h3 class="sect">{g.title}</h3>
@@ -304,7 +318,26 @@
     min-width: 0;
     color: var(--fg);
   }
+  /* two buttons beside a name leave it no room: they go on a line of their own */
+  .own.guess {
+    flex-wrap: wrap;
+  }
+  .own.guess span {
+    flex-basis: calc(100% - 24px);
+  }
+  .own.guess .no:first-of-type {
+    margin-left: 24px;
+  }
+  .own.none {
+    background: none;
+    border-color: var(--bg-light);
+    color: var(--fg-dim);
+  }
+  .own.none span {
+    color: var(--fg-dim);
+  }
   .own .name {
+    text-align: left;
     padding: 0;
     border: 0;
     background: none;

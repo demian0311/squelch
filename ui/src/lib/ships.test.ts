@@ -109,6 +109,12 @@ describe('guessOwn', () => {
     const list = [ship({ mmsi: 1, power_db: -20 }), ship({ mmsi: 2, power_db: -40 })];
     expect(guessOwn(list, new Set([1]), now)?.mmsi).toBe(2);
   });
+  it('is ruled out by a ship nearly as loud that was only just heard, or has no position', () => {
+    const a = ship({ mmsi: 1, power_db: -30 });
+    expect(guessOwn([a, ship({ mmsi: 2, power_db: -32, first_ms: now, last_ms: now })], new Set(), now)).toBeNull();
+    expect(guessOwn([a, ship({ mmsi: 2, power_db: -32, lat: null, lon: null })], new Set(), now)).toBeNull();
+    expect(guessOwn([a, ship({ mmsi: 2, power_db: -40, first_ms: now, last_ms: now })], new Set(), now)?.mmsi).toBe(1);
+  });
   it('is null with no ships', () => {
     expect(guessOwn([], new Set(), now)).toBeNull();
   });
