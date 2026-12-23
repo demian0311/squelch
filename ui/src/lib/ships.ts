@@ -5,30 +5,38 @@ import type { MapLimits, MapView } from './mapview';
 import mids from './mids.json';
 import { kmBetween } from './repeaters';
 
-export type Family = 'passenger' | 'fast' | 'cargo' | 'tanker' | 'pleasure' | 'fishing' | 'other' | 'unknown';
+export type Family = 'passenger' | 'fast' | 'cargo' | 'tanker' | 'tug' | 'patrol' | 'sail' | 'motor' | 'fishing' | 'service' | 'other' | 'unknown';
 export type Point = { lat: number; lon: number };
 
-/** AIS ship type (ITU-R M.1371): 60s passenger, 40s high-speed craft, 70s cargo, 80s tanker, 36 sailing, 37 pleasure, 30 fishing; null until the static report arrives. */
+/** AIS ship type (ITU-R M.1371): 60s passenger, 40s high-speed craft, 70s cargo, 80s tanker, 36 sailing, 37 pleasure, 30 fishing, 31, 32 and 52 tugs, 35, 51 and 55 military, rescue and police, 34, 50, 53 and 58 small service craft; null until the static report arrives. */
 export function shipFamily(type: number | null): Family {
   if (type === null) return 'unknown';
   if (type >= 60 && type <= 69) return 'passenger';
   if (type >= 40 && type <= 49) return 'fast';
   if (type >= 70 && type <= 79) return 'cargo';
   if (type >= 80 && type <= 89) return 'tanker';
-  if (type === 36 || type === 37) return 'pleasure';
+  if (type === 36) return 'sail';
+  if (type === 37) return 'motor';
   if (type === 30) return 'fishing';
+  if (type === 31 || type === 32 || type === 52) return 'tug';
+  if (type === 35 || type === 51 || type === 55) return 'patrol';
+  if (type === 34 || type === 50 || type === 53 || type === 58) return 'service';
   return 'other';
 }
 
-export const FAMILIES: Family[] = ['passenger', 'fast', 'cargo', 'tanker', 'pleasure', 'fishing', 'other', 'unknown'];
+export const FAMILIES: Family[] = ['passenger', 'fast', 'cargo', 'tanker', 'tug', 'patrol', 'sail', 'motor', 'fishing', 'service', 'other', 'unknown'];
 
 export const FAMILY_WORD: Record<Family, string> = {
   passenger: 'Passenger',
   fast: 'Fast ferry',
   cargo: 'Cargo',
   tanker: 'Tanker',
-  pleasure: 'Sailing or pleasure',
+  tug: 'Tug',
+  patrol: 'Patrol or rescue',
+  sail: 'Sailing boat',
+  motor: 'Motor boat',
   fishing: 'Fishing',
+  service: 'Pilot or service',
   other: 'Other',
   unknown: 'Not said yet',
 };
@@ -46,46 +54,21 @@ export const FAMILY_COLOUR: Record<Family, string> = {
   fast: 'var(--cyan)',
   cargo: 'var(--green)',
   tanker: 'var(--red)',
-  pleasure: '#a585c9',
+  tug: 'var(--orange)',
+  patrol: 'var(--fg-bright)',
+  sail: '#a585c9',
+  motor: '#a585c9',
   fishing: 'var(--orange)',
+  service: 'var(--fg-bright)',
   other: 'var(--fg-dim)',
-  unknown: 'var(--fg-dim)',
+  unknown: 'var(--fg-bright)',
 };
-
-/** Hulls seen from above, bow up, about 12 units from the middle to the bow. `unknown` is the chart plotters' triangle. */
-export const HULL: Record<Family, string> = {
-  passenger: 'M0 -12C4 -7 5 -3 5 4L5 9Q5 11 0 11Q-5 11 -5 9L-5 4C-5 -3 -4 -7 0 -12Z',
-  fast: 'M-4 -11L-2 -6L-2 10L-6 10L-6 -6ZM4 -11L6 -6L6 10L2 10L2 -6ZM-6 -2H6V7H-6Z',
-  cargo: 'M0 -12L5 -5L5 11L-5 11L-5 -5Z',
-  tanker: 'M0 -12C5 -6 5 -4 5 0L5 11L-5 11L-5 0C-5 -4 -5 -6 0 -12Z',
-  pleasure: 'M0 -10C3 -5 3 3 2 9L-2 9C-3 3 -3 -5 0 -10Z',
-  fishing: 'M0 -8C3 -4 3 2 3 7L-3 7C-3 2 -3 -4 0 -8Z',
-  other: 'M0 -10C4 -6 4 0 4 8L-4 8C-4 0 -4 -6 0 -10Z',
-  unknown: 'M0 -9L6 8L-6 8Z',
-};
-
-/** Each hull shape's length and width in its own units, to draw it at true size. */
-export const HULL_SIZE: Record<Family, [length: number, width: number]> = {
-  passenger: [23, 10], fast: [21, 12], cargo: [23, 10], tanker: [23, 10], pleasure: [19, 6], fishing: [15, 6], other: [18, 8], unknown: [17, 12],
-};
-/** A ship that does not say its width is about this share of its length. */
-const BEAM_SHARE = 0.16;
-
-/** How a hull is scaled: true size once that is longer on screen than its symbol, else the symbol. Pixels per unit, across and along. */
-export function hullScale(s: Pick<Ship, 'ship_type' | 'length_m' | 'beam_m'>, kmPerPx: number): { x: number; y: number; true: boolean } {
-  const [long, wide] = HULL_SIZE[shipFamily(s.ship_type)];
-  const symbol = SIZE_SCALE[sizeStep(s.length_m)];
-  if (!s.length_m) return { x: symbol, y: symbol, true: false };
-  const y = s.length_m / 1000 / kmPerPx / long;
-  if (y <= symbol) return { x: symbol, y: symbol, true: false };
-  return { x: (s.beam_m || s.length_m * BEAM_SHARE) / 1000 / kmPerPx / wide, y, true: true };
-}
 
 export type SizeStep = 0 | 1 | 2;
 export const SMALL_UNDER_M = 30;
 export const MEDIUM_UNDER_M = 150;
-/** Glyph scale per size step; under these the ships were lost against the land (#101). */
-export const SIZE_SCALE: [number, number, number] = [1.3, 1.5, 1.95];
+/** A ship is never drawn shorter than this, px, per size step; under these it was lost against the land (#101). */
+export const LEAST_PX: [number, number, number] = [23, 27, 33];
 
 /** Small under 30 m, medium under 150 m, else large; no length is small. */
 export function sizeStep(length_m: number | null): SizeStep {

@@ -5,7 +5,7 @@
   - opening Bookmarks or Recordings closes it.
   - Markdown dialect in `guide.ts` (title, `##` sections flowed into CSS columns, lists, tables, bold/italic/code, links; `![caption](diagram/name)` inlines `guides/diagrams/name.svg`, theme colours via `currentColor` and `--c`; `tune:27.385/lsb` tunes and closes, `band:iss` opens that entry, `https://` goes to `open_link`).
   - `## Heading {ships}` ties a section to a band view: About opened from that view puts those sections right after the lead (issue "Marine guide says nothing about the Ships tab" (#100), owner's pick 2026-12-22). Used by every guide whose band has a tab of its own (issue "Nine guides miss a newer screen or say something false" (#102), 2026-12-22). The FT8 and Repeaters sections are the same text in several guides: change them together.
-  - `diagrams/ship-marks.svg` copies the shapes, colours and words of `lib/ships.ts`; `guide.test.ts` fails when they differ.
+  - `diagram/ship-marks` is not a file: `shipMarks` in `lib/shipart.ts` builds it from the drawings the map and list use.
   - `guide.test.ts` holds the rail entry list, renders every guide and checks every diagram is used.
   - Facts fetched 2026-11-05 from eCFR/Cornell 47 CFR Parts 15, 80, 87, 90, 95, 97, ARRL band plans, weather.gov, 14 CFR 91.225;
   - every source named in a guide is a link (owner's rule 2026-11-05), CFR ones to Cornell's LII mirror because eCFR and fcc.gov refuse scripted fetches, so only Cornell's could be checked;

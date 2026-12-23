@@ -6,7 +6,8 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { FAMILY_COLOUR, flagOf, HULL, guessOwn, infoFacts, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Family, type Refused, type Tape } from '../lib/ships';
+  import { flagOf, guessOwn, infoFacts, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
@@ -174,9 +175,13 @@
   }
 </script>
 
-{#snippet glyph(f: Family, px: number)}
-  <svg class="glyph" width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true" style="--hull:{FAMILY_COLOUR[f]}">
-    <path d={HULL[f]} class:bright={f === 'unknown' || f === 'other'} />
+{#snippet glyph(s: Pick<Ship, 'ship_type' | 'length_m'>)}
+  {@const f = shipFamily(s.ship_type)}
+  <svg class="glyph" viewBox={SIDE_BOX} aria-hidden="true">
+    {#each SIDE[artOf(f, s.length_m)] as p, i (i)}
+      {#if p.line}<path d={p.d} fill="none" stroke={p.fill} stroke-width={p.line} />
+      {:else}<path d={p.d} style="fill:{p.fill === 'hull' ? hullFill(f) : p.fill}" />{/if}
+    {/each}
   </svg>
 {/snippet}
 
@@ -262,9 +267,8 @@
           <h3 class="sect">{g.title}</h3>
           {#each g.rows as r (r.ship.mmsi)}
             {@const s = r.ship}
-            {@const f = shipFamily(s.ship_type)}
             <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
-              {@render glyph(f, 22)}
+              {@render glyph(s)}
               <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
               <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
               <small class="line">
@@ -286,9 +290,8 @@
         {#each days as d (d.day)}
           <h3 class="sect">{dayWord(d.day, clockMs)}</h3>
           {#each d.ships as s (s.mmsi)}
-            {@const f = shipFamily(s.ship_type)}
             <div class="row seen">
-              {@render glyph(f, 22)}
+              {@render glyph(s)}
               <b>{shipName({ ...s, listed: listed[s.mmsi] })}</b>
               <span class="r mono">{clock(s.first_ms)}</span>
               <small class="line"><span>{seenLine(s)}</span></small>
@@ -519,13 +522,9 @@
     font-size: 12.5px;
     color: var(--fg-dim);
   }
-  .glyph path {
-    fill: var(--hull);
-    stroke: var(--bg);
-    stroke-width: 1;
-  }
-  .glyph path.bright {
-    fill: var(--fg-bright);
+  .glyph {
+    width: 34px;
+    height: 19px;
   }
   .refused {
     display: flex;

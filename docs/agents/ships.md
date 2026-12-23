@@ -2,7 +2,7 @@
 
 - Issue "Ships: AIS on a map" (#81). Mockup: https://claude.ai/artifact/AQwoNMEMDdgqXbBmm1nRSE.
 - Owner, 2026-12-17: a Ships tab on the Marine band (`marine`), not a rail entry. Map left, ships right (`MapSplit`). Built for a Caribbean cruise, where there is no site but ships send GPS positions.
-- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; grey triangle until the static report arrives; 3 sizes by length; a line to where the ship will be in 10 minutes (2 close in since 2026-12-22).
+- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; a plain hull until the static report arrives (a triangle before 2026-12-22); 3 least sizes by length; a line to where the ship will be in 10 minutes (2 close in since 2026-12-22).
 - Owner, 2026-12-17: rings at 5, 10 and 20 nm around your own ship only; a ring's label shows only on hover.
 - Owner, 2026-12-17: own ship = the loudest steady ship; "Not my ship" moves the guess on. NMEA output is out of scope for #81.
 - Simulator MMSIs are 999000101-108, made up. Never put a real MMSI in a test.
@@ -56,6 +56,15 @@
 - Photos are on Wikimedia Commons under many licences, so author and licence are always shown.
 - Not usable: Coast Guard PSIX refused the query, MarineTraffic and VesselFinder answer 403 to scripts. VesselFinder is a link only.
 
+## Ship drawings (`lib/shipart.ts`, 2026-12-22, issue "Ships map: draw each kind of ship so it looks like one" (#105))
+- Owner: a cruise ship "should look more like a cruise ship and not a freakishly long dart. same for other boat types". Picked option 1 of https://claude.ai/artifact/32TVuLQbM8B4R2B8VWbbRc: from above on the map (`DECK`), from the side in the list (`SIDE`).
+- A drawing is a list of flat `Layer`s, the hull first: only the hull takes the family's colour (yellow for your own ship) and the dark edge. One path per colour keeps the page small.
+- `DECK` is `DECK_WIDE` by `DECK_LONG` units, bow up, stretched to the ship. `hullSize`: true length once over `LEAST_PX`; true width, but at least readable while small, so width grows without a jump as you zoom in (tested).
+- `shipFamily` splits what was `pleasure` into `sail` and `motor`, and takes `tug`, `patrol` and `service` out of `other`. `other` (dredgers, barges, types 90-99) is a flat working ship with a crane.
+- `artOf`: a passenger ship under `CRUISE_FROM_M` is drawn as a ferry. AIS does not tell a container ship from a bulk carrier, so every cargo ship shows containers.
+- Seen 2026-12-22 on a test page with the real components in WKWebView (dark) and headless Chromium (dark and a made-up light theme): the owner's log from Port Canaveral at 20:33 plus made-up ships of the other kinds, the list and the guide's key. Not seen in the running app or on Linux; the cost of drawing many ships is not measured.
+- A new family needs `FAMILIES`, `FAMILY_WORD`, `FAMILY_COLOUR`, `DECK`, `DECK_RATIO` and `SIDE`. The Marine guide's key is built from them (`shipMarks`), so it cannot go stale.
+
 ## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))
 - Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.
 - Three layers, `lib/harbour.ts` and `lib/coast.ts`: downloaded ports over fetched tiles over the world coastline. All but the last are drawn up to `DETAIL_HALF_KM`.
@@ -64,7 +73,7 @@
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: Download (547 KB on the wire), Remove, the error with the network blocked, then a restart with the network blocked and the real log replayed on the downloaded Port Canaveral.
 - `ui/scripts/harbours.py` writes it from OpenStreetMap through Overpass, ODbL. To add a port, add it to `PORTS` there and run the script for it; the others stay. Each is a box `HALF_KM` each way. Ports in `PORTS` but not in the file got no answer yet.
 - Colours: the night chart in `ui.md` (#101). The shoreline (`.shore`) is drawn under the water so only its land side shows, and cut at each box (`.cut`); a thin stroke on `.water` hides the hairline where two boxes meet.
-- Ships stand out from land (#101, 2026-12-22): larger symbols (`SIZE_SCALE`), solid fills lightened towards `--fg-bright`, a thick dark edge, white for `other` and `unknown` on the map and in the list. This replaces the grey outline triangle.
+- Ships stand out from land (#101, 2026-12-22): never shorter than `LEAST_PX`, fills lightened towards `--fg-bright` (`hullFill`), a thick dark edge.
 - Regional files (`--pbf`) are the way round a busy Overpass; an island can be in two (St Maarten), so give them in one run. Look at every new port drawn: a missing half shows as open sea.
 - Overpass, 2026-12-22: the main server answered 502 "at capacity" most of the time; the kumi.systems and private.coffee mirrors answered 200 with an error page (no database). The script keeps each raw answer, so run it again for the rest.
 - Elsewhere: OpenFreeMap vector tiles (`crates/radio/src/harbour.rs`), zoom 14 close in and 12 farther out, fetched only for what the map shows and kept in `harbour-tiles/` in the state folder, not the cache folder (macOS may empty that).
@@ -73,7 +82,7 @@
 - Close in with neither port nor tile, the coastline is faint and dashed and the map says so (`rough`).
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
 - `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
-- `hullScale` draws a hull at its true length and width once that is longer than its symbol. The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
+- The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
 ## Recording and replay (`ais/tape.rs`, 2026-12-19)

@@ -27,9 +27,11 @@ The radio hears the ships directly, with no internet. It listens on two channels
 
 ## Reading the map {ships}
 
-![The shape and colour say what kind of ship it is](diagram/ship-marks)
+![Each kind of ship, as the map draws it from above and the list from the side](diagram/ship-marks)
 
-- The bow points where the ship is heading. Close in, a hull is drawn at its true size.
+- The bow points where the ship is heading. Close in, a ship is drawn at its true size. Farther out it is drawn larger, so you can see what it is.
+- A plain white ship has not sent its kind yet. A passenger ship under 100 m is drawn as a ferry.
+- Every ship of a kind has the same drawing. A cargo ship shows containers even if it carries sand.
 - The line ahead of a ship ends where it will be in 10 minutes, or in 2 minutes when you are zoomed in close.
 - The dashed rings are 5, 10 and 20 nautical miles from your own ship. Point at a ring to read its distance.
 - Click a ship, on the map or in the list, for its callsign, size, destination and status.
@@ -44,8 +46,8 @@ If you are aboard, your own ship is the loudest one. When a ship has been heard 
 ## Ships without a network {ships}
 
 - Ships appear with no network at all.
-- Many US, Caribbean and Bermuda cruise ports are in the app, with their piers and roads.
-- Other harbours are fetched once, when you look at them, and kept. Look at your ports before you leave.
+- Settings can download many US, Caribbean and Bermuda cruise ports, with their piers and roads. Do it before you leave.
+- Other harbours are fetched once, when you look at them, and kept.
 - With neither, the map shows a rough coastline and says so.
 - Earlier lists the ships heard in the last 14 days.
 

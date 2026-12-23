@@ -15,7 +15,8 @@
   import { kmBetween } from '../lib/repeaters';
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Site } from '../lib/terrain';
-  import { ahead, aheadMinutes, FAMILY_COLOUR, frameShips, HULL, HULL_SIZE, hullScale, measureFrom, nmToKm, shipFamily, shipName } from '../lib/ships';
+  import { ahead, aheadMinutes, frameShips, measureFrom, nmToKm, shipFamily, shipName } from '../lib/ships';
+  import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapZoom from './MapZoom.svelte';
 
   interface Props {
@@ -157,17 +158,15 @@
   });
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
-    const k = hullScale(s, kmPerPx);
-    const [long, wide] = HULL_SIZE[shipFamily(s.ship_type)];
-    return (Math.max(k.x * wide, k.y * long) / 2) * (!k.true && s.mmsi === picked ? PICKED_SCALE : 1);
+    const k = hullSize(s, kmPerPx);
+    return (Math.max(k.wide, k.long) / 2) * (!k.true && s.mmsi === picked ? PICKED_SCALE : 1);
   }
   /** A long hull is in the way of labels along its length, not as a square as wide as it is long. */
   function hullSpots(d: Dot) {
-    const k = hullScale(d.s, kmPerPx);
+    const k = hullSize(d.s, kmPerPx);
     if (!k.true) return { r: reach(d.s) + 1, spots: [] };
-    const [long, wide] = HULL_SIZE[shipFamily(d.s.ship_type)];
-    const r = Math.max(4, (k.x * wide) / 2);
-    const end = (k.y * long) / 2;
+    const r = Math.max(4, k.wide / 2);
+    const end = k.long / 2;
     const a = (facing(d.s) * Math.PI) / 180;
     const n = Math.min(12, Math.ceil(end / r));
     return { r, spots: Array.from({ length: 2 * n + 1 }, (_, i) => ((i - n) / n) * end * kmPerPx).map((t) => ({ id: '', text: '', r, x: d.x + t * Math.sin(a), y: d.y - t * Math.cos(a) })) };
@@ -245,13 +244,17 @@
     {@const l = labels.get(String(s.mmsi))}
     {@const a = ahead(s, aheadMinutes(halfKm))}
     {@const to = a && toKm({ lat, lon }, a.lon, a.lat)}
-    {@const k = hullScale(s, kmPerPx)}
+    {@const k = hullSize(s, kmPerPx)}
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{FAMILY_COLOUR[fam]}" onclick={() => pick(() => onPick(s.mmsi))}>
+    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
       {#if to}<line x1={d.x} y1={d.y} x2={to[0]} y2={to[1]} class="ahead" />{/if}
-      <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({k.x * grow} {k.y * grow})">
-        <path d={HULL[fam]} class="hull" class:bright={fam === 'unknown' || fam === 'other'} />
+      <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
+        {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
+          {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
+          {:else if i === 0}<path d={p.d} class="hull" />
+          {:else}<path d={p.d} fill={p.fill} />{/if}
+        {/each}
       </g>
       {#if isPicked}<circle cx={d.x} cy={d.y} r={Math.max(18, reach(s) + 5) * kmPerPx} class="mark" />{/if}
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{shipName(s)}</text>{/if}
@@ -369,7 +372,7 @@
     cursor: pointer;
   }
   .hull {
-    fill: color-mix(in srgb, var(--hull) 65%, var(--fg-bright));
+    fill: var(--hull);
     /* a thick dark edge outside the hull: a moored ship lies on the shoreline */
     paint-order: stroke;
     stroke: var(--bg-darker);
@@ -377,14 +380,14 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  .hull.bright {
-    fill: var(--fg-bright);
+  .rig {
+    fill: none;
   }
   .own .hull {
     fill: var(--yellow);
   }
   .ahead {
-    stroke: color-mix(in srgb, var(--hull) 65%, var(--fg-bright));
+    stroke: var(--hull);
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
   }

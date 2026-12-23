@@ -20,7 +20,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | DMR and NXDN (`dmr/`, `nxdn/`) | `dmr-nxdn.md` |
 | Repeaters screen, map and list (`repscan.rs`, `repeaters.rs`) | `repeaters.md` |
 | Meters screen, gas, water and power meters at 915 MHz (`meters.rs`, `lib/meters.ts`) | `meters.md` |
-| Ships tab on Marine, AIS, the ship log and the harbour map (`ais/`, `shiplog.rs`, `harbour.rs`, `lib/ships.ts`, `lib/harbour.ts`) | `ships.md` |
+| Ships tab on Marine, AIS, the ship log and the harbour map (`ais/`, `shiplog.rs`, `harbour.rs`, `lib/ships.ts`, `lib/shipart.ts`, `lib/harbour.ts`) | `ships.md` |
 | Space station passes (`iss/`) | `iss.md` |
 | Recording and playback (`record.rs`, `playback.rs`) | `recordings.md` |
 | Names, bookmarks, schedule, wake from sleep | `bookmarks.md` |

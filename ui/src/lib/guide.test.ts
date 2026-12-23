@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAMS, GUIDES, guideFor, inline, renderGuide } from './guide';
 import { EMS_IDS } from './ems';
-import { FAMILIES, FAMILY_COLOUR, FAMILY_WORD, HULL } from './ships';
+import { DECK, SIDE } from './shipart';
+import { FAMILIES, FAMILY_WORD } from './ships';
 
 describe('inline', () => {
   it('marks bold, italic, code and escapes the rest', () => {
@@ -69,10 +70,10 @@ describe('the guides', () => {
     const allowed: Record<string, string[]> = { air: ['air'], ems: ['ems'], '6m': ['rep', 'ft8'], '2m': ['rep', 'ft8'], '125': ['rep'], '70cm': ['rep'], fm: ['fm'], am: ['am'], ism915: ['meters'], marine: ['ships'], '10m': ['ft8'], hf: ['ft8'] };
     expect([...new Set(tags)].sort()).toEqual(Object.entries(allowed).flatMap(([id, v]) => v.map((x) => `${id}:${x}`)).sort());
   });
-  it('the ship marks are the map\'s own shapes, colours and words', () => {
+  it('the ship marks are the map\'s and the list\'s own drawings and words', () => {
     for (const f of FAMILIES) {
-      expect(DIAGRAMS['ship-marks'], f).toContain(HULL[f]);
-      expect(DIAGRAMS['ship-marks'], f).toContain(FAMILY_COLOUR[f]);
+      expect(DIAGRAMS['ship-marks'], f).toContain(DECK[f][0].d);
+      expect(DIAGRAMS['ship-marks'], f).toContain(SIDE[f][0].d);
       expect(DIAGRAMS['ship-marks'], f).toContain(`>${FAMILY_WORD[f]}<`);
     }
   });

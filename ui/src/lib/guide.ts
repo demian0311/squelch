@@ -5,6 +5,7 @@
 // tunes, `band:iss` opens that rail entry, `https://` opens the browser; the screen handles the clicks.
 // `## Heading {ships}` ties a section to a view of the band: opened from that view, its sections come first.
 
+import { shipMarks } from './shipart';
 import { EMS_IDS } from './ems';
 
 const pages = import.meta.glob<string>('../guides/*.md', { query: '?raw', import: 'default', eager: true });
@@ -12,7 +13,7 @@ const diagrams = import.meta.glob<string>('../guides/diagrams/*.svg', { query: '
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.(md|svg)$/, '');
 export const GUIDES: Record<string, string> = Object.fromEntries(Object.entries(pages).map(([p, s]) => [nameOf(p), s]));
-export const DIAGRAMS: Record<string, string> = Object.fromEntries(Object.entries(diagrams).map(([p, s]) => [nameOf(p), s]));
+export const DIAGRAMS: Record<string, string> = { ...Object.fromEntries(Object.entries(diagrams).map(([p, s]) => [nameOf(p), s])), 'ship-marks': shipMarks() };
 
 /** The ham bands below the tuner, one guide between them. */
 export const HF_HAM_IDS = ['80m', '60m', '40m', '30m', '20m'];

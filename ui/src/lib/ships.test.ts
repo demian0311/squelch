@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, SIZE_SCALE, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
-import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameShips, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -17,17 +17,19 @@ describe('shipFamily', () => {
     expect(shipFamily(70)).toBe('cargo');
     expect(shipFamily(89)).toBe('tanker');
     expect(shipFamily(80)).toBe('tanker');
-    expect(shipFamily(36)).toBe('pleasure');
-    expect(shipFamily(37)).toBe('pleasure');
+    expect(shipFamily(36)).toBe('sail');
+    expect(shipFamily(37)).toBe('motor');
     expect(shipFamily(30)).toBe('fishing');
-    expect(shipFamily(52)).toBe('other');
+    expect([31, 32, 52].map(shipFamily)).toEqual(['tug', 'tug', 'tug']);
+    expect([35, 51, 55].map(shipFamily)).toEqual(['patrol', 'patrol', 'patrol']);
+    expect([50, 53].map(shipFamily)).toEqual(['service', 'service']);
+    expect([33, 90].map(shipFamily)).toEqual(['other', 'other']);
     expect(shipFamily(null)).toBe('unknown');
   });
-  it('has a word, a colour and a hull for each family', () => {
+  it('has a word and a colour for each family', () => {
     for (const f of FAMILIES) {
       expect(FAMILY_WORD[f]).toBeTruthy();
       expect(FAMILY_COLOUR[f]).toBeTruthy();
-      expect(HULL[f]).toBeTruthy();
     }
     expect(FAMILY_WORD.unknown).toBe('Not said yet');
   });
@@ -235,20 +237,6 @@ describe('rowGroups', () => {
     const rows = shipRows([ship({ mmsi: 1, speed: 6 }), ship({ mmsi: 2, speed: 0 }), ship({ mmsi: 3, lat: null, lon: null })], null, null);
     expect(rowGroups(rows).map((g) => [g.title, g.rows.map((r) => r.ship.mmsi)])).toEqual([['Moving', [1]], ['Not moving', [2]], ['No position yet', [3]]]);
     expect(rowGroups(rows.slice(0, 1))).toHaveLength(1);
-  });
-});
-
-describe('hullScale', () => {
-  const big = ship({ ship_type: 70, length_m: 168, beam_m: 26 });
-  it('draws true size close in: 168 m is 100 px at 1.68 m a pixel', () => {
-    const k = hullScale(big, 0.00168);
-    expect(k.true).toBe(true);
-    expect(k.y * 23).toBeCloseTo(100, 5);
-    expect(k.x * 10).toBeCloseTo(26 / 1.68, 5);
-  });
-  it('is the symbol far out and for a ship of unknown length', () => {
-    expect(hullScale(big, 0.05)).toEqual({ x: SIZE_SCALE[2], y: SIZE_SCALE[2], true: false });
-    expect(hullScale(ship(), 0.0001).true).toBe(false);
   });
 });
 
