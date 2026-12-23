@@ -134,7 +134,7 @@
 
 {#snippet glyph(f: Family, px: number)}
   <svg class="glyph" width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true" style="--hull:{FAMILY_COLOUR[f]}">
-    <path d={HULL[f]} class:grey={f === 'unknown'} />
+    <path d={HULL[f]} class:bright={f === 'unknown' || f === 'other'} />
   </svg>
 {/snippet}
 
@@ -455,10 +455,8 @@
     stroke: var(--bg);
     stroke-width: 1;
   }
-  .glyph path.grey {
-    fill: none;
-    stroke: var(--hull);
-    stroke-width: 1.6;
+  .glyph path.bright {
+    fill: var(--fg-bright);
   }
   .refused {
     display: flex;

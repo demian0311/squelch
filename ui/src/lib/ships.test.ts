@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ANSWER_MS, SIZE_SCALE, refusedNow, aheadMinutes, flagOf, frameShips, hullScale, isStation, kindWord, rowGroups, tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, HULL, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -247,7 +247,7 @@ describe('hullScale', () => {
     expect(k.x * 10).toBeCloseTo(26 / 1.68, 5);
   });
   it('is the symbol far out and for a ship of unknown length', () => {
-    expect(hullScale(big, 0.05)).toEqual({ x: 1.4, y: 1.4, true: false });
+    expect(hullScale(big, 0.05)).toEqual({ x: SIZE_SCALE[2], y: SIZE_SCALE[2], true: false });
     expect(hullScale(ship(), 0.0001).true).toBe(false);
   });
 });

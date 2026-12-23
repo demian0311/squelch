@@ -153,7 +153,7 @@
   let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
-    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: shipName(d.s), r }))], kmPerPx, LABEL_PX * 0.56, LABEL_PX * 1.15);
+    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: shipName(d.s), r }))], kmPerPx, LABEL_PX * 0.6, LABEL_PX * 1.15);
   });
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
@@ -251,7 +251,7 @@
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{FAMILY_COLOUR[fam]}" onclick={() => pick(() => onPick(s.mmsi))}>
       {#if to}<line x1={d.x} y1={d.y} x2={to[0]} y2={to[1]} class="ahead" />{/if}
       <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({k.x * grow} {k.y * grow})">
-        <path d={HULL[fam]} class="hull" class:grey={fam === 'unknown'} />
+        <path d={HULL[fam]} class="hull" class:bright={fam === 'unknown' || fam === 'other'} />
       </g>
       {#if isPicked}<circle cx={d.x} cy={d.y} r={Math.max(18, reach(s) + 5) * kmPerPx} class="mark" />{/if}
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{shipName(s)}</text>{/if}
@@ -369,22 +369,23 @@
     cursor: pointer;
   }
   .hull {
-    fill: color-mix(in srgb, var(--hull) 75%, var(--fg-bright));
+    fill: color-mix(in srgb, var(--hull) 65%, var(--fg-bright));
+    /* a thick dark edge outside the hull: a moored ship lies on the shoreline */
+    paint-order: stroke;
     stroke: var(--bg-darker);
-    stroke-width: 1;
+    stroke-width: 5;
+    stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  .hull.grey {
-    fill: var(--bg-darker);
-    stroke: var(--fg-bright);
-    stroke-width: 1.8;
+  .hull.bright {
+    fill: var(--fg-bright);
   }
   .own .hull {
     fill: var(--yellow);
   }
   .ahead {
-    stroke: var(--hull);
-    stroke-width: 1.2;
+    stroke: color-mix(in srgb, var(--hull) 65%, var(--fg-bright));
+    stroke-width: 2;
     vector-effect: non-scaling-stroke;
   }
   .own .ahead {
@@ -405,6 +406,7 @@
   }
   .label {
     fill: var(--fg-bright);
+    font-weight: 600;
     paint-order: stroke;
     stroke: var(--bg-darker);
     stroke-width: 3;

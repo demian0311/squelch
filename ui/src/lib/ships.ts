@@ -52,7 +52,7 @@ export const FAMILY_COLOUR: Record<Family, string> = {
   unknown: 'var(--fg-dim)',
 };
 
-/** Hulls seen from above, bow up, about 12 units from the middle to the bow. `unknown` is the chart plotters' triangle, outline only. */
+/** Hulls seen from above, bow up, about 12 units from the middle to the bow. `unknown` is the chart plotters' triangle. */
 export const HULL: Record<Family, string> = {
   passenger: 'M0 -12C4 -7 5 -3 5 4L5 9Q5 11 0 11Q-5 11 -5 9L-5 4C-5 -3 -4 -7 0 -12Z',
   fast: 'M-4 -11L-2 -6L-2 10L-6 10L-6 -6ZM4 -11L6 -6L6 10L2 10L2 -6ZM-6 -2H6V7H-6Z',
@@ -84,8 +84,8 @@ export function hullScale(s: Pick<Ship, 'ship_type' | 'length_m' | 'beam_m'>, km
 export type SizeStep = 0 | 1 | 2;
 export const SMALL_UNDER_M = 30;
 export const MEDIUM_UNDER_M = 150;
-/** Glyph scale per size step. */
-export const SIZE_SCALE: [number, number, number] = [0.75, 1, 1.4];
+/** Glyph scale per size step; under these the ships were lost against the land (#101). */
+export const SIZE_SCALE: [number, number, number] = [1.3, 1.5, 1.95];
 
 /** Small under 30 m, medium under 150 m, else large; no length is small. */
 export function sizeStep(length_m: number | null): SizeStep {

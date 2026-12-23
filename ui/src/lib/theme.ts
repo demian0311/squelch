@@ -58,18 +58,19 @@ export function contrast(a: string, b: string): number {
 }
 
 /** Land against water is never less than this, whatever the theme. */
-export const LAND_CONTRAST = 3;
+export const LAND_CONTRAST = 2.2;
 
-/** The night chart of the Ships and world maps: blue water, sand land, a pale shoreline (issue #101). */
+/** The night chart of the Ships and world maps: blue water, sand land, a pale shoreline. The land stays
+ * dark enough that what is drawn on the map is the brightest thing there (issue #101). */
 export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
-  const water = mix(t.darker_background, t.blue, 0.3);
+  const water = mix(t.darker_background, t.blue, 0.2);
   const sand = mix(t.light_foreground, t.yellow, 0.45);
-  const base = mix(t.background, sand, 0.72);
+  const base = mix(t.background, sand, 0.47);
   // a theme with too little between the two: land goes on towards the far end until it stands off
   const end = t.mode === 'light' ? '#000000' : '#ffffff';
   let land = base;
   for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) land = mix(base, end, k);
-  return { water, land, shore: mix(t.bright_foreground, t.yellow, 0.4), road: mix(land, t.darker_background, 0.55) };
+  return { water, land, shore: mix(sand, t.bright_foreground, 0.15), road: mix(land, t.darker_background, 0.55) };
 }
 
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
