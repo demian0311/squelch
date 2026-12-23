@@ -774,6 +774,10 @@ export const openLink = (url: string) => invoke<void>('open_link', { url });
 export const terrainTile = (z: number, x: number, y: number) => invoke<string | null>('terrain_tile', { z, x, y });
 /** One harbour map tile (a vector tile in base64), or null when it is neither saved nor downloadable. */
 export const harbourTile = (z: number, x: number, y: number) => invoke<string | null>('harbour_tile', { z, x, y });
+/** The harbour maps downloaded in Settings (`data/harbours.json`), or null. */
+export const harbourPorts = () => invoke<string | null>('harbour_ports');
+export const getHarbourPorts = () => invoke<string>('get_harbour_ports');
+export const removeHarbourPorts = () => invoke<void>('remove_harbour_ports');
 /** A shaded local map saved on disk under `key`, or null. */
 export const ground = (key: string) => invoke<string | null>('ground', { key });
 export const saveGround = (key: string, dataUrl: string) => invoke<void>('save_ground', { key, dataUrl });

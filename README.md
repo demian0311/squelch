@@ -200,4 +200,4 @@ Work is tracked in GitHub issues, on the [Squelch board](https://github.com/user
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 
-The harbour maps in `ui/src/lib/harbours/` are made from [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap contributors, under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+The harbour maps in `data/harbours.json` are made from [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap contributors, under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

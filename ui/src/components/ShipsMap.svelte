@@ -13,6 +13,7 @@
   import { CLOSE_HALF_KM, Harbours, holds, RETRY_MS, type Box, type Piece } from '../lib/harbour';
   import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { kmBetween } from '../lib/repeaters';
+  import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Site } from '../lib/terrain';
   import { ahead, aheadMinutes, FAMILY_COLOUR, frameShips, HULL, HULL_SIZE, hullScale, measureFrom, nmToKm, shipFamily, shipName } from '../lib/ships';
   import MapZoom from './MapZoom.svelte';
@@ -89,7 +90,7 @@
     });
   });
 
-  // ---- close in: shoreline, piers and roads, from the ports the app carries, the disk or the network ----
+  // ---- close in: shoreline, piers and roads, from the ports downloaded in Settings, the disk or the network ----
   let viewBox = $derived.by<Box>(() => {
     const c = { lat, lon };
     const [west, north] = fromKm(c, view.x - halfW, view.y - halfKm);
@@ -97,7 +98,8 @@
     return { west, north, east, south };
   });
   let came = $state(0);
-  const harbours = new Harbours(harbourTile, () => came++);
+  const harbours = new Harbours(harbourTile, () => came++, () => ports.list);
+  ports.load();
   let tries = $state(0);
   $effect(() => {
     const t = setInterval(() => tries++, RETRY_MS);
@@ -115,12 +117,12 @@
     came;
     return harbours.pieces(viewBox, halfKm);
   });
-  let ports = $derived(pieces.filter((p) => !p.id.includes('/')));
+  let saved = $derived(pieces.filter((p) => !p.id.includes('/')));
   let tiles = $derived(pieces.filter((p) => p.id.includes('/')));
   let middle = $derived({ lat: (viewBox.north + viewBox.south) / 2, lon: (viewBox.west + viewBox.east) / 2 });
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
-  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : ports.length ? '© OpenStreetMap contributors' : 'Natural Earth');
+  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : 'Natural Earth');
   function place(p: Piece) {
     const [x, y] = toKm({ lat, lon }, p.west, p.north);
     const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
@@ -214,7 +216,7 @@
 >
   {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
   {@render ground(tiles)}
-  {@render ground(ports)}
+  {@render ground(saved)}
   {#if ownDot}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}
@@ -254,7 +256,7 @@
 </svg>
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
-{#if rough}<p class="note">Rough coastline. The harbour map needs a network once.</p>{/if}
+{#if rough}<p class="note">Rough coastline: no harbour map saved here. Settings can save ports before a trip.</p>{/if}
 
 <style>
   svg {

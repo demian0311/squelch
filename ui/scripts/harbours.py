@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes ui/src/lib/harbours/<port>.json and index.json: the shoreline, piers and main roads of the ports that
-Squelch carries, so the Ships map works there with no network.
+"""Writes data/harbours.json: the shoreline, piers and main roads of cruise and big ports, which a user can download in
+Settings so the Ships map works there with no network. The app reads it from the main branch: a push updates it.
 
 Data: OpenStreetMap through the Overpass API, © OpenStreetMap contributors, ODbL. (Not OpenFreeMap: its terms do not
-let an app repackage its tiles.) Each file is one box of about HALF_KM * 2 a side, as SVG paths in units of the box
+let an app repackage its tiles.) Each port is one box of about HALF_KM * 2 a side, as SVG paths in units of the box
 (0..UNITS, y down, Web Mercator); `water` lies over land.
 Run (needs `pip install shapely`): python3 ui/scripts/harbours.py <folder for the raw answers> [--fetch] [port ...]
 With Overpass too busy, regional files (https://download.geofabrik.de, https://download.openstreetmap.fr/extracts) do
@@ -24,7 +24,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 
 API = "https://overpass-api.de/api/interpreter"
-OUT = pathlib.Path(__file__).resolve().parent.parent / "src" / "lib" / "harbours"
+OUT = pathlib.Path(__file__).resolve().parent.parent.parent / "data" / "harbours.json"
 HALF_KM = 6
 UNITS = 8192
 SIMPLIFY = 2.0  # units, about 3 m
@@ -239,10 +239,9 @@ def build(raw, slug):
     globals()["MIN_AREA"] = 60  # a pier is thin
     pier_path = area(pier)
     globals()["MIN_AREA"] = small
-    data = {"name": name, "north": round(n, 6), "west": round(w, 6), "south": round(s, 6), "east": round(e, 6), "units": UNITS, "water": area(wet), "pier": pier_path, "road": lines(roads) if roads else ""}
-    (OUT / f"{slug}.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    data = {"id": slug, "name": name, "north": round(n, 6), "west": round(w, 6), "south": round(s, 6), "east": round(e, 6), "units": UNITS, "water": area(wet), "pier": pier_path, "road": lines(roads) if roads else ""}
     print(f"{slug:22} {len(json.dumps(data)) // 1024:4} KB  water {wet.area / UNITS**2:4.0%}  piers {len(getattr(pier, 'geoms', [pier])) if not pier.is_empty else 0}", flush=True)
-    return {"id": slug, **{k: data[k] for k in ("name", "north", "west", "south", "east")}}
+    return data
 
 
 if __name__ == "__main__":
@@ -272,10 +271,12 @@ if __name__ == "__main__":
     late = [s for s in pick if not ask(raw, s)]
     if late:
         print("no answer:", *late)
-    if late or "--fetch" in sys.argv:
+    if "--fetch" in sys.argv:
         raise SystemExit
-    OUT.mkdir(exist_ok=True)
+    # ports not built now keep what the file has
+    held = {p["id"]: p for p in json.loads(OUT.read_text())["ports"]} if OUT.exists() else {}
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
-        index = list(pool.map(build, [raw] * len(pick), pick))
-    if not names:
-        (OUT / "index.json").write_text(json.dumps(index, indent=1) + "\n")
+        ready = [s for s in pick if s not in late]
+        held.update({p["id"]: p for p in pool.map(build, [raw] * len(ready), ready)})
+    lines = ",\n".join(json.dumps(held[s], separators=(",", ":"), ensure_ascii=False) for s in PORTS if s in held)
+    OUT.write_text('{"format":1,"credit":"© OpenStreetMap contributors, ODbL","ports":[\n' + lines + "\n]}\n")

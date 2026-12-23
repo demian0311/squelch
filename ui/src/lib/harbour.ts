@@ -1,7 +1,6 @@
 // The detailed ground of the Ships map: shoreline, piers and main roads, as SVG paths in boxes placed by latitude and
-// longitude. Two sources give the same `Piece`: the ports Squelch carries (`harbours/`, written by
-// `ui/scripts/harbours.py`, no network) and OpenFreeMap vector tiles that the app fetches once and keeps.
-import index from './harbours/index.json';
+// longitude. Two sources give the same `Piece`: the ports a user downloads in Settings
+// (`data/harbours.json`, written by `ui/scripts/harbours.py`) and OpenFreeMap vector tiles that the app fetches once and keeps.
 import { mercator, TILE, type Site } from './terrain';
 
 export interface Box {
@@ -28,16 +27,11 @@ export const overlaps = (a: Box, b: Box) => a.west < b.east && a.east > b.west &
 export const within = (a: Box, b: Box) => a.west >= b.west && a.east <= b.east && a.south >= b.south && a.north <= b.north;
 export const holds = (b: Box, p: Site) => p.lat <= b.north && p.lat >= b.south && p.lon >= b.west && p.lon <= b.east;
 
-// ── the ports that come with the app ─────────────────────────────
+// ── the ports downloaded in Settings ─────────────────────────────
 
-export type Port = Box & { id: string; name: string };
-export const PORTS: Port[] = index;
-export const portsIn = (view: Box): Port[] => PORTS.filter((p) => overlaps(p, view));
-
-const files = import.meta.glob<{ default: Omit<Piece, 'id'> }>(['./harbours/*.json', '!./harbours/index.json']);
-export async function loadPort(id: string): Promise<Piece> {
-  return { id, ...(await files[`./harbours/${id}.json`]()).default };
-}
+export type Port = Piece & { name: string };
+export const readPorts = (json: string): Port[] => (JSON.parse(json) as { ports: Port[] }).ports;
+export const portsIn = (ports: Port[], view: Box): Port[] => ports.filter((p) => overlaps(p, view));
 
 // ── tiles ─────────────────────────────
 
@@ -54,7 +48,7 @@ export function tileBox({ z, x, y }: TileAt): Box {
   return { north: lat(y), south: lat(y + 1), west: (x / n) * 360 - 180, east: ((x + 1) / n) * 360 - 180 };
 }
 
-/** The tiles in view that no carried port covers, middle first. */
+/** The tiles in view that no downloaded port covers, middle first. */
 export function tilesIn(view: Box, z: number, ports: Box[] = []): TileAt[] {
   const [x0, y0] = mercator(view.west, view.north, z).map((v) => v / TILE);
   const [x1, y1] = mercator(view.east, view.south, z).map((v) => v / TILE);
@@ -200,29 +194,21 @@ export class Harbours {
   constructor(
     private tile: (z: number, x: number, y: number) => Promise<string | null>,
     private onPiece: () => void,
-    private port: (id: string) => Promise<Piece> = loadPort,
+    private ports: () => Port[],
   ) {}
 
   /** Tiles first and ports last, so a port lies over them. */
   pieces(view: Box, halfKm: number): Piece[] {
     const z = tileZoom(halfKm);
     if (z === null) return [];
-    const ports = portsIn(view);
-    const ids = [...tilesIn(view, z, ports).map(tileId), ...ports.map((p) => p.id)];
-    return ids.flatMap((id) => this.held.get(id) ?? []);
+    const ports = portsIn(this.ports(), view);
+    return [...tilesIn(view, z, ports).flatMap((t) => this.held.get(tileId(t)) ?? []), ...ports];
   }
 
   want(view: Box, halfKm: number, nowMs = Date.now()) {
     const z = tileZoom(halfKm);
     if (z === null) return;
-    const ports = portsIn(view);
-    for (const p of ports) {
-      if (this.held.has(p.id) || this.busy.has(p.id)) continue;
-      this.busy.add(p.id);
-      this.port(p.id)
-        .then((piece) => this.keep(piece), () => {})
-        .finally(() => this.busy.delete(p.id));
-    }
+    const ports = portsIn(this.ports(), view);
     // only what is in view now: what waited for an earlier view is dropped
     this.queue = tilesIn(view, z, ports).filter((t) => {
       const id = tileId(t);

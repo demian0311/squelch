@@ -65,6 +65,7 @@
   import Level from './components/Level.svelte';
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
+  import HarbourPorts from './components/HarbourPorts.svelte';
   import Icon from './components/Icon.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
   import BoardActivity from './components/BoardActivity.svelte';
@@ -2707,6 +2708,10 @@
                 <span>Show quiet bands<small>Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.</small></span>
                 <input type="checkbox" checked={showDeadAir} onchange={toggleDeadAir} />
               </label>
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="ship" size={14} />Harbour maps</h2>
+              <HarbourPorts />
             </div>
             <div class="setcard">
               <h2 class="sect"><Icon name="note" size={14} />Your files</h2>

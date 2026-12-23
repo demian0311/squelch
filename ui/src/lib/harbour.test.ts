@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeTile, Harbours, holds, loadPort, PORTS, portsIn, RETRY_MS, tileBox, tilesIn, tileZoom, type Box, type Piece } from './harbour';
+import file from '../../../data/harbours.json?raw';
+import { decodeTile, Harbours, holds, portsIn, readPorts, RETRY_MS, tileBox, tilesIn, tileZoom, type Box } from './harbour';
 
 const box = (lat: number, lon: number, half = 0.01): Box => ({ north: lat + half, south: lat - half, west: lon - half, east: lon + half });
+const PORTS = readPorts(file);
 const SEA = box(15, -75);
 const settle = () => new Promise((r) => setTimeout(r));
 
@@ -38,32 +40,32 @@ describe('tiles', () => {
     expect(holds(tileBox(t[0]), { lat: 15, lon: -75 })).toBe(true);
     for (const [lat, lon] of [[SEA.north, SEA.west], [SEA.south, SEA.east]]) expect(t.some((x) => holds(tileBox(x), { lat, lon }))).toBe(true);
   });
-  it('are not asked for where a carried port lies', () => {
+  it('are not asked for where a downloaded port lies', () => {
     expect(tilesIn(SEA, 14, [box(15, -75, 1)])).toEqual([]);
   });
 });
 
-describe('the ports in the app', () => {
-  it('have a file each, with water in it', async () => {
+describe('the ports to download', () => {
+  it('each have water and a box', () => {
     for (const p of PORTS) {
-      const f = await loadPort(p.id);
-      expect(f.water, p.id).toMatch(/^M/);
-      expect([f.north, f.west, f.south, f.east]).toEqual([p.north, p.west, p.south, p.east]);
+      expect(p.water, p.id).toMatch(/^M/);
+      expect(p.north > p.south && p.east > p.west, p.id).toBe(true);
     }
+    expect(new Set(PORTS.map((p) => p.id)).size).toBe(PORTS.length);
   });
   it('are found by place', () => {
-    expect(portsIn(box(28.41, -80.61)).map((p) => p.id)).toContain('port-canaveral');
-    expect(portsIn(SEA)).toEqual([]);
+    expect(portsIn(PORTS, box(28.41, -80.61)).map((p) => p.id)).toContain('port-canaveral');
+    expect(portsIn(PORTS, SEA)).toEqual([]);
   });
 });
 
 describe('Harbours', () => {
-  it('draws a carried port with no network, and asks for no tile there', async () => {
+  it('draws a downloaded port with no network, and asks for no tile there',  () => {
     const tile = vi.fn(async () => null);
-    const h = new Harbours(tile, () => {});
+    const h = new Harbours(tile, () => {}, () => PORTS);
     const view = box(28.41, -80.61);
     h.want(view, 1);
-    await vi.waitFor(() => expect(h.pieces(view, 1).map((p) => p.id)).toEqual(['port-canaveral']));
+    expect(h.pieces(view, 1).map((p) => p.id)).toEqual(['port-canaveral']);
     expect(tile).not.toHaveBeenCalled();
   });
   it('asks for 4 tiles at once, once each, and shows them', async () => {
@@ -75,7 +77,7 @@ describe('Harbours', () => {
       now--;
       return TILE64;
     });
-    const h = new Harbours(tile, () => {});
+    const h = new Harbours(tile, () => {}, () => []);
     const n = tilesIn(SEA, 14).length;
     h.want(SEA, 1);
     h.want(SEA, 1);
@@ -86,7 +88,7 @@ describe('Harbours', () => {
   });
   it('waits before it asks again for a tile it could not have', async () => {
     const tile = vi.fn(async () => null);
-    const h = new Harbours(tile, () => {});
+    const h = new Harbours(tile, () => {}, () => []);
     const one = box(15, -75, 0.0001);
     const n = tilesIn(one, 14).length;
     h.want(one, 1);
@@ -98,10 +100,9 @@ describe('Harbours', () => {
   });
   it('asks for nothing far out', () => {
     const tile = vi.fn(async () => null);
-    const port = vi.fn(async () => ({}) as Piece);
-    const h = new Harbours(tile, () => {}, port);
+    const h = new Harbours(tile, () => {}, () => PORTS);
     h.want(box(28.41, -80.61, 1), 100);
     expect(tile).not.toHaveBeenCalled();
-    expect(port).not.toHaveBeenCalled();
+    expect(h.pieces(box(28.41, -80.61, 1), 100)).toEqual([]);
   });
 });
