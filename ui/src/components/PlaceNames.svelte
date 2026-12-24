@@ -1,0 +1,76 @@
+<svelte:options namespace="svg" />
+
+<script lang="ts">
+  // Names of seas, nations and islands on a map in km (`lib/places.ts`). They take the room that `taken` leaves.
+  import { DETAIL_HALF_KM } from '../lib/harbour';
+  import type { MapView } from '../lib/mapview';
+  import { NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
+  import { turned } from '../lib/ships';
+  import { fromKm, toKm } from '../lib/terrain';
+  import { type Land, loadLand, loadPlaces, world } from '../lib/world';
+
+  interface Props {
+    /** where the map's km are measured from */
+    lat: number;
+    lon: number;
+    view: MapView;
+    halfW: number;
+    kmPerPx: number;
+    /** the direction at the top, degrees */
+    up?: number;
+    taken: Taken[];
+  }
+  let { lat, lon, view, halfW, kmPerPx, up = 0, taken }: Props = $props();
+
+  let places = $state.raw<Places | null>(world.places);
+  let land = $state.raw<Land | null>(world.land);
+  $effect(() => {
+    if (!places) loadPlaces().then((p) => (places = p));
+    if (!land) loadLand().then((l) => (land = l));
+  });
+  let tall = $derived(Math.round((2 * view.halfKm) / kmPerPx));
+  // a string, so that nothing below runs again until the view has moved a step
+  let step = $derived.by(() => {
+    const flat = turned(view, -up);
+    const [vLon, vLat] = fromKm({ lat, lon }, flat.x, flat.y);
+    return JSON.stringify(viewStep({ lat: vLat, lon: vLon, halfKm: view.halfKm, aspect: halfW / view.halfKm, up }));
+  });
+  let names = $derived.by(() => {
+    if (!places || !land || !tall) return [];
+    const v: Shown = JSON.parse(step);
+    // close in the water is drawn from finer data, which the seas' outlines do not match
+    return namesIn(places, land, v, (2 * v.halfKm) / tall, v.halfKm > DETAIL_HALF_KM);
+  });
+  function spot(lon2: number, lat2: number) {
+    const [x, y] = toKm({ lat, lon }, lon2, lat2);
+    return turned({ x, y }, up);
+  }
+  let written = $derived(placeNames(names, spot, taken, [view.x - halfW, view.y - view.halfKm, view.x + halfW, view.y + view.halfKm], kmPerPx));
+</script>
+
+{#each written as n}
+  <text x={n.x} y={n.y} font-size={NAME_PX[n.kind] * kmPerPx} letter-spacing={NAME_PX[n.kind] * SPACED[n.kind] * kmPerPx} class="place {n.kind}">{n.name}</text>
+{/each}
+
+<style>
+  .place {
+    text-anchor: middle;
+    pointer-events: none;
+    font-weight: 600;
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .place.nation {
+    font-weight: 800;
+    fill: var(--fg-bright);
+  }
+  .place.sea {
+    font-style: italic;
+    fill: var(--map-sea);
+    stroke: none;
+  }
+</style>

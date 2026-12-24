@@ -107,6 +107,7 @@
 - `ui/scripts/places.py` writes `lib/places.json`: seas and nations from Natural Earth, islands from Wikidata (CC0) through QLever. Wikidata's own endpoint timed out on the same query. Bundled, so it works offline.
 - An island is kept only if Natural Earth draws it, one name to a shape. Without `known_enough` an islet named the big island beside it (Nosy Lonjo for Madagascar); without `ONE_ISLAND` New Providence and Viti Levu lost their names to their nations.
 - `lib/places.ts`: `namesIn` picks what the view can carry and runs only when `viewStep` changes; `placeNames` fits them on each status. Ships and their labels have the room first, then nations, seas, islands by size.
+- `PlaceNames.svelte` draws them for this map and the Airplanes map; each map gives it the boxes to keep clear of (`taken`). `lib/world.ts` loads the coast and the names once for both.
 - A sea's name stands at the grid point with the most open water round it. None at `DETAIL_HALF_KM` or closer: the harbour data's shore does not match the seas' outlines.
 - Natural Earth starts the Sargasso Sea at 70° W. `LIMITS.widestKm` went from 400 to 800 so it can be seen from the Bahamas.
 - Seen 2026-12-24 through `squelch serve` (simulated receiver) in headless Chromium, the owner's real log of that morning replayed: HARMONY OF THE SEAS off Eleuthera, light and dark, 12 km to the widest view, a wheel step redrawn in about 17 ms. Only in tests: a turned map, the date line. Not seen: WKWebView.

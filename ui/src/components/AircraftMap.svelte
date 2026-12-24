@@ -5,6 +5,8 @@
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, ringKm, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
+  import PlaceNames from './PlaceNames.svelte';
+  import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { GROUNDS, loadGround } from '../lib/ground';
@@ -40,6 +42,10 @@
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
   const LABEL_PX = 11;
+  const CHAR_PX = LABEL_PX * 0.56;
+  const LINE_PX = LABEL_PX * 1.15;
+  /** the trail key lies over this much of the map's foot */
+  const KEY_PX = 36;
   const SITE_PX = 4;
   const PICKED_SCALE = 1.6;
   // half a plane on screen, px: a drawn one is as large as its kind
@@ -77,14 +83,26 @@
   // lines a little past the square, since `meet` leaves the wider side of the panel showing
   // the picked plane's name first, then the nearest: what has no room goes without. Symbols, the ring distances and
   // the attribution are in the way; with `meet` the visible top right corner is half the box out from the middle
-  let labels = $derived.by(() => {
+  let inWay = $derived.by((): { id: string; x: number; y: number; text: string; r?: number; fixed?: boolean }[] => {
     const order = [...planes].sort((a, b) => Number(b.icao === selected) - Number(a.icao === selected) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: (a.big ? 6 : 4.5) + 1 }));
     const ringLabels = here ? rings.map((d) => ({ id: `#${d}`, x: d * 0.71 + 2 * kmPerPx, y: -d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
     const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
-    return placeLabels([...ringLabels, ...corner, ...spots, ...names], kmPerPx, LABEL_PX * 0.56, LABEL_PX * 1.15);
+    return [...ringLabels, ...corner, ...spots, ...names];
   });
+  let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
+  // seas, nations and islands get the room that planes, airports and their names leave
+  let taken = $derived<Taken[]>([
+    [view.x - halfW, view.y + halfKm - KEY_PX * kmPerPx, view.x + halfW, view.y + halfKm],
+    ...inWay.flatMap((i): Taken[] => {
+      const wide = i.text.length * CHAR_PX * kmPerPx;
+      if (i.fixed) return [[i.x, i.y, i.x + wide, i.y + LINE_PX * kmPerPx]];
+      const r = (i.r ?? 0) * kmPerPx;
+      const l = labels.get(i.id);
+      return [[i.x - r, i.y - r, i.x + r, i.y + r], ...(l ? [[l.x, l.y - LABEL_PX * kmPerPx, l.x + wide, l.y + LABEL_PX * 0.3 * kmPerPx] as Taken] : [])];
+    }),
+  ]);
   // the picked plane last, so it lies over the rest
   let drawn = $derived(selected ? [...planes].sort((a, b) => Number(a.icao === selected) - Number(b.icao === selected)) : planes);
   // these props come from one object made anew with each status; a derived number changes only when the number does,
@@ -145,6 +163,7 @@
     <path d={paths.major} class="road" />
     <path d={paths.states} class="state" />
   {/if}
+  {#if box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {taken} />{/if}
   {#if here}
     {#each rings as d (d)}
       <circle r={d} class="distance" />
