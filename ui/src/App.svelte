@@ -2836,7 +2836,11 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 0 12px 12px 4px;
+    padding: 10px 12px 12px 4px;
+  }
+  /* full screen: no band list beside it */
+  .right:first-child {
+    padding-left: 12px;
   }
   header {
     display: flex;
@@ -2844,7 +2848,7 @@
     align-items: center;
     gap: 8px 18px;
     padding: 12px 18px;
-    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    border-radius: var(--r-lg);
     background: var(--panel);
     box-shadow: var(--shade);
   }
