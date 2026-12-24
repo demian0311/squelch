@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, SEA_CONTRAST, seaName, waterfallStops } from './theme';
+import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaName, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -59,6 +59,16 @@ describe('chartColours', () => {
     for (const x of themes) {
       const c = chartColours(x);
       expect(contrast(c.land, c.water)).toBeGreaterThanOrEqual(LAND_CONTRAST);
+    }
+  });
+  it('draws green land in blue water, also from a theme with no hue', () => {
+    const grey = { background: '#4a4a4a', darker_background: '#444444', green: '#aaaaaa', yellow: '#aaaaaa', blue: '#aaaaaa' };
+    for (const x of [t, LIGHT, resolve(grey as never), resolve({ ...grey, mode: 'light', background: '#fafafa' } as never)]) {
+      const c = chartColours(x);
+      const [r, g, b] = rgb(c.land);
+      expect(g - Math.max(r, b)).toBeGreaterThan(8);
+      const [wr, wg, wb] = rgb(c.water);
+      expect(wb - Math.max(wr, wg)).toBeGreaterThan(8);
     }
   });
 });

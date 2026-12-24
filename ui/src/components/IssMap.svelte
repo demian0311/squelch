@@ -104,9 +104,9 @@
     vector-effect: non-scaling-stroke;
   }
   .reach {
-    fill: var(--green);
+    fill: var(--fg-bright);
     fill-opacity: 0.12;
-    stroke: var(--green);
+    stroke: var(--fg-bright);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -130,7 +130,7 @@
     vector-effect: non-scaling-stroke;
   }
   .iss {
-    fill: var(--green);
+    fill: var(--fg-bright);
     stroke: var(--well);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;

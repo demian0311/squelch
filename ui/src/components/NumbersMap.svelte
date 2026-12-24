@@ -99,7 +99,7 @@
     fill: var(--yellow);
   }
   .you {
-    fill: var(--green);
+    fill: var(--fg-bright);
   }
   text {
     fill: var(--fg-bright);

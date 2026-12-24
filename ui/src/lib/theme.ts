@@ -109,25 +109,48 @@ export function contrast(a: string, b: string): number {
 /** Land against water is never less than this, whatever the theme. */
 export const LAND_CONTRAST = 2.2;
 
-/** The night chart of the Ships and world maps: blue water, sand land, a pale shoreline. The land stays
- * dark enough that what is drawn on the map is the brightest thing there (issue #101). */
-export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
-  if (t.mode === 'light') return dayChart(t);
-  const water = mix(t.darker_background, t.blue, 0.2);
-  const sand = mix(t.light_foreground, t.yellow, 0.6);
-  const base = mix(t.background, sand, 0.47);
-  // a theme with too little between the two: land goes on towards white until it stands off
-  let land = base;
-  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) land = mix(base, '#ffffff', k);
-  return { water, land, shore: mix(sand, t.bright_foreground, 0.15), road: mix(land, t.darker_background, 0.55) };
+/** Hue in degrees, saturation and lightness 0 to 1. */
+function hsl(hex: string): [number, number, number] {
+  const [r, g, b] = rgb(hex).map((v) => v / 255);
+  const top = Math.max(r, g, b);
+  const d = top - Math.min(r, g, b);
+  const l = top - d / 2;
+  if (!d) return [0, 0, l];
+  const h = top === r ? ((g - b) / d + 6) % 6 : top === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
 }
 
-/** The same chart by day: pale sand, and water a clear blue, deep enough that the coast reads and a white hull stands out. */
-function dayChart(t: Theme): { water: string; land: string; shore: string; road: string } {
-  const land = mix(t.background, t.yellow, 0.16);
-  let water = mix(t.background, t.blue, 0.55);
-  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) water = mix(mix(t.background, t.blue, 0.55), mix(t.blue, '#000000', 0.4), k);
-  return { water, land, shore: mix(land, t.yellow, 0.45), road: mix(land, t.yellow, 0.3) };
+function fromHsl(h: number, s: number, l: number): string {
+  const at = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return '#' + [at(0), at(8), at(4)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/** A theme colour this grey has no hue worth taking. */
+const GREY = 0.1;
+
+/** The night and day chart of the Ships and world maps: green land in blue water with a brighter or darker shoreline (#111).
+ * Only the hue comes from the theme. Mixing its colours together turned the land grey, so how strong and how light each part is
+ * is fixed here. By night the land stays dark enough that what is drawn on the map is the brightest thing there (#101). */
+export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
+  const light = t.mode === 'light';
+  const own = light ? LIGHT : DARK;
+  const hue = (a: 'green' | 'blue', b: 'yellow' | 'green' | 'magenta', k: number) => {
+    const c = mix(t[a], t[b], k);
+    return hsl(hsl(c)[1] < GREY ? mix(own[a], own[b], k) : c)[0];
+  };
+  // by day a leaf green on clear blue, by night a sea green on navy
+  const g = light ? hue('green', 'yellow', 0.35) : hue('blue', 'green', 0.8);
+  const b = hue('blue', 'magenta', light ? 0 : 0.2);
+  const land = light ? fromHsl(g, 0.57, 0.88) : fromHsl(g, 0.3, 0.42);
+  // hues differ in brightness at one lightness: deepen the water until the coast stands off
+  let deep = light ? 0.68 : 0.25;
+  const sea = () => fromHsl(b, light ? 0.67 : 0.47, deep);
+  while (contrast(land, sea()) < LAND_CONTRAST && deep > 0.02) deep -= 0.01;
+  const shore = light ? fromHsl(g, 0.28, 0.56) : fromHsl(g, 0.52, 0.77);
+  return { water: sea(), land, shore, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
