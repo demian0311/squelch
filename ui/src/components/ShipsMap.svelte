@@ -303,7 +303,7 @@
 </svg>
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
-{#if isTurned}<span class="heading" class:under={tiles.length > 0 && (box?.width ?? 0) < CREDIT_BESIDE_PX}><b>{compassLetters(up)}</b> <span class="mono">{up}°</span></span>{/if}
+{#if isTurned}<span class="heading" class:under={tiles.length > 0 && (box?.width ?? 0) < CREDIT_BESIDE_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}<p class="note">Rough coastline: no harbour map saved here. Settings can save ports before a trip.</p>{/if}
 
 <style>
@@ -370,7 +370,7 @@
     margin: 0;
     padding: 2px 8px;
     border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--bg-darker) 75%, transparent);
+    background: color-mix(in srgb, var(--well) 75%, transparent);
     font-size: 12px;
     color: var(--fg);
     pointer-events: none;
@@ -397,7 +397,7 @@
   .ring text {
     fill: var(--fg-bright);
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 4;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -405,7 +405,7 @@
   }
   .site {
     fill: var(--yellow);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -416,7 +416,7 @@
     fill: var(--hull);
     /* a thick dark edge outside the hull: a moored ship lies on the shoreline */
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 5;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -452,7 +452,7 @@
     fill: var(--fg-bright);
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -468,7 +468,7 @@
     transform: translateX(-50%);
     padding: 2px 10px;
     border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--bg-darker) 75%, transparent);
+    background: color-mix(in srgb, var(--well) 75%, transparent);
     font-size: 14px;
     color: var(--yellow);
     pointer-events: none;
@@ -482,7 +482,7 @@
     top: 4px;
     padding: 1px 6px;
     border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--bg-darker) 60%, transparent);
+    background: color-mix(in srgb, var(--well) 60%, transparent);
     font-size: 10px;
     color: var(--fg);
     pointer-events: none;

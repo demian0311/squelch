@@ -101,7 +101,7 @@
       <div class="group" style:--c={hues[g.id]}>
         {#if open}
           <button class="head" onclick={() => (folded[g.id] = !folded[g.id])} aria-expanded={!shut} title={shut ? `Show ${g.name}` : `Fold ${g.name}`}>
-            <span class="swatch"></span>{g.name}<span class="count">{g.bands.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
+            {g.name}<span class="count">{g.bands.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
           </button>
         {:else}
           <div class="divider"></div>
@@ -116,7 +116,7 @@
       <div class="group away">
         {#if open}
           <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Antenna says what to do with these.` : ''}>
-            <span class="swatch"></span>{awayNeed ? AWAY[awayNeed] : 'Needs another antenna'}<span class="count">{away.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
+            {awayNeed ? AWAY[awayNeed] : 'Needs another antenna'}<span class="count">{away.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
           </button>
         {:else}
           <button class="divider more" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? AWAY[awayNeed] : ''}></button>
@@ -140,8 +140,6 @@
     flex: 0 0 240px;
     display: flex;
     flex-direction: column;
-    background: var(--bg-dark);
-    border-right: 1px solid var(--muted);
     min-height: 0;
   }
   nav.closed {
@@ -179,12 +177,6 @@
   .head:hover {
     color: var(--fg);
   }
-  .swatch {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--c);
-  }
   .count {
     font-weight: 400;
     opacity: 0.7;
@@ -216,11 +208,11 @@
     padding: 3px 0;
   }
   .band:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .band.sel {
-    background: color-mix(in srgb, var(--c) 18%, var(--bg-dark));
-    box-shadow: inset 3px 0 0 var(--c);
+    background: var(--panel);
+    box-shadow: var(--shade);
   }
   .band.sel.outside {
     background: transparent;
@@ -231,21 +223,16 @@
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: var(--r);
-    color: var(--c);
-    background: color-mix(in srgb, var(--c) 14%, transparent);
+    color: var(--on);
+    background: var(--c);
   }
   .icon.txt {
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 800;
     letter-spacing: -0.3px;
-  }
-  .sel .icon {
-    background: var(--c);
-    color: var(--bg-darker);
   }
   .live {
     position: absolute;
@@ -255,7 +242,7 @@
     height: 9px;
     border-radius: 50%;
     background: var(--yellow);
-    box-shadow: 0 0 0 2px var(--bg-dark);
+    box-shadow: 0 0 0 2px var(--ground);
   }
   .text {
     display: flex;
@@ -264,11 +251,11 @@
     min-width: 0;
   }
   .name {
-    font-weight: 500;
-    font-size: 13.5px;
+    font-weight: 700;
+    font-size: 14px;
   }
   .blurb {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--fg-dim);
     white-space: nowrap;
     overflow: hidden;
@@ -344,7 +331,7 @@
   }
   .mine button:hover,
   .toggle:hover {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
   }
   .mine button.sel {

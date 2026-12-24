@@ -118,7 +118,7 @@
       {#if asking === r.id && !r.paired && r.answers}
         <label class="code">
           <span>The six digits Squelch shows on {r.name}</span>
-          <input class="mono" inputmode="numeric" autocomplete="one-time-code" value={code} oninput={(e) => digits(r, e)} use:focus aria-label="Pairing code for {r.name}" />
+          <input class="fig" inputmode="numeric" autocomplete="one-time-code" value={code} oninput={(e) => digits(r, e)} use:focus aria-label="Pairing code for {r.name}" />
           <small>To see them again, run <code>squelch serve --status</code> there.</small>
         </label>
       {/if}
@@ -142,7 +142,7 @@
   li {
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-darker);
+    background: var(--well);
   }
   li.on {
     border-color: var(--accent);
@@ -209,7 +209,7 @@
     padding: 4px 10px;
     border: 1px solid var(--muted);
     border-radius: var(--r-sm);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg-bright);
     font-size: 22px;
     letter-spacing: 4px;
@@ -224,7 +224,7 @@
     padding: 0 10px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
   }
   .err {

@@ -41,8 +41,10 @@
     z-index: 20;
     display: flex;
     flex-direction: column;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
     overflow: hidden;
   }
   .list {

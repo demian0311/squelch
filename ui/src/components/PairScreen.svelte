@@ -68,9 +68,9 @@
     padding: 8px 12px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-darker);
+    background: var(--well);
     color: var(--fg-bright);
-    font: 600 32px var(--mono);
+    font: 600 32px var(--sans);
     letter-spacing: 6px;
     text-align: center;
   }

@@ -1,35 +1,84 @@
 // Maps the Omarchy colours file onto CSS variables and the waterfall colour scale.
 import type { Theme } from './api';
 
-// Slate Dark, used when no Omarchy theme is found
-const FALLBACK: Theme = {
+/** `auto` follows the computer. Only used where there is no Omarchy theme, which always wins. */
+export type Colours = 'auto' | 'light' | 'dark';
+
+// Squelch's own two looks, in the same roles as an Omarchy colours file: `dark_background` lies behind everything,
+// `background` is a panel on it, `lighter_background` a field on that, `darker_background` a map or the waterfall.
+export const DARK: Theme = {
   mode: 'dark',
-  accent: '#5b9bd5',
-  selection: '#29323e',
-  muted: '#38424f',
-  background: '#161b22',
-  dark_background: '#11151b',
-  darker_background: '#0c1014',
-  lighter_background: '#202833',
-  foreground: '#e6eaef',
-  dark_foreground: '#6e7a87',
-  light_foreground: '#9aa5b1',
-  bright_foreground: '#f4f7fa',
-  red: '#e07b6e',
-  yellow: '#d9bd5a',
-  orange: '#e0975a',
-  green: '#74b56e',
-  cyan: '#45b3a3',
-  blue: '#5b9bd5',
-  magenta: '#a585c9',
+  accent: '#7db9ff',
+  selection: '#394878',
+  muted: '#3d4b7a',
+  background: '#222d52',
+  dark_background: '#182140',
+  darker_background: '#10172e',
+  lighter_background: '#2d3a64',
+  foreground: '#e8eefc',
+  dark_foreground: '#8794ba',
+  light_foreground: '#b3c0e0',
+  bright_foreground: '#f7f9ff',
+  red: '#ff8d7e',
+  yellow: '#ffd45e',
+  orange: '#ffb066',
+  green: '#7ddb98',
+  cyan: '#63d8cf',
+  blue: '#7db9ff',
+  magenta: '#cda4ff',
+};
+export const LIGHT: Theme = {
+  mode: 'light',
+  accent: '#1a6fc8',
+  selection: '#cbdff1',
+  muted: '#bfd4e8',
+  background: '#ffffff',
+  dark_background: '#d9eafa',
+  darker_background: '#e6f0f9',
+  lighter_background: '#edf5fc',
+  foreground: '#1d3a55',
+  dark_foreground: '#6b8299',
+  light_foreground: '#4b657d',
+  bright_foreground: '#0f2940',
+  red: '#cc3b2a',
+  yellow: '#8f6400',
+  orange: '#ad5800',
+  green: '#1a7f43',
+  cyan: '#0a7c7c',
+  blue: '#1a6fc8',
+  magenta: '#8649c4',
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
+const HUES = ['accent', 'red', 'yellow', 'orange', 'green', 'cyan', 'blue', 'magenta'] as const;
+/** A theme's hue is also a text colour here, so on a panel it is never fainter than this. */
+export const HUE_CONTRAST = 3;
 
-export function resolve(t: Theme): Theme {
-  const out: Theme = { ...FALLBACK };
-  for (const [k, v] of Object.entries(t)) if (k === 'mode' || k === 'name' || HEX.test(v)) out[k] = v;
+/** The computer has an Omarchy theme: its colours are used and there is nothing to choose. */
+export const fromOmarchy = (t: Theme) => HEX.test(t.background ?? '');
+
+/** Every role filled in: the Omarchy theme if there is one, else the look chosen in Settings. */
+export function resolve(t: Theme, colours: Colours = 'auto', systemDark = true): Theme {
+  if (!fromOmarchy(t)) return { ...((colours === 'auto' ? systemDark : colours === 'dark') ? DARK : LIGHT) };
+  const light = t.mode ? t.mode === 'light' : luminance(t.background) > 0.4;
+  const out: Theme = { ...(light ? LIGHT : DARK), mode: light ? 'light' : 'dark' };
+  for (const [k, v] of Object.entries(t)) if (k === 'name' || HEX.test(v)) out[k] = v;
+  for (const h of HUES) out[h] = readable(out[h], out.background);
   return out;
+}
+
+/** `c`, moved towards black or white until it reads on `ground`. */
+function readable(c: string, ground: string): string {
+  const end = luminance(ground) > 0.18 ? '#000000' : '#ffffff';
+  let out = c;
+  for (let k = 0.05; contrast(out, ground) < HUE_CONTRAST && k <= 1; k += 0.05) out = mix(c, end, k);
+  return out;
+}
+
+/** Text over a button or square filled with a band's colour: one choice per theme, the one that reads best on all of them. */
+export function onHue(t: Theme): string {
+  const least = (c: string) => Math.min(...Object.values(GROUP_HUES).map((h) => contrast(c, t[h])));
+  return least('#ffffff') >= least('#101626') ? '#ffffff' : '#101626';
 }
 
 export function rgb(hex: string): [number, number, number] {
@@ -63,14 +112,22 @@ export const LAND_CONTRAST = 2.2;
 /** The night chart of the Ships and world maps: blue water, sand land, a pale shoreline. The land stays
  * dark enough that what is drawn on the map is the brightest thing there (issue #101). */
 export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
+  if (t.mode === 'light') return dayChart(t);
   const water = mix(t.darker_background, t.blue, 0.2);
-  const sand = mix(t.light_foreground, t.yellow, 0.45);
+  const sand = mix(t.light_foreground, t.yellow, 0.6);
   const base = mix(t.background, sand, 0.47);
-  // a theme with too little between the two: land goes on towards the far end until it stands off
-  const end = t.mode === 'light' ? '#000000' : '#ffffff';
+  // a theme with too little between the two: land goes on towards white until it stands off
   let land = base;
-  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) land = mix(base, end, k);
+  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) land = mix(base, '#ffffff', k);
   return { water, land, shore: mix(sand, t.bright_foreground, 0.15), road: mix(land, t.darker_background, 0.55) };
+}
+
+/** The same chart by day: pale sand, and water a clear blue, deep enough that the coast reads and a white hull stands out. */
+function dayChart(t: Theme): { water: string; land: string; shore: string; road: string } {
+  const land = mix(t.background, t.yellow, 0.16);
+  let water = mix(t.background, t.blue, 0.55);
+  for (let k = 0.05; contrast(land, water) < LAND_CONTRAST && k <= 1; k += 0.05) water = mix(mix(t.background, t.blue, 0.55), mix(t.blue, '#000000', 0.4), k);
+  return { water, land, shore: mix(land, t.yellow, 0.45), road: mix(land, t.yellow, 0.3) };
 }
 
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
@@ -86,6 +143,11 @@ export function groupHue(t: Theme, groupId: string | undefined, groupIds: string
  * ramp (gqrx, SDR++) in the theme's colours, so strength reads as hue. Spread evenly, noise (bytes ~25-45) sits in the
  * dark blue, a weak station reaches blue, a strong FM station (~byte 160) orange, and only a very strong one goes white. */
 export function waterfallStops(t: Theme): string[] {
+  // on paper the same ramp runs from pale to dark, so a strong signal is still the one that stands out
+  if (t.mode === 'light') {
+    const paper = mix(t.background, t.blue, 0.08);
+    return [paper, mix(paper, t.blue, 0.2), mix(paper, t.blue, 0.6), t.blue, t.magenta, t.red, t.orange, mix(t.orange, t.bright_foreground, 0.5), t.bright_foreground];
+  }
   const base = t.darker_background;
   return [base, mix(base, t.blue, 0.5), t.blue, t.cyan, t.yellow, t.orange, t.red, mix(t.red, t.bright_foreground, 0.5), t.bright_foreground];
 }
@@ -115,10 +177,10 @@ export function apply(t: Theme) {
   const r = document.documentElement.style;
   const chart = chartColours(t);
   const v: Record<string, string> = {
-    '--bg': t.background,
-    '--bg-dark': t.dark_background,
-    '--bg-darker': t.darker_background,
-    '--bg-light': t.lighter_background,
+    '--ground': t.dark_background,
+    '--panel': t.background,
+    '--well': t.darker_background,
+    '--raise': t.lighter_background,
     '--sel': t.selection,
     '--muted': t.muted,
     '--fg': t.foreground,
@@ -132,6 +194,8 @@ export function apply(t: Theme) {
     '--magenta': t.magenta,
     '--cyan': t.cyan,
     '--red': t.red,
+    '--on': onHue(t),
+    '--shade': t.mode === 'light' ? '0 2px 8px #14304a1f' : '0 2px 8px #0000002e',
     '--map-water': chart.water,
     '--map-land': chart.land,
     '--map-shore': chart.shore,

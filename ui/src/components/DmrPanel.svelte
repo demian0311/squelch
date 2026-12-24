@@ -55,7 +55,7 @@
 {#each recent as c, i (i)}
   <div class="row">
     <span class="what" title={c.group ? GLOSS.talkgroup : GLOSS.radio}>{#if c.encrypted}<span class="ic" title="Encrypted"><Icon name="lock" size={12} /></span>{/if}{#if c.emergency}<span class="ic alarm" title="Emergency"><Icon name="siren" size={12} /></span>{/if}{callSay(c)}</span>
-    <span class="dim mono">slot {c.slot} · {lengthSay(c)} · {agoSay(dmr.now_secs, c)}</span>
+    <span class="dim fig">slot {c.slot} · {lengthSay(c)} · {agoSay(dmr.now_secs, c)}</span>
   </div>
 {:else}
   <p class="empty">No call has ended yet.</p>
@@ -75,7 +75,7 @@
   .err {
     color: var(--red);
   }
-  .mono {
+  .fig {
     font-variant-numeric: tabular-nums;
   }
   .head {
@@ -92,7 +92,7 @@
     padding: 8px 12px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     text-align: left;
     margin-bottom: 6px;
     font-size: 13px;

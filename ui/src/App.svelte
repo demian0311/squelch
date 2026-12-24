@@ -7,8 +7,8 @@
   import { dismissNotice, recordingUrl, wakeSound, watchLink, watchShared, type Link, type Shared } from './lib/served';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
-  import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
-  import { apply as applyTheme, groupHue, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
+  import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
+  import { apply as applyTheme, DARK, fromOmarchy, groupHue, LIGHT, type Colours, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
   import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
@@ -112,7 +112,13 @@
   let plan = $state.raw<BandPlan>({ groups: [], bands: [] });
   let bandsPath = $state<string | null>(null);
   let bandsError = $state<string | null>(null);
-  let theme = $state.raw<Theme>(resolve({}));
+  // light or dark, where there is no Omarchy theme to follow
+  let colours = $state<Colours>(store.getSettings().colours ?? 'auto');
+  /** What the computer's theme file says; empty without Omarchy. */
+  let themeFile = $state.raw<Theme>({});
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  let dark = $state(systemDark.matches);
+  let theme = $derived(resolve(themeFile, colours, dark));
   let status = $state.raw<Status | null>(null);
 
   let bandId = $state<string | null>(null);
@@ -170,6 +176,16 @@
   function setUnheard(u: api.Unheard) {
     unheard = u;
     store.setSetting('unheard', u === 'fold' ? null : u);
+  }
+  // the looks to choose from in Settings, each with the two grounds its picture shows
+  const COLOURS: [Colours, string, Theme, Theme][] = [
+    ['auto', 'Same as this computer', LIGHT, DARK],
+    ['light', 'Light', LIGHT, LIGHT],
+    ['dark', 'Dark', DARK, DARK],
+  ];
+  function setColours(c: Colours) {
+    colours = c;
+    store.setSetting('colours', c === 'auto' ? null : c);
   }
   function setAntenna(a: api.Antenna) {
     antenna = a;
@@ -1420,10 +1436,15 @@
   let ramp = $derived(rampGradient(stops, METER_DB, setup.below_floor_db, setup.range_db));
   // the local maps' shaded terrain (repeaters and airplanes alike), in theme colours; flat country has no relief to show,
   // so land and water get a trace of colour
-  let mapPalette = $derived({ plain: mix(theme.lighter_background, theme.green, 0.1), peak: mix(theme.muted, theme.light_foreground, 0.15), shadow: theme.darker_background, light: theme.light_foreground, water: mix(theme.dark_background, theme.blue, 0.16) });
+  let mapPalette = $derived.by(() => {
+    if (theme.mode !== 'light') return { plain: mix(theme.lighter_background, theme.green, 0.1), peak: mix(theme.muted, theme.light_foreground, 0.15), shadow: theme.darker_background, light: theme.light_foreground, water: mix(theme.dark_background, theme.blue, 0.16) };
+    // by day the light side of a hill is paper and the far side a deeper green
+    const plain = mix(theme.background, theme.green, 0.2);
+    return { plain, peak: mix(theme.background, theme.green, 0.36), shadow: mix(plain, theme.foreground, 0.45), light: theme.background, water: mix(theme.background, theme.blue, 0.3) };
+  });
   let wfColors = $derived({
-    bg: theme.darker_background,
-    grid: theme.lighter_background,
+    bg: stops[0],
+    grid: mix(stops[0], theme.light_foreground, 0.16),
     line: theme.foreground,
     fill: hue + '2e',
     accent: hue,
@@ -1513,6 +1534,7 @@
     showDeadAir = s.show_dead_air ?? false;
     antenna = s.antenna ?? 'both';
     unheard = s.unheard ?? 'fold';
+    colours = s.colours ?? 'auto';
     ppmByHand = s.crystal_ppm != null;
     if (s.crystal_ppm != null) ppm = s.crystal_ppm;
     if ((s.location ?? '') !== location) setLocation(s.location ?? '');
@@ -1836,10 +1858,17 @@
     e.stopPropagation();
   }
 
-  function setTheme(t: Theme) {
-    theme = resolve(t);
-    applyTheme(theme);
-  }
+  $effect.pre(() => applyTheme(theme));
+  // the window's own frame wears the chosen look too; with none chosen, or on Omarchy, it is the computer's
+  $effect(() => {
+    const frame = fromOmarchy(themeFile) || colours === 'auto' ? null : colours;
+    if (inApp) getCurrentWindow().setTheme(frame).catch(() => {});
+  });
+  onMount(() => {
+    const follow = () => (dark = systemDark.matches);
+    systemDark.addEventListener('change', follow);
+    return () => systemDark.removeEventListener('change', follow);
+  });
 
   // ── window ──────────────────────────────────────────
 
@@ -1976,7 +2005,7 @@
     const unsubs: Promise<() => void>[] = [];
     (async () => {
       setup = await api.setup();
-      setTheme(await api.theme());
+      themeFile = await api.theme();
       const b = await api.bands();
       plan = b.plan;
       bandsPath = b.path;
@@ -2026,7 +2055,7 @@
       joined = true;
       loadIss();
       unsubs.push(api.onIss(loadIss));
-      unsubs.push(api.onTheme(setTheme));
+      unsubs.push(api.onTheme((t) => (themeFile = t)));
       unsubs.push(
         api.onBands(applyBands),
       );
@@ -2108,34 +2137,34 @@
 
   <div class="right">
     <header>
-      <div class="freq">
-        {#if typing}
-          <input class="digits mono edit" type="text" inputmode="decimal" bind:value={typed} placeholder={fmtHz(shownHz)} style:width="{Math.max(typed.length, fmtHz(shownHz).length) + 1}ch" use:focusNow onkeydown={typedKey} onblur={() => (typing = false)} aria-label="Frequency in MHz" spellcheck="false" />
-          <span class="unit mono">MHz</span>
-          {#if typedRead.problem}<span class="outside no mono">{typedRead.problem}</span>
-          {:else if typedRead.hz !== undefined}<span class="outside mono" class:ok={!!typedBand}>{typedBand ? `${typedBand.name} · ${MODE_NAMES[typedMode!]}` : 'outside every band'}</span>{/if}
-        {:else}
-          <button class="digits mono" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}><em>{fmtHz(shownHz).split('.')[0]}</em>.{fmtHz(shownHz).split('.').slice(1).join('.')}</button>
-          <span class="unit mono">MHz</span>
-          {#if outside}<span class="outside mono">outside {band?.name}</span>
-          {:else if antennaNeed}<button class="outside mono hint" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
-        {/if}
-      </div>
+      <button class="play" class:on={barPlay ? !barPlay.paused : playing && !airWatching} disabled={airWatching && !barPlay} onclick={togglePlay} aria-label={barPlay ? (barPlay.paused ? 'Play' : 'Pause') : airListen && playing ? 'Stop listening' : playing ? 'Pause' : 'Play'} title={barPlay ? `${barPlay.paused ? 'Play' : 'Pause'} the recording (space)` : airWatching ? 'Pick a plane on the map and press Listen on its card' : airListen && playing ? 'Stop listening: the map comes back (space)' : `${playing ? 'Pause' : 'Play'} (space)`}>
+        <Icon name={barPlay ? (barPlay.paused ? 'play' : 'pause') : airListen && playing ? 'stop' : playing && !airWatching ? 'pause' : 'play'} size={20} />
+      </button>
       <div class="now">
         <span class="titleline">
           <span class="title">{typing ? 'Type a frequency' : nowTitle}</span>
           <button class="keep" class:on={tunedMark} aria-pressed={!!tunedMark} disabled={!tunedMark && !bandAt(plan, tuned)} onclick={toggleBookmark} aria-label={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency'} title={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency (b lists them all)'}><Icon name="bookmark" size={14} filled={!!tunedMark} /></button>
         </span>
-        <span class="sub copy" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : undefined}><Icon name={typing ? 'arrowRight' : nowGlyph} size={13} /><span>{typing ? `Enter tunes · Esc keeps ${fmtHz(shownHz)}` : nowSub}</span></span>
+        <span class="sub copy" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : undefined}><Icon name={typing ? 'arrowRight' : nowGlyph} size={13} /><span>{typing ? `Enter tunes · Esc keeps ${sayMHz(shownHz)}` : nowSub}</span></span>
       </div>
-      <button class="play" class:on={barPlay ? !barPlay.paused : playing && !airWatching} disabled={airWatching && !barPlay} onclick={togglePlay} aria-label={barPlay ? (barPlay.paused ? 'Play' : 'Pause') : airListen && playing ? 'Stop listening' : playing ? 'Pause' : 'Play'} title={barPlay ? `${barPlay.paused ? 'Play' : 'Pause'} the recording (space)` : airWatching ? 'Pick a plane on the map and press Listen on its card' : airListen && playing ? 'Stop listening: the map comes back (space)' : `${playing ? 'Pause' : 'Play'} (space)`}>
-        <Icon name={barPlay ? (barPlay.paused ? 'play' : 'pause') : airListen && playing ? 'stop' : playing && !airWatching ? 'pause' : 'play'} size={20} />
-      </button>
+      <div class="freq">
+        {#if typing}
+          <input class="digits fig edit" type="text" inputmode="decimal" bind:value={typed} placeholder={sayMHz(shownHz)} style:width="{Math.max(typed.length, sayMHz(shownHz).length) + 1}ch" use:focusNow onkeydown={typedKey} onblur={() => (typing = false)} aria-label="Frequency in MHz" spellcheck="false" />
+          <span class="unit fig">MHz</span>
+          {#if typedRead.problem}<span class="outside no fig">{typedRead.problem}</span>
+          {:else if typedRead.hz !== undefined}<span class="outside fig" class:ok={!!typedBand}>{typedBand ? `${typedBand.name} · ${MODE_NAMES[typedMode!]}` : 'outside every band'}</span>{/if}
+        {:else}
+          <button class="digits fig" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}>{sayMHz(shownHz)}</button>
+          <span class="unit fig">MHz</span>
+          {#if outside}<span class="outside fig">outside {band?.name}</span>
+          {:else if antennaNeed}<button class="outside fig hint" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
+        {/if}
+      </div>
       <button class="rec" class:on={recLit} onclick={toggleRecord} aria-label={rec?.recording ? 'Stop recording' : 'Record'} title={rec?.recording ? 'Stop recording' : 'Record what you hear to a file'}>
         <Icon name="record" size={18} />
       </button>
       {#if rec?.recording}
-        <span class="rec-note mono">{Math.floor(Math.max(0, nowS - recAt) / 60)}:{String(Math.floor(Math.max(0, nowS - recAt)) % 60).padStart(2, '0')}</span>
+        <span class="rec-note fig">{Math.floor(Math.max(0, nowS - recAt) / 60)}:{String(Math.floor(Math.max(0, nowS - recAt)) % 60).padStart(2, '0')}</span>
       {:else if rec?.error}
         <span class="rec-note err copy" title={rec.error}>Not recording: {rec.error}</span>
       {:else if rec?.file && nowS - recEndS < SAVED_FOR_S}
@@ -2146,11 +2175,15 @@
             <Icon name="folder" size={16} />
           </button>
         {/if}
-        <button class="rec-note mono link" onclick={() => openRecordings(rec!.file)} title="Open the recordings list on this one (R)">{recCopied ? 'Copied' : 'Saved'} {clockLength(rec.secs)}</button>
+        <button class="rec-note fig link" onclick={() => openRecordings(rec!.file)} title="Open the recordings list on this one (R)">{recCopied ? 'Copied' : 'Saved'} {clockLength(rec.secs)}</button>
       {/if}
       <div class="levels">
+        <label class="ctl" title="Volume">
+          <Icon name="speaker" size={17} />
+          <input type="range" min="0" max="1.5" step="0.05" bind:value={volume} aria-label="Volume" style:--at="{(volume / 1.5) * 100}%" />
+        </label>
         <div class="ctl">
-          <span class="lbl"><Icon name={squelch > 0 ? 'quiet' : 'speaker'} size={13} />{squelch > 0 ? 'Mute below the mark' : 'Never muted'}<small class="mono">{squelch > 0 ? `${squelch} dB` : ''}</small></span>
+          <Icon name={squelch > 0 ? 'mute' : 'speaker'} size={17} />
           <div
             class="track"
             role="slider"
@@ -2160,7 +2193,7 @@
             aria-valuemax={METER_DB}
             aria-valuenow={squelch}
             aria-valuetext={squelch > 0 ? `${squelch} dB` : 'Off'}
-            title="The bar is the signal. Drag the mark: the sound stays off while the signal is left of it (radio calls this the squelch). Far left never mutes."
+            title="{squelch > 0 ? `Mute below the mark: ${squelch} dB.` : 'Never muted.'} The bar is the signal. Drag the mark: the sound stays off while the signal is left of it (radio calls this the squelch). Far left never mutes."
             onpointerdown={dragSquelch}
             onkeydown={squelchKey}
           >
@@ -2168,13 +2201,25 @@
             <span class="sq-mark" class:off={squelch === 0} style:left="{(squelch / METER_DB) * 100}%"></span>
           </div>
         </div>
-        <label class="ctl">
-          <span class="lbl"><Icon name="speaker" size={13} />Volume</span>
-          <input type="range" min="0" max="1.5" step="0.05" bind:value={volume} aria-label="Volume" />
-        </label>
       </div>
-      <!-- the corner: the time, the way between a screen and the radio, and what the receiver is -->
       <div class="corner">
+          <div class="clocks fig" title="Local time and UTC">
+            <span>{localTime(nowS)}</span>
+            <span>{utcTime(nowS)} <small>UTC</small></span>
+          </div>
+          <button class="iconbtn" onclick={toggleFull} title={full ? 'Exit full screen (F11)' : 'Full screen (F11)'} aria-label={full ? 'Exit full screen' : 'Full screen'}>
+            <Icon name={full ? 'shrink' : 'expand'} size={18} />
+          </button>
+      </div>
+    </header>
+
+    <!-- the band bar: which band, what it is for, and the same row of views on every band -->
+      <div class="bandbar" style:--c={hue}>
+        {#if railBand}
+        <span class="bname">{railBand.name}</span>
+        <span class="bblurb">{bandBlurb(railBand)}</span>
+        {/if}
+        <div class="chips">
           {#each due as r (r.key)}
             <span class="chip warn remind">
               <button onclick={() => followReminder(r)} title="Tune {fmtMHz(r.slot.mhz * 1e6)} MHz {MODE_NAMES[r.slot.mode]}"><Icon name="clock" size={13} />{r.slot.name || 'Time to tune in'} · {r.phase === 'now' ? 'starting now' : when(r.start, new Date(nowS * 1000))} · Tune</button>
@@ -2196,28 +2241,14 @@
           {#if link?.radio && lost !== null}<span class="chip warn"><Icon name="search" size={13} />{link.radio.name} · looking for it</span>{/if}
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
           {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
-          <div class="clocks mono" title="Local time and UTC">
-            <span>{localTime(nowS)}</span>
-            <span>{utcTime(nowS)} <small>UTC</small></span>
-          </div>
-          <button class="iconbtn" onclick={toggleFull} title={full ? 'Exit full screen (F11)' : 'Full screen (F11)'} aria-label={full ? 'Exit full screen' : 'Full screen'}>
-            <Icon name={full ? 'shrink' : 'expand'} size={18} />
-          </button>
-      </div>
-    </header>
-
-    <!-- the band bar: which band, what it is for, and the same row of views on every band -->
-    {#if railBand}
-      <div class="bandbar" style:--c={hue}>
-        <span class="bicon"><Icon name={railBand.icon} size={15} /></span>
-        <span class="bname">{railBand.name}</span>
-        <span class="bblurb">{bandBlurb(railBand)}</span>
+        </div>
+        {#if railBand}
         <div class="views" role="tablist" aria-label="Views of {railBand.name}">
           {#each bandViews as v (v)}
             {@const on = !yours && !guideOpen && view === v}
             <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
               <Icon name={VIEW_TAB[v].icon} size={14} />{VIEW_TAB[v].name}
-              {#if v === 'ft8' && ft8List.length}<span class="n mono">{ft8List.length}</span>{/if}
+              {#if v === 'ft8' && ft8List.length}<span class="n fig">{ft8List.length}</span>{/if}
               {#if v === homeView && view === 'radio' && homeView !== 'radio' && !yours && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
             </button>
           {/each}
@@ -2227,8 +2258,8 @@
             </button>
           {/if}
         </div>
+        {/if}
       </div>
-    {/if}
 
     {#if lost !== null}
       <div class="planbar lostbar" role="alert">
@@ -2241,8 +2272,8 @@
     {#if planNow}
       <div class="planbar">
         <b>{planNow.name || fmtMHz(planNow.hz)}</b>
-        <span class="mono">{fmtMHz(planNow.hz)} MHz</span>
-        <span class="mono">{Math.floor(Math.max(0, planNow.endS - nowS) / 60)}:{String(Math.floor(Math.max(0, planNow.endS - nowS)) % 60).padStart(2, '0')} left</span>
+        <span class="fig">{fmtMHz(planNow.hz)} MHz</span>
+        <span class="fig">{Math.floor(Math.max(0, planNow.endS - nowS) / 60)}:{String(Math.floor(Math.max(0, planNow.endS - nowS)) % 60).padStart(2, '0')} left</span>
         {#if planNow.recording}<span>recording</span>{/if}
         {#if planNow.back}<span class="dim">{planNow.back}</span>{/if}
         <span class="planacts">
@@ -2361,8 +2392,8 @@
                   <span class="name">{sondeName(o)}</span>
                   <span class="big">{sondeSummary(o)}</span>
                   {#if drift}<span class="dim">{drift}</span>{/if}
-                  {#if o.lat !== null && o.lon !== null}<span class="mono dim">{o.lat.toFixed(4)}, {o.lon.toFixed(4)}</span>{/if}
-                  <span class="mono dim">{fmtMHz(o.hz)} MHz{o.time ? ` · ${o.time} UTC` : ''} · {ago(o.age_s)}</span>
+                  {#if o.lat !== null && o.lon !== null}<span class="fig dim">{o.lat.toFixed(4)}, {o.lon.toFixed(4)}</span>{/if}
+                  <span class="fig dim">{fmtMHz(o.hz)} MHz{o.time ? ` · ${o.time} UTC` : ''} · {ago(o.age_s)}</span>
                 </button>
               {:else}
                 <p class="empty">None decoded yet. Each narrow signal in view gets about 20 seconds of listening.</p>
@@ -2383,9 +2414,9 @@
                     <span class="name">{acarsWho(m)}</span>
                     {#if m.flight && m.registration}<span class="dim">{m.registration}</span>{/if}
                     <span class="dim" title="Message label {m.label}">{labelName(m.label) || m.label}</span>
-                    <span class="mono dim when">{acarsDay(m.at_ms)}{acarsTime(m.at_ms)} · {fmtMHz(m.hz)} MHz</span>
+                    <span class="fig dim when">{acarsDay(m.at_ms)}{acarsTime(m.at_ms)} · {fmtMHz(m.hz)} MHz</span>
                   </span>
-                  {#if at}<span class="mono dim">{at.lat.toFixed(3)}, {at.lon.toFixed(3)}</span>{/if}
+                  {#if at}<span class="fig dim">{at.lat.toFixed(3)}, {at.lon.toFixed(3)}</span>{/if}
                   {#if m.text}<span class="mono mtext">{m.text}{m.more ? ' …' : ''}</span>{/if}
                 </div>
               {:else}
@@ -2405,19 +2436,19 @@
                   <button class="reprow" class:sel={planePick === r.a.icao} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
                     <span class="name">{r.name}</span>
                     <span class="dim town">{r.a.emergency ?? aircraftLine(r.a)}</span>
-                    {#if r.km !== null}<span class="mono">{Math.round(r.km)} km</span>{/if}
-                    <span class="mono dim">{ago(r.a.age_s)}</span>
+                    {#if r.km !== null}<span class="fig">{Math.round(r.km)} km</span>{/if}
+                    <span class="fig dim">{ago(r.a.age_s)}</span>
                   </button>
                   {#if planePick === r.a.icao}
                     <dl class="facts copy">
                       {#each aircraftFacts(r.a) as f (f.label)}
                         <dt>{f.label}</dt>
-                        <dd class:mono={f.label === 'Address' || f.label === 'Squawk' || f.label === 'Position'}>{f.value}</dd>
+                        <dd class:fig={f.label === 'Address' || f.label === 'Squawk' || f.label === 'Position'}>{f.value}</dd>
                       {/each}
                     </dl>
                     {#each pickedMessages as m (m.at_ms + ':' + m.id)}
                       <div class="item msg copy">
-                        <span class="mhead"><span class="dim">{labelName(m.label) || m.label}</span><span class="mono dim when">{acarsDay(m.at_ms)}{acarsTime(m.at_ms)}</span></span>
+                        <span class="mhead"><span class="dim">{labelName(m.label) || m.label}</span><span class="fig dim when">{acarsDay(m.at_ms)}{acarsTime(m.at_ms)}</span></span>
                         {#if m.text}<span class="mono mtext">{m.text}</span>{/if}
                       </div>
                     {/each}
@@ -2444,7 +2475,7 @@
                     <button class="reprow" class:sel={flightPick?.icao === f.icao && flightPick?.first_ms === f.first_ms} class:alarm={!!f.emergency} onclick={() => pickFlight(f)} title="Address {f.icao}{f.country ? ` · ${f.country}` : ''}{f.squawk ? ` · squawk ${f.squawk}` : ''}">
                       <span class="name">{flightName(f)}</span>
                       <span class="dim town">{flightLine(f)}</span>
-                      <span class="mono dim">{acarsTime(f.first_ms).slice(0, 5)}–{acarsTime(f.last_ms).slice(0, 5)}</span>
+                      <span class="fig dim">{acarsTime(f.first_ms).slice(0, 5)}–{acarsTime(f.last_ms).slice(0, 5)}</span>
                     </button>
                   {/each}
                 {:else}
@@ -2483,7 +2514,7 @@
               <div class="col">
                 <div class="item">
                   <span class="name">{p25Site(p25) ?? (p25.state === 'searching' ? 'Looking for a control channel near this frequency…' : 'Reading the site…')}</span>
-                  {#if p25.control_hz !== null}<span class="mono dim">control {fmtMHz(p25.control_hz)} MHz · {p25.messages_per_sec.toFixed(0)} messages/s{p25.ppm !== null ? ` · dongle ${p25.ppm.toFixed(0)} ppm` : ''}</span>{/if}
+                  {#if p25.control_hz !== null}<span class="fig dim">control {fmtMHz(p25.control_hz)} MHz · {p25.messages_per_sec.toFixed(0)} messages/s{p25.ppm !== null ? ` · dongle ${p25.ppm.toFixed(0)} ppm` : ''}</span>{/if}
                   {#if p25.voice_error}<span class="dim">{p25.voice_error}</span>{/if}
                   <span class="dim">Plays unencrypted Phase 1 calls as the site assigns them, one at a time.</span>
                 </div>
@@ -2531,11 +2562,11 @@
                           <circle cx="7" cy="27" r="2" fill="var(--fg-bright)" stroke="none" />
                         </svg>
                         <span class="big" style:color={colour}>{passWord(p.max_elevation)}</span>
-                        <small class="mono">{Math.round(p.max_elevation)}°</small>
+                        <small class="fig">{Math.round(p.max_elevation)}°</small>
                       </span>
                       <!-- one click books a recording of the pass; the slot lives in schedule.toml like any other -->
                       <button class="pill" class:set={!!booked} class:now={recNow} title={booked ? (recNow ? `Recording ${VOICE_MHZ} MHz until ${clock(w.end)}. Click to stop and cancel.` : `Booked: records ${VOICE_MHZ} MHz, ${recordSpan(w)}. Also at the foot of Bookmarks (B). Click to cancel.`) : `Record this pass on ${VOICE_MHZ} MHz (voice and pictures), ${recordSpan(w)}: ${earlyMinutes(issAge)} min early and late for the orbit data's age. Moves if fresh orbit data moves the pass.`} onclick={(e) => { e.stopPropagation(); if (recNow) endPlan(); setSlots(toggleBooking(slots, p, issAge, newId())); }}>
-                        <i></i>{recNow ? 'Recording' : booked ? 'Will record' : 'Record'} <span class="mono">{recordSpan(w)}</span>
+                        <i></i>{recNow ? 'Recording' : booked ? 'Will record' : 'Record'} <span class="fig">{recordSpan(w)}</span>
                       </button>
                     </div>
                   {/each}
@@ -2557,7 +2588,7 @@
                     {#if bookmarkNear(saved, c.hz, 1_000)}<span class="kept"><Icon name="bookmark" size={10} filled /></span>{/if}
                     <span class="name town">{bookmarkNear(named, c.hz, 1_000)?.name ?? c.name}</span>
                     {#if snr !== null}<Level pct={(snr / METER_DB) * 100} />{/if}
-                    <span class="mono">{(c.hz / 1e6).toFixed(4)}</span>
+                    <span class="fig">{(c.hz / 1e6).toFixed(4)}</span>
                   </button>
                 {/each}
               {/each}
@@ -2658,6 +2689,23 @@
           {/if}
           <div class="setgrid">
             <div class="setcard">
+              <h2 class="sect"><Icon name="sun" size={14} />Colours</h2>
+              {#if fromOmarchy(themeFile)}
+                <p class="follows"><b>Following Omarchy</b>{theme.name ?? ''}</p>
+                <div class="swatches" aria-hidden="true">{#each [theme.blue, theme.red, theme.green, theme.orange, theme.magenta, theme.yellow] as c}<i style:background={c}></i>{/each}</div>
+              {:else}
+                <fieldset class="looks">
+                  <legend class="hide">Colours</legend>
+                  {#each COLOURS as [value, name, a, b] (value)}
+                    <label class:on={colours === value}>
+                      <input type="radio" name="colours" {value} checked={colours === value} onchange={() => setColours(value)} />
+                      <i style:background="linear-gradient(115deg, {a.dark_background} 50%, {b.dark_background} 50%)"></i>{name}
+                    </label>
+                  {/each}
+                </fieldset>
+              {/if}
+            </div>
+            <div class="setcard">
               <h2 class="sect"><Icon name="pin" size={14} />Where you are</h2>
               <label class="field">
                 <input class="loc" bind:this={locationInput} value={location} placeholder="80302, Colorado, or 39.74, -104.99" class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
@@ -2708,7 +2756,7 @@
                 <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
               {/if}
               <label class="field">
-                <span class="lbl">Tuning accuracy<small class="mono">ppm</small></span>
+                <span class="lbl">Tuning accuracy<small class="fig">ppm</small></span>
                 <input class="loc" type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} />
                 <small>{ppmByHand
                   ? 'Set by hand. Clear it to measure again.'
@@ -2739,7 +2787,6 @@
               <p class="copy" title={bandsPath ?? ''}><b>Bands</b> {bandsPath?.replace(/^\/(home|Users)\/[^/]+/, '~') ?? 'built-in list'}</p>
               {#if schedulePath}<p class="copy" title={schedulePath}><b>Times to tune in</b> {schedulePath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
               {#if settingsPath}<p class="copy" title={settingsPath}><b>Settings</b> {settingsPath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
-              <p><b>Colours</b> {theme.name ?? 'Omarchy theme'}</p>
             </div>
             <div class="setcard keys">
               <h2 class="sect"><Icon name="key" size={14} />Keys</h2>
@@ -2788,35 +2835,36 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
+    padding: 0 12px 12px 4px;
   }
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 20px;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--muted);
-    background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 13%, var(--bg-dark)), var(--bg-dark) 60%);
+    gap: 8px 18px;
+    padding: 12px 18px;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: var(--panel);
+    box-shadow: var(--shade);
   }
   .freq {
     display: flex;
     align-items: baseline;
     gap: 6px;
+    padding: 5px 14px;
+    border-radius: var(--r);
+    background: var(--raise);
   }
   .digits {
     padding: 0;
     border: 0;
     background: none;
     cursor: pointer;
-    font-size: 48px;
-    font-weight: 600;
-    letter-spacing: -1px;
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.3;
     color: var(--fg-bright);
-    font-variant-numeric: tabular-nums;
-  }
-  .digits em {
-    font-style: normal;
-    color: var(--hue);
   }
   .digits.edit {
     border-bottom: 2px solid var(--hue);
@@ -2847,7 +2895,7 @@
   }
   .outside.hint {
     background: transparent;
-    font-family: var(--mono);
+    font-family: var(--sans);
     cursor: pointer;
   }
   .unit {
@@ -2898,8 +2946,9 @@
     cursor: default;
   }
   .now .title {
-    font-weight: 600;
-    font-size: 15px;
+    font-weight: 800;
+    font-size: 21px;
+    line-height: 1.15;
     color: var(--fg-bright);
   }
   /* a glyph, then at most two lines: never an ellipsis on the one line that says what is going on */
@@ -2923,31 +2972,36 @@
     overflow: hidden;
   }
   .play {
+    flex: none;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
-    border: 1px solid var(--hue);
-    background: transparent;
+    border: 0;
+    background: color-mix(in srgb, var(--hue) 20%, var(--panel));
     color: var(--hue);
-    font-weight: 600;
+  }
+  .play:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .play :global(svg) {
     fill: currentColor;
   }
   .play.on {
     background: var(--hue);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .rec {
+    flex: none;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    border: 1px solid var(--muted);
-    background: transparent;
+    border: 0;
+    background: var(--raise);
     color: var(--red);
   }
   .rec :global(svg) {
@@ -2956,7 +3010,7 @@
   .rec.on {
     border-color: var(--red);
     background: var(--red);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .rec-note {
     max-width: 260px;
@@ -2984,69 +3038,78 @@
     width: 28px;
     height: 28px;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--fg-dim);
     cursor: pointer;
   }
   .rec-file:hover {
     color: var(--fg);
-    background: var(--bg-darker);
+    background: var(--well);
   }
   .ctl {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    width: 130px;
-    color: var(--fg-dim);
-    font-size: 11px;
-  }
-  .ctl .lbl {
-    display: flex;
+    display: grid;
+    grid-template-columns: 17px minmax(0, 1fr);
     align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-  }
-  .ctl .lbl small {
-    margin-left: auto;
-    font-size: 10px;
+    gap: 9px;
+    width: 180px;
+    color: var(--fg-dim);
   }
   .ctl input {
+    appearance: none;
     width: 100%;
+    height: 8px;
     margin: 0;
-    accent-color: var(--hue);
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--hue) var(--at), var(--sel) var(--at));
+    cursor: ew-resize;
+  }
+  .ctl input::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 4px solid var(--hue);
+    border-radius: 50%;
+    background: var(--panel);
+  }
+  .ctl input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 4px solid var(--hue);
+    border-radius: 50%;
+    background: var(--panel);
+  }
+  .ctl input:focus-visible,
+  .track:focus-visible {
+    outline: 2px solid var(--fg-bright);
+    outline-offset: 5px;
   }
   .levels {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  .levels .ctl {
-    width: 170px;
-  }
   /* ── band bar ── */
   .bandbar {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
-    padding: 0 16px;
-    border-bottom: 1px solid var(--muted);
-    background: var(--bg-dark);
+    min-height: 34px;
+    padding: 0 4px;
     min-width: 0;
   }
-  .bicon {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--r-sm);
-    color: var(--bg-darker);
-    background: var(--c);
-    flex: none;
+  .chips {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
   }
   .bname {
-    font-weight: 600;
+    font-size: 18px;
+    font-weight: 800;
     color: var(--fg-bright);
     white-space: nowrap;
   }
@@ -3062,10 +3125,9 @@
   .views {
     display: flex;
     gap: 2px;
-    margin-left: auto;
     padding: 3px;
-    border-radius: var(--r);
-    background: var(--bg-darker);
+    border-radius: calc(var(--r) + 3px);
+    background: var(--sel);
     flex: none;
   }
   .views button {
@@ -3083,18 +3145,18 @@
   }
   .views button:hover {
     color: var(--fg);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .views button.on {
     color: var(--fg-bright);
-    background: color-mix(in srgb, var(--c) 26%, var(--bg-light));
-    box-shadow: inset 0 -2px 0 var(--c);
+    background: var(--panel);
+    box-shadow: var(--shade);
   }
   .views .n {
     font-size: 11px;
     padding: 0 5px;
     border-radius: var(--r-sm);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .views kbd {
     font-size: 10px;
@@ -3107,11 +3169,59 @@
     z-index: 20;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 14px 20px 20px;
-    background: var(--bg);
+    gap: 12px;
+    padding: 4px 4px 12px;
+    background: var(--ground);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .hide {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .looks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .looks label {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: var(--r);
+    background: var(--raise);
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+  }
+  .looks label.on {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  .looks input {
+    position: absolute;
+    opacity: 0;
+  }
+  .looks label:focus-within:has(:focus-visible) {
+    outline: 2px solid var(--fg-bright);
+    outline-offset: 4px;
+  }
+  .looks i {
+    height: 48px;
+    border-radius: var(--r-sm);
+  }
+  .swatches {
+    display: flex;
+    gap: 6px;
+  }
+  .swatches i {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
   }
   .sethead {
     display: flex;
@@ -3145,7 +3255,7 @@
   }
   .sethead .close:hover {
     color: var(--fg);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .setgrid {
     display: grid;
@@ -3160,11 +3270,14 @@
     gap: 14px;
     padding: 14px 16px 16px;
     border-radius: var(--r-lg);
-    background: var(--bg-dark);
-    border: 1px solid var(--muted);
-    font-size: 13px;
+    background: var(--panel);
+    box-shadow: var(--shade);
+    font-size: 13.5px;
   }
   .setcard h2 {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--fg-bright);
     display: flex;
     align-items: center;
     gap: 7px;
@@ -3192,7 +3305,7 @@
   }
   .setcard.problems {
     max-width: 1200px;
-    border-color: color-mix(in srgb, var(--red) 60%, var(--muted));
+    box-shadow: 0 0 0 2px var(--red);
   }
   .setcard .err {
     color: var(--red);
@@ -3221,7 +3334,7 @@
     position: relative;
     height: 8px;
     border-radius: 4px;
-    background: var(--muted);
+    background: var(--sel);
     cursor: ew-resize;
     touch-action: none;
   }
@@ -3250,13 +3363,14 @@
     margin-left: -2px;
     border-radius: 2px;
     background: var(--fg-bright);
-    box-shadow: 0 0 0 2px var(--bg-dark);
+    box-shadow: 0 0 0 2px var(--panel);
   }
   .sq-mark.off {
     opacity: 0.45;
   }
   .chip {
     display: inline-flex;
+    white-space: nowrap;
     align-items: center;
     gap: 5px;
     min-height: 24px;
@@ -3264,7 +3378,7 @@
     border-radius: var(--r);
     border: 0;
     color: var(--fg-dim);
-    background: var(--bg-light);
+    background: var(--raise);
     font-size: 12px;
     font-weight: 600;
   }
@@ -3315,7 +3429,7 @@
     color: var(--fg-dim);
   }
   .iconbtn:hover {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg-bright);
   }
   /* waterfall and panel side by side; stacked in a narrow window; either can take the screen */
@@ -3325,11 +3439,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    margin: 10px 10px 0;
     padding: 6px 12px;
-    border-radius: 8px;
+    border-radius: var(--r);
     border: 1px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--bg-light));
+    background: color-mix(in srgb, var(--accent) 16%, var(--raise));
     font-size: 13px;
   }
   .planbar b {
@@ -3346,7 +3459,7 @@
   .planacts button {
     min-height: 24px;
     padding: 1px 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--muted);
     background: transparent;
     color: var(--fg);
@@ -3361,7 +3474,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    padding: 10px;
   }
   main.has-panel {
     grid-template-columns: minmax(0, 1fr) 10px minmax(280px, var(--share));
@@ -3429,13 +3541,13 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--bg-darker);
+    background: var(--well);
   }
   .ptab {
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg-dim);
     font-size: 12px;
     white-space: nowrap;
@@ -3469,7 +3581,7 @@
   .maploc:hover,
   .maploc:focus-visible {
     color: var(--fg-bright);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   /* panel bodies: one card style for balloons, HD, calls and passes */
   .pbody {
@@ -3504,9 +3616,9 @@
     flex-direction: column;
     gap: 3px;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     text-align: left;
   }
   .item.balloon {
@@ -3542,7 +3654,7 @@
   }
   .item.sel {
     border-color: var(--pane, var(--hue));
-    background: color-mix(in srgb, var(--pane, var(--hue)) 10%, var(--bg-light));
+    background: color-mix(in srgb, var(--pane, var(--hue)) 10%, var(--raise));
   }
   .item .name {
     font-weight: 600;
@@ -3584,7 +3696,7 @@
     flex: 1;
     margin: 10px;
     border-radius: var(--r);
-    background: var(--bg-darker);
+    background: var(--well);
   }
   .list {
     min-height: 0;
@@ -3619,7 +3731,7 @@
     font: inherit;
     font-size: 12px;
     line-height: 18px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--muted);
     border-radius: 999px;
     padding: 0 9px 0 6px;
     background: transparent;
@@ -3635,7 +3747,7 @@
     border-radius: 50%;
     background: var(--fg-dim);
   }
-  .item.pass .pill .mono {
+  .item.pass .pill .fig {
     color: var(--fg-dim);
     font-size: 11px;
   }
@@ -3650,7 +3762,7 @@
   .item.pass .pill.set i {
     background: var(--red);
   }
-  .item.pass .pill.set .mono {
+  .item.pass .pill.set .fig {
     color: var(--fg);
   }
   .item.pass .pill.now {
@@ -3682,7 +3794,7 @@
     top: 6px;
     font-size: 11px;
     color: var(--fg-bright);
-    background: color-mix(in srgb, var(--bg-darker) 80%, transparent);
+    background: color-mix(in srgb, var(--well) 80%, transparent);
     padding: 2px 6px;
     border-radius: 3px;
     pointer-events: none;
@@ -3692,10 +3804,10 @@
     left: 8px;
     bottom: 6px;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 12px;
     color: var(--fg-dim);
-    background: color-mix(in srgb, var(--bg-darker) 80%, transparent);
+    background: color-mix(in srgb, var(--well) 80%, transparent);
   }
   /* settings drawer */
   .field {
@@ -3767,9 +3879,9 @@
   input.loc {
     min-height: 34px;
     padding: 0 10px;
-    border-radius: 8px;
+    border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   input.loc.bad {
     border-color: var(--red);
@@ -3862,9 +3974,9 @@
     align-items: center;
     gap: 4px;
     padding: 0 6px;
-    border-radius: 5px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     text-align: left;
     overflow: hidden;
     transition: left 150ms;
@@ -3907,7 +4019,7 @@
     z-index: 2;
     overflow: visible;
     border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--bg-light));
+    background: color-mix(in srgb, var(--accent) 16%, var(--raise));
     box-shadow:
       0 0 0 1px var(--accent),
       0 0 16px 3px color-mix(in srgb, var(--accent) 50%, transparent);
@@ -3926,7 +4038,7 @@
   .hdchip {
     flex: none;
     padding: 0 6px;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 10px;
     border-radius: 4px;
     border: 1px solid var(--orange);
@@ -3938,12 +4050,12 @@
   }
   .hdchip.on {
     background: var(--orange);
-    color: var(--bg);
+    color: var(--on);
     box-shadow: 0 0 8px var(--orange);
   }
   .card.sel.hdon {
     border-color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 14%, var(--bg-light));
+    background: color-mix(in srgb, var(--orange) 14%, var(--raise));
     box-shadow:
       0 0 0 1px var(--orange),
       0 0 16px 3px color-mix(in srgb, var(--orange) 50%, transparent);
@@ -3980,13 +4092,13 @@
   }
   .hdpic {
     width: 100%;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     margin-bottom: 4px;
   }
   .hdgrid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     overflow: hidden;
   }
   .hdgrid img,
@@ -3994,7 +4106,7 @@
     width: 100%;
     aspect-ratio: 1;
     display: block;
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .bar {
     flex: none;
@@ -4012,12 +4124,12 @@
     min-height: 30px;
     padding: 0 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     text-align: left;
   }
   .reprow:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .reprow.alarm .name {
     color: var(--red);
@@ -4043,8 +4155,8 @@
     margin: 4px 8px;
     padding: 0 8px;
     border: 1px solid var(--muted);
-    border-radius: 6px;
-    background: var(--bg-light);
+    border-radius: var(--r-sm);
+    background: var(--raise);
     color: var(--fg);
     font: inherit;
   }
@@ -4054,7 +4166,7 @@
     color: var(--fg-dim);
   }
   .reprow.sel {
-    background: color-mix(in srgb, var(--pane, var(--hue)) 14%, var(--bg-light));
+    background: color-mix(in srgb, var(--pane, var(--hue)) 14%, var(--raise));
   }
   .chlist {
     gap: 2px;
@@ -4085,7 +4197,7 @@
     background: color-mix(in srgb, var(--green) 12%, transparent);
   }
   .chrow.live.sel {
-    background: color-mix(in srgb, var(--green) 14%, color-mix(in srgb, var(--pane, var(--hue)) 14%, var(--bg-light)));
+    background: color-mix(in srgb, var(--green) 14%, color-mix(in srgb, var(--pane, var(--hue)) 14%, var(--raise)));
   }
   .chrow.live .name {
     color: var(--fg-bright);

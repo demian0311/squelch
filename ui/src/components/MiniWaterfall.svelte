@@ -55,7 +55,7 @@
     font-weight: 600;
     white-space: nowrap;
     border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--bg-darker) 82%, transparent);
+    background: color-mix(in srgb, var(--well) 82%, transparent);
     border: 1px solid var(--muted);
     pointer-events: none;
   }

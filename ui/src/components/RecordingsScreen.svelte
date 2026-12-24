@@ -98,7 +98,7 @@
     <h1><Icon name="tape" size={18} /> Recordings</h1>
     <input class="in find" bind:value={query} placeholder="Find a recording" title="Find by name, frequency, band or time" aria-label="Find a recording" />
     {#if total.n}
-      <span class="tot mono">{total.n} · {clockLength(total.secs)} · {sizeLabel(total.bytes)}</span>
+      <span class="tot fig">{total.n} · {clockLength(total.secs)} · {sizeLabel(total.bytes)}</span>
       <button class="ico wide" class:on={copied === folder} onclick={() => copyPath(folder)} aria-label="Copy the folder's path" title={copied === folder ? `Copied ${folder}` : `Copy the folder's path: ${folder}`}><Icon name="folder" size={16} /></button>
     {/if}
     <button class="close" onclick={onClose} aria-label="Back to the waterfall" title="Back to the waterfall (Esc)"><Icon name="close" size={16} /></button>
@@ -115,10 +115,10 @@
             <button class="play" class:on={isPlaying(r) && !playing?.paused} onclick={() => toggle(r)} aria-label={isPlaying(r) && !playing?.paused ? 'Pause' : 'Play'} title={isPlaying(r) ? (playing?.paused ? 'Play on' : 'Pause') : 'Play this recording; the live sound pauses meanwhile'}>
               <Icon name={isPlaying(r) && !playing?.paused ? 'pause' : 'play'} size={16} />
             </button>
-            <span class="t mono">{timeOfDay(r.at)}</span>
+            <span class="t fig">{timeOfDay(r.at)}</span>
             <span class="n"><i class="dot"></i>{nameFor(r)}{#if bandOf(r.hz)}<small>{bandOf(r.hz)?.name}</small>{/if}</span>
-            <span class="f mono">{fmtMHz(r.hz)}<b>{MODE_NAMES[r.mode]}</b></span>
-            <span class="len mono">{clockLength(r.secs)}</span>
+            <span class="f fig">{fmtMHz(r.hz)}<b>{MODE_NAMES[r.mode]}</b></span>
+            <span class="len fig">{clockLength(r.secs)}</span>
             <span class="acts">
               {#if !inApp}
                 <a class="ico" href={recordingUrl(r.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
@@ -135,7 +135,7 @@
                 <b style:left="{playing.len_secs ? (100 * playing.secs) / playing.len_secs : 0}%"></b>
               </div>
               <div class="under">
-                <span class="mono">{clockLength(playing.secs)} of {clockLength(playing.len_secs)}{#if playing.done} · ended{/if}</span>
+                <span class="fig">{clockLength(playing.secs)} of {clockLength(playing.len_secs)}{#if playing.done} · ended{/if}</span>
                 <button class="live" onclick={() => onLive(r.hz, r.mode)} title="Stop the recording and tune the radio here">Hear it live: tune to {fmtMHz(r.hz)} MHz</button>
               </div>
             </div>
@@ -157,8 +157,9 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 12px 16px;
-    background: var(--bg);
+    padding: 4px 8px 16px;
+    background: var(--ground);
+    box-shadow: 0 0 0 9px var(--ground);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -188,7 +189,7 @@
     padding: 2px 8px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
     font: inherit;
     min-width: 0;
@@ -198,7 +199,7 @@
   }
   .in:focus {
     border-color: var(--hue);
-    background: var(--bg);
+    background: var(--ground);
     outline: 0;
   }
   .tot {
@@ -249,7 +250,7 @@
     border-radius: var(--r);
   }
   .row:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row.on,
   .row.sel {
@@ -272,7 +273,7 @@
   }
   .play.on {
     background: var(--accent);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .t {
     font-size: 12px;
@@ -355,7 +356,7 @@
   .scrub {
     height: 6px;
     border-radius: var(--r-sm);
-    background: var(--bg-darker);
+    background: var(--well);
     position: relative;
     cursor: pointer;
   }

@@ -66,7 +66,7 @@ Data and state:
 - OS splits are `cfg!(target_os = "macos")`.
 
 UI:
-- Shape tokens from `app.css`, no raw px radius. `.sect` for section headings, sentence case, no all-caps. A state is a glyph plus a few words.
+- Shape tokens from `app.css`, no raw px radius. Colours by role (`--ground`, `--panel`, `--raise`, `--well`, `--on`; `ui.md`), never a hex; check a change in light and dark. `.sect` for section headings, sentence case, no all-caps. A state is a glyph plus a few words.
 - No screen opens by itself. No first-run hint or tour. Nothing clickable under the waterfall, nothing printed over it.
 - Every source named in a guide is a link.
 

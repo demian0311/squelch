@@ -1,5 +1,16 @@
 # UI vocabulary, boards, panels, map splits
 
+- Look "Soft" (owner's pick, 2026-12-24, over a now-playing card and a tuning dial; mockup https://claude.ai/artifact/ACG9hdZbswdYH4ArvjDyjg, option 1).
+  - Surfaces by role: `--ground` behind all, `--panel` cards on it, `--raise` fields and hover, `--well` maps and waterfall, `--on` text over a filled hue, `--shade` a panel's shadow.
+  - `theme.ts` maps an Omarchy file's `dark_background` to `--ground` and `background` to `--panel`; `LIGHT` and `DARK` use the same roles.
+  - Panels stand apart by colour and `--shade`, not outlines. No stripe on the left edge of a selected row (owner: "looks out of place").
+  - The name is the largest text in the top bar; the frequency is `sayMHz` (99.5). Status chips sit in the band bar, so the top bar stays one row at the default window size.
+  - One typeface, Nunito, bundled from `@fontsource-variable/nunito`. Its figures share one width, so columns line up. `.mono` is only for text a decoder read (ACARS, Morse).
+  - `resolve` deepens an Omarchy hue under `HUE_CONTRAST` against its panel, because hues are text colours here.
+  - A light theme has a light waterfall (pale to dark ramp, `waterfallStops`) and a day chart (`dayChart`: pale sand, clear blue water). There dark hulls, not bright ones, stand out.
+  - A full screen over the panes hides their shadows with a 9 px ring of `--ground`.
+  - Seen 2026-12-24 in the simulator: FM, Airplanes, Walkie-talkies, EMS, 2 m, Ships, Meters, Settings and the guide light and dark in headless Chromium, FM light and dark in the macOS window. Not seen: AM, Shortwave, HD Radio, DMR, Space station in light. Omarchy only with two hand-copied themes; not seen on Linux.
+
 - UI vocabulary (2026-11-05, after a usability review for the casual user): shape tokens in `app.css` (`--r-sm` chips and keys, `--r` rows and cards, `--r-lg` panes; no raw px radius), `.sect` for every section heading (12px/600/dim, sentence case; no all-caps eyebrows anywhere), `kbd` for keys, `Steps.svelte` for the steps a receiver takes (EMS and Repeaters screens; done green, current in the band's colour), and a state is a glyph plus a few words (`Icon`: `speaker` playing, `quiet`, `mute`, `search` looking, `headphones` listening, `clock` last heard, `arrowRight` outside the capture, `zap` on air, `users` talkgroup, `tower`, `pin`, `map`, `waterfall`, `check`).
   - Top bar is one row: digits, name with a glyph-led sub-line that wraps to two lines (`nowGlyph`, never an ellipsis), play, record, the two sliders labelled with glyphs ("Mute below the mark" is the squelch), then the corner: reminder, "Simulated receiver" and problem chips, the clocks, full screen.
   - Settings labels say what the thing does ("Where you are", "Signal boost", "Tuning accuracy"); keys are a `kbd` grid.
@@ -15,7 +26,7 @@
   - Each minute a side of any board is in the capture, whichever band is open, `record` notes the channels on air (`<id>.history` in `state.json`, last `KEEP_MIN`); after `SHOW_AFTER_MIN` listened minutes the Activity tab (`BoardActivity.svelte`) draws it, at most `COLUMNS` columns, blank where that side was not heard.
   - Purposes: FCC tables and custom, sources at the top of `board.ts`; marine 21A, 23A, 81A, 82A, 83A are in no FCC table read (2026-11-02).
   - Rail has a plan but no purposes, so it keeps the Channels list (`channelList`: live dot, click tunes).
-  - `MapSplit.svelte` is the one layout for a map beside rows, and the one rounded map box (`--r`, `--bg-darker`; the panels pass `inset`, the screens pad themselves) (the Airplanes and Repeaters screens; the Aircraft, Flights log and Space station panels): map left where the waterfall sits, rows right where the panel sits, a dragged divider, rows below the map once the split is narrower than `STACK_UNDER`;
+  - `MapSplit.svelte` is the one layout for a map beside rows, and the one rounded map box (`--r-lg`, `--well`; the panels pass `inset`, the screens pad themselves) (the Airplanes and Repeaters screens; the Aircraft, Flights log and Space station panels): map left where the waterfall sits, rows right where the panel sits, a dragged divider, rows below the map once the split is narrower than `STACK_UNDER`;
   - the screens share the panel's `panel.size` (one drag sets both), the panels keep their own `panel.split` (rows 65% by default, so the passes keep most of a narrow panel);
   - a cell stretches its one child, so a map fills it and a list scrolls (IssMap letterboxes itself).
   - Night chart (issue "Maps: land and water are two greys" (#101), owner picked option 1, 2026-12-22, mockup https://claude.ai/artifact/U6NcwroCVvEz6UtCbG6pw6): blue water, sand land, pale shoreline on the Ships, Space station, number stations and FT8 maps.

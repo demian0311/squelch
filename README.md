@@ -16,7 +16,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 - **Every common mode**: wide FM, narrow FM, AM, USB and LSB.
 - **Ready-made bands** for broadcast FM and AM, shortwave, aircraft, NOAA weather, marine, CB, walkie-talkies, railroad, public safety, the ham bands and the space station. Each has a short guide (the book icon) that explains what you will hear and how to read it.
 - **Band plans** drawn above the waterfall on the 10 m, 6 m, 2 m and 70 cm ham bands. Click a block to tune into it.
-- **Follows your Omarchy theme** on Linux, and recolours when you change it. Elsewhere it wears its own dark theme.
+- **Follows your Omarchy theme** on Linux, and recolours when you change it. Elsewhere it has a light and a dark look of its own and goes with your computer, or the one you pick in Settings.
 
 ![FM radio on a Mac: live stations in the waterfall beside every licensed station near you](docs/img/fm.webp)
 

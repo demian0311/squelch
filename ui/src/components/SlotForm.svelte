@@ -58,7 +58,7 @@
   <div class="line">
     <input class="in grow" value={slot.name} placeholder="Net or check-in name" aria-label="Name" onchange={(e) => patch({ name: text(e) })} />
     {#if full}
-      <input class="in mhz mono" value={slot.mhz} inputmode="decimal" aria-label="MHz" onchange={(e) => setMhz(text(e))} />
+      <input class="in mhz fig" value={slot.mhz} inputmode="decimal" aria-label="MHz" onchange={(e) => setMhz(text(e))} />
       <select class="in" value={slot.mode} aria-label="Mode" onchange={(e) => patch({ mode: text(e) as Mode })}>
         {#each MODES as m}<option value={m}>{MODE_NAMES[m]}</option>{/each}
       </select>
@@ -66,9 +66,9 @@
   </div>
   <div class="line">
     {#each slot.times as t (t)}
-      <button class="chip on mono" disabled={slot.times.length === 1 && !!onDelete} onclick={() => setTimes(slot.times.filter((x) => x !== t))} title="Take this time off">{t}{#if slot.times.length > 1 || !onDelete} ×{/if}</button>
+      <button class="chip on fig" disabled={slot.times.length === 1 && !!onDelete} onclick={() => setTimes(slot.times.filter((x) => x !== t))} title="Take this time off">{t}{#if slot.times.length > 1 || !onDelete} ×{/if}</button>
     {/each}
-    <input class="in mono" type="time" aria-label="Add a time" title="Add a time" onchange={addTime} />
+    <input class="in fig" type="time" aria-label="Add a time" title="Add a time" onchange={addTime} />
     <button class="chip" onclick={() => onChange(withTimes({ ...slot, days: slot.days.length ? slot.days : EVERY_DAY }, EVERY_3_HOURS, nowDate))}>Every 3 hours</button>
     <button class="chip" onclick={() => onChange(plan333(slot))} title="Every 3 hours, for 3 minutes, tuning by itself">3-3-3 plan</button>
   </div>
@@ -84,11 +84,11 @@
         {#each WEEKS as [w, label]}<option value={w}>{label}</option>{/each}
       </select>
     {:else}
-      <input class="in mono" type="date" value={slot.date ?? ''} aria-label="Date" onchange={(e) => patch({ date: text(e) })} />
+      <input class="in fig" type="date" value={slot.date ?? ''} aria-label="Date" onchange={(e) => patch({ date: text(e) })} />
     {/if}
   </div>
   <div class="line">
-    <label class="dim for">For <input class="in mins mono" type="number" min="1" max="1440" value={slot.minutes} aria-label="Minutes" onchange={(e) => +text(e) >= 1 && patch({ minutes: Math.round(+text(e)) })} /> min</label>
+    <label class="dim for">For <input class="in mins fig" type="number" min="1" max="1440" value={slot.minutes} aria-label="Minutes" onchange={(e) => +text(e) >= 1 && patch({ minutes: Math.round(+text(e)) })} /> min</label>
     {#each ACTIONS as [a, label, why]}
       <button class="chip" class:on={slot.action === a} aria-pressed={slot.action === a} onclick={() => patch({ action: a })} title={why}>{label}</button>
     {/each}
@@ -140,7 +140,7 @@
     padding: 2px 8px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg);
+    background: var(--ground);
     color: var(--fg);
     font: inherit;
     font-size: 13px;

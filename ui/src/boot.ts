@@ -6,6 +6,10 @@ import { away, inApp } from './lib/away';
 import { served } from './lib/link';
 import { hello } from './lib/served';
 import { load } from './lib/store';
+import { apply, resolve } from './lib/theme';
+
+// the pairing and radio screens come before any setting is read
+apply(resolve({}, 'auto', matchMedia('(prefers-color-scheme: dark)').matches));
 
 const target = document.getElementById('app')!;
 

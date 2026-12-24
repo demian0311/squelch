@@ -193,7 +193,7 @@
   <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
     {@render glyph(s, yours)}
     <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
-    <span class="r" class:mono={!yours}>{right}</span>
+    <span class="r" class:fig={!yours}>{right}</span>
     <small class="line">
       <span>{doing(s)}</span>
     </small>
@@ -219,7 +219,7 @@
         <dl class="looked">
           {#each infoFacts(info) as [k, v] (k)}
             <dt>{k}</dt>
-            <dd class:mono={!WORDS.has(k)}>{v}</dd>
+            <dd class:fig={!WORDS.has(k)}>{v}</dd>
           {/each}
         </dl>
       {/if}
@@ -227,7 +227,7 @@
     <dl>
       {#each facts(s) as [k, v] (k)}
         <dt>{k}</dt>
-        <dd class:mono={!WORDS.has(k)}>{v}</dd>
+        <dd class:fig={!WORDS.has(k)}>{v}</dd>
       {/each}
     </dl>
     <div class="links">
@@ -307,7 +307,7 @@
             <div class="row seen">
               {@render glyph(s)}
               <b>{shipName({ ...s, listed: listed[s.mmsi] })}</b>
-              <span class="r mono">{clock(s.first_ms)}</span>
+              <span class="r fig">{clock(s.first_ms)}</span>
               <small class="line"><span>{seenLine(s)}</span></small>
             </div>
           {/each}
@@ -338,8 +338,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
   }
   .map {
     display: flex;
@@ -380,10 +382,10 @@
     cursor: pointer;
   }
   .tabs button:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .tabs button[aria-selected='true'] {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--hue, var(--accent));
     border-bottom-color: var(--hue, var(--accent));
     font-weight: 600;
@@ -398,7 +400,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px 14px;
-    background: color-mix(in srgb, var(--yellow) 14%, var(--bg));
+    background: color-mix(in srgb, var(--yellow) 14%, var(--ground));
     border-bottom: 1px solid var(--muted);
     color: var(--yellow);
     font-size: 13px;
@@ -420,7 +422,7 @@
   }
   .own.none {
     background: none;
-    border-color: var(--bg-light);
+    border-color: var(--raise);
     color: var(--fg-dim);
   }
   .own.none span {
@@ -441,7 +443,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 14px;
-    border-top: 1px solid var(--bg-light);
+    border-top: 1px solid var(--raise);
     font-size: 12px;
     color: var(--fg-dim);
   }
@@ -465,7 +467,7 @@
     cursor: pointer;
   }
   .tape button:hover {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
   }
   .later {
@@ -483,7 +485,7 @@
   }
   .own .no:hover,
   .refused .no:hover {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
   }
   .own .yes,
@@ -497,7 +499,7 @@
   .quiet {
     margin: 0;
     padding: 8px 14px;
-    border-bottom: 1px solid var(--bg-light);
+    border-bottom: 1px solid var(--raise);
     font-size: 12.5px;
     color: var(--fg-dim);
   }
@@ -509,7 +511,7 @@
     width: 100%;
     padding: 8px 14px;
     border: 0;
-    border-bottom: 1px solid var(--bg-light);
+    border-bottom: 1px solid var(--raise);
     background: none;
     color: var(--fg);
     font-size: 14px;
@@ -520,7 +522,7 @@
   }
   button.row:hover,
   .row.picked {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row b {
     font-weight: 500;
@@ -558,8 +560,8 @@
   }
   .card {
     padding: 6px 14px 12px;
-    background: var(--bg-light);
-    border-bottom: 1px solid var(--bg-light);
+    background: var(--raise);
+    border-bottom: 1px solid var(--raise);
   }
   .about {
     display: flex;
@@ -662,8 +664,8 @@
   .empty.big p {
     margin: 0;
   }
-  .mono {
-    font-family: var(--mono, ui-monospace, monospace);
+  .fig {
+    font-family: var(--sans);
     font-variant-numeric: tabular-nums;
   }
 </style>

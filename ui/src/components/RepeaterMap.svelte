@@ -324,7 +324,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    background: var(--well);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -333,7 +333,7 @@
     cursor: grabbing;
   }
   .ground {
-    fill: var(--bg-darker);
+    fill: var(--well);
   }
   .road,
   .state {
@@ -414,7 +414,7 @@
   }
   .dot {
     fill: currentColor;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
   }
@@ -434,7 +434,7 @@
     pointer-events: none;
   }
   .count {
-    fill: var(--bg-darker);
+    fill: var(--well);
     font-weight: 600;
     text-anchor: middle;
     pointer-events: none;
@@ -443,7 +443,7 @@
     fill: var(--fg);
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
@@ -466,11 +466,11 @@
   }
   /* the distance on the arc, light words on a dark pill edged in its colour */
   .arckm {
-    font-family: var(--mono, monospace);
+    font-family: var(--sans);
     text-anchor: middle;
     fill: var(--fg-bright);
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 6px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -478,7 +478,7 @@
   }
   /* its name: dark words on a pill of its own colour */
   .call.tuned {
-    fill: var(--bg-darker);
+    fill: var(--well);
     stroke: currentColor;
     stroke-width: 9px;
     stroke-linejoin: round;
@@ -564,7 +564,7 @@
     fill: currentColor;
   }
   .rimmark .pill {
-    fill: var(--bg-darker);
+    fill: var(--well);
     stroke: currentColor;
   }
   .rimmark text {
@@ -580,11 +580,11 @@
     fill: currentColor;
   }
   .rimmark.tuned text {
-    fill: var(--bg-darker);
+    fill: var(--well);
   }
   .site {
     fill: var(--yellow);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }

@@ -208,7 +208,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg-darker);
+    background: var(--well);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -217,7 +217,7 @@
     cursor: grabbing;
   }
   .airport circle {
-    fill: var(--bg-darker);
+    fill: var(--well);
     stroke: var(--fg-dim);
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
@@ -230,7 +230,7 @@
   .airport text {
     fill: var(--fg-dim);
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -268,7 +268,7 @@
   }
   .pin {
     fill: var(--orange);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -307,7 +307,7 @@
   }
   .site {
     fill: var(--yellow);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -338,7 +338,7 @@
   }
   .arrow {
     fill: var(--height, var(--accent));
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -347,8 +347,8 @@
     fill: var(--red);
   }
   .edge {
-    fill: var(--bg-darker);
-    stroke: var(--bg-darker);
+    fill: var(--well);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -370,7 +370,7 @@
   .label {
     fill: var(--fg-bright);
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;

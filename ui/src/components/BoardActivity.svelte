@@ -16,7 +16,7 @@
     ...board.strips.map((s): [string, ActivityRow[]] => [s.name, s.keys.flatMap((k) => act.rows.filter((r) => r.channel.key === k))]),
     ...(board.secondName ? [[board.secondName, act.rows.filter((r) => r.channel.second)] as [string, ActivityRow[]]] : []),
   ]);
-  const fill = (v: number | null) => (v === null ? 'transparent' : v ? `color-mix(in srgb, var(--green) ${Math.round(30 + v * 70)}%, var(--bg-light))` : 'var(--bg-light)');
+  const fill = (v: number | null) => (v === null ? 'transparent' : v ? `color-mix(in srgb, var(--green) ${Math.round(30 + v * 70)}%, var(--raise))` : 'var(--raise)');
 </script>
 
 <div class="activity">
@@ -69,13 +69,13 @@
     cursor: pointer;
   }
   .row:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row.sel {
     background: color-mix(in srgb, var(--pane, var(--hue)) 16%, transparent);
   }
   .num {
-    font: 600 11px var(--mono);
+    font: 600 11px var(--sans);
     text-align: right;
   }
   .num.rpt {
@@ -90,7 +90,7 @@
     border-radius: 1px;
   }
   .ago {
-    font: 10px var(--mono);
+    font: 10px var(--sans);
     color: var(--fg-dim);
     text-align: right;
   }
@@ -98,7 +98,7 @@
     display: flex;
     justify-content: space-between;
     margin: 6px calc(7ch + 12px) 0 calc(4ch + 12px);
-    font: 10px var(--mono);
+    font: 10px var(--sans);
     color: var(--fg-dim);
   }
   .note {

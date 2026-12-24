@@ -44,7 +44,7 @@
   }
 </script>
 
-<div class="split" class:stacked bind:this={el} bind:clientWidth={width} style:--share="{share}%" style:padding="{inset}px">
+<div class="split" class:screen={!inset} class:stacked bind:this={el} bind:clientWidth={width} style:--share="{share}%" style:padding="{inset}px">
   <div class="cell map">{@render map()}</div>
   <button class="divider" aria-label="Resize the rows" title="Drag to give the rows or the map more room" onpointerdown={startDivider}></button>
   <div class="cell rows">{@render rows()}</div>
@@ -73,8 +73,15 @@
   }
   .cell.map {
     overflow: hidden;
-    border-radius: var(--r);
-    background: var(--bg-darker);
+    border-radius: var(--r-lg);
+    background: var(--well);
+  }
+  /* on a screen of its own the rows are a panel; inside a pane they already lie on one */
+  .screen > .rows {
+    padding: 8px;
+    border-radius: var(--r-lg);
+    background: var(--panel);
+    box-shadow: var(--shade);
   }
   .divider {
     position: relative;
@@ -95,7 +102,7 @@
     width: 4px;
     height: 48px;
     border-radius: 2px;
-    background: var(--muted);
+    background: var(--sel);
     opacity: 0;
     transition: opacity 0.15s;
   }

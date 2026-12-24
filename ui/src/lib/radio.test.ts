@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Band, BandPlan } from './api';
-import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters, antennaMissing, bandNeeds } from './radio';
+import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, sayMHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters, antennaMissing, bandNeeds } from './radio';
 import type { Rds, Sonde } from './api';
 import { channelAt, channelList, channelTicks, quietChannels, setRepeaters } from './channels';
 
@@ -75,6 +75,9 @@ describe('frequency text', () => {
     expect(fmtHz(146_520_000)).toBe('146.520.000');
     expect(fmtHz(88_100_000)).toBe('88.100.000');
     expect(fmtHz(1_090_000_000)).toBe('1090.000.000');
+  });
+  it('says the tuned frequency without the empty digits', () => {
+    expect([99_500_000, 102_000_000, 1_090_060_000, 462_662_500, 14_074_001].map(sayMHz)).toEqual(['99.5', '102.0', '1090.06', '462.6625', '14.074001']);
   });
 });
 

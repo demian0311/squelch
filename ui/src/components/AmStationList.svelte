@@ -59,9 +59,9 @@
     align-items: center;
     gap: 10px;
     padding: 6px 10px;
-    border: 1px solid var(--border, var(--muted));
+    border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-dark, var(--bg));
+    background: var(--panel);
     color: var(--fg);
     text-align: left;
     cursor: pointer;
@@ -97,7 +97,7 @@
   }
   .khz,
   .km {
-    font-family: var(--mono, monospace);
+    font-family: var(--sans);
     text-align: right;
   }
   .km {

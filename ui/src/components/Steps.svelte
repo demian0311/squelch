@@ -67,7 +67,7 @@
   .step.done .ring {
     background: var(--green);
     border-color: var(--green);
-    color: var(--bg);
+    color: var(--on);
   }
   .step.done + .step::before {
     border-color: var(--green);

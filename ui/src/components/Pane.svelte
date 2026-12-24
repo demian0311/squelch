@@ -52,8 +52,8 @@
     min-height: 0;
     min-width: 0;
     border-radius: var(--r-lg);
-    border: 1px solid var(--muted);
-    background: var(--bg-dark);
+    background: var(--panel);
+    box-shadow: var(--shade);
     overflow: hidden;
   }
   .bar {
@@ -61,19 +61,15 @@
     align-items: center;
     gap: 10px;
     min-height: 36px;
-    padding: 4px 6px 4px 12px;
-    border-bottom: 1px solid var(--muted);
+    padding: 6px 8px 4px 14px;
     min-width: 0;
-  }
-  .mini .bar {
-    border-bottom: 0;
   }
   .ttl {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
     color: var(--fg-bright);
     white-space: nowrap;
   }
@@ -116,7 +112,7 @@
     white-space: nowrap;
   }
   .tools :global(button:hover) {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg-bright);
   }
   .tools :global(button.on) {

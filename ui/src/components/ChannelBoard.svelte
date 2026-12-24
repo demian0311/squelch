@@ -126,9 +126,9 @@
     padding: 0 0 3px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
-    font: 600 14px var(--mono);
+    font: 600 14px var(--sans);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
@@ -157,12 +157,12 @@
     padding: 2px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .num {
     grid-column: 1 / 3;
     text-align: center;
-    font: 600 14px var(--mono);
+    font: 600 14px var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--fg);
   }
@@ -178,7 +178,7 @@
   }
   .half.sel {
     border-color: var(--pane, var(--hue));
-    background: color-mix(in srgb, var(--pane, var(--hue)) 18%, var(--bg-light));
+    background: color-mix(in srgb, var(--pane, var(--hue)) 18%, var(--raise));
     color: var(--fg-bright);
   }
   .half.away {
@@ -192,7 +192,7 @@
   }
   .tile.sel {
     border-color: var(--pane, var(--hue));
-    background: color-mix(in srgb, var(--pane, var(--hue)) 18%, var(--bg-light));
+    background: color-mix(in srgb, var(--pane, var(--hue)) 18%, var(--raise));
     color: var(--fg-bright);
   }
   .tile.away {
@@ -262,7 +262,7 @@
   }
   .detail b {
     color: var(--fg);
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-weight: 600;
     margin-right: 4px;
   }

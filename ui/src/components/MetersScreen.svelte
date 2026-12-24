@@ -60,8 +60,8 @@
       <button class="r" aria-expanded={open} onclick={() => toggle(n)}>
         <span class="kind"><Icon name={KIND_ICON[m.kind]} size={18} /></span>
         <b>{titleOf(m)}</b>
-        <span class="num mono">{m.number}</span>
-        <span class="val mono">{m.reading}</span>
+        <span class="num fig">{m.number}</span>
+        <span class="val fig">{m.reading}</span>
         <svg class="tl" viewBox="0 0 {TIMELINE_MS / 1000} 1" preserveAspectRatio="none" role="img" aria-label="{m.msgs.length} messages in the last {TIMELINE_MS / 60_000} minutes">
           <path d={timelinePath(m.msgs, clock)} />
         </svg>
@@ -111,7 +111,7 @@
       <button class="line" bind:this={hidButton} onclick={() => (showHidden = !showHidden)} aria-expanded={showHidden}><Icon name="eyeOff" size={16} />{hiddenList.length} hidden<Icon name={showHidden ? 'chevronDown' : 'chevronRight'} size={14} /></button>
       {#if showHidden}
         {#each hiddenList as [n, h] (n)}
-          <div class="gone"><span>{h.name || KIND_NAME[h.kind]}</span><span class="num mono">{n}</span><button class="act" onclick={() => onShow(+n)}><Icon name="eye" size={16} />Show again</button></div>
+          <div class="gone"><span>{h.name || KIND_NAME[h.kind]}</span><span class="num fig">{n}</span><button class="act" onclick={() => onShow(+n)}><Icon name="eye" size={16} />Show again</button></div>
         {/each}
       {/if}
     {/if}
@@ -127,8 +127,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
     container-type: inline-size;
   }
   .list {
@@ -152,7 +154,7 @@
   .mt {
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .mt.open {
     border-color: var(--c);
@@ -226,7 +228,7 @@
     padding: 0 10px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-darker);
+    background: var(--well);
   }
   .act {
     display: inline-flex;
@@ -237,7 +239,7 @@
     padding: 0 12px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg);
+    background: var(--ground);
   }
   .bars {
     display: grid;

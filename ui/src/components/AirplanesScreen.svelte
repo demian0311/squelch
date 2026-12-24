@@ -282,7 +282,7 @@
     {#each channelRows(a, capture, signals, callLog) as r (r.channel.mhz)}
       {@const on = listening?.channel.mhz === r.channel.mhz}
       <button class="chip" class:busy={r.busy} class:on={on} class:far={!r.inReach} onclick={() => onListen({ airport: a, channel: r.channel, name: `${r.word === 'traffic channel' ? r.word : `${a.name} ${r.word}`}`, why: 'You picked it' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
-        <i></i>{r.word} <span class="mono">{r.channel.mhz.toFixed(r.channel.mhz * 1000 % 10 ? 3 : 2)}</span>{#if r.calls}<small>{r.calls}</small>{/if}
+        <i></i>{r.word} <span class="fig">{r.channel.mhz.toFixed(r.channel.mhz * 1000 % 10 ? 3 : 2)}</span>{#if r.calls}<small>{r.calls}</small>{/if}
       </button>
     {/each}
     {#if !listening?.follow || listening.airport.ident !== a.ident}
@@ -298,7 +298,7 @@
         <div class="strip">
           <i class="level" class:on={hearing.talking}></i>
           <div class="what">
-            <b><Icon name="headphones" size={16} /> Listening to {listening.name} <span class="mono dim">{listening.channel.mhz.toFixed(3)} MHz</span></b>
+            <b><Icon name="headphones" size={16} /> Listening to {listening.name} <span class="fig dim">{listening.channel.mhz.toFixed(3)} MHz</span></b>
             <span>{listening.why}. {listening.follow ? '' : 'Every plane on this channel, not only that one. '}{hearingSay(hearing, nowMs)}.</span>
             {#if listening.follow}{@render chips(listening.airport)}{/if}
           </div>
@@ -340,7 +340,7 @@
             <div class="aircard">
               <button class="row picked" onclick={() => pickAirport(pickedAirport!.ident)}>
                 <b>{pickedAirport.name}</b>
-                <span class="r mono">{pickedAirport.iata || pickedAirport.ident}</span>
+                <span class="r fig">{pickedAirport.iata || pickedAirport.ident}</span>
                 <span class="chev"><Icon name="chevronDown" size={16} /></span>
                 <small class="line">{pickedAirport.city}{nearAirport.length ? ` · ${nearAirport.length} ${nearAirport.length === 1 ? 'plane' : 'planes'} within ${NEAR_AIRPORT_KM} km` : ''}</small>
               </button>
@@ -358,7 +358,7 @@
               <button class="row drawn" class:picked={r.a.icao === pickId} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
                 <span class="art"><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
-                {#if r.km !== null}<span class="r mono">{Math.round(r.km)} km</span>{/if}
+                {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}
                 <span class="chev"><Icon name={r.a.icao === pickId ? 'chevronDown' : 'chevronRight'} size={16} /></span>
                 <!-- closed: height at the left, speed at the right; open: the whole line -->
                 <small class="line" class:brief={!open}>
@@ -404,7 +404,7 @@
                     <button class="play" class:on={!!listening && playing} onclick={() => { if (listening) onStopListening(); else { frozen = live; onListen(t); } }} aria-label={listening ? 'Stop listening' : 'Listen'} title={listening ? 'Stop listening: the map comes back.' : `Listen. A guess: ${t.why.toLowerCase()}; planes do not say who they talk to.`}>
                       <Icon name={listening && playing ? 'stop' : 'play'} size={16} />
                     </button>
-                    {listening ? 'Listening to' : 'Probably talking to'} {t.name} <span class="mono dim">{t.channel.mhz.toFixed(3)}</span>
+                    {listening ? 'Listening to' : 'Probably talking to'} {t.name} <span class="fig dim">{t.channel.mhz.toFixed(3)}</span>
                   </span>
                   {#if listening}
                     <button class="rec" class:on={recLit} onclick={onRecord} aria-label={recording ? 'Stop recording' : 'Record'} title={recording ? 'Stop recording' : 'Record what you hear to a file'}>
@@ -427,7 +427,7 @@
                 {#each itsMessages as m (m.at_ms + ':' + m.id)}
                   <button class="msg" class:on={pickedMessage === m.id} onclick={() => (pickedMessage = pickedMessage === m.id ? null : m.id)}>
                     <b>{messageTitle(m, knownAirports)}</b>
-                    <small class="dim mono">{acarsTime(m.at_ms).slice(0, 5)}{positionsIn(m).length ? ` · ${positionsIn(m).length} on the map` : ''}</small>
+                    <small class="dim fig">{acarsTime(m.at_ms).slice(0, 5)}{positionsIn(m).length ? ` · ${positionsIn(m).length} on the map` : ''}</small>
                     {#if pickedMessage === m.id}{@render reading(m)}{/if}
                   </button>
                 {/each}
@@ -452,7 +452,7 @@
             {@const calls = rs.reduce((t, r) => t + r.calls, 0)}
             <button class="row" class:picked={placeOpen === n.a.ident} onclick={() => (placeOpen = placeOpen === n.a.ident ? null : n.a.ident)}>
               <b><i class="lamp" class:on={rs.some((r) => r.busy)}></i>{n.a.name}</b>
-              <span class="r mono">{n.a.iata || (n.a.size === 'C' ? '' : n.a.ident)}</span>
+              <span class="r fig">{n.a.iata || (n.a.size === 'C' ? '' : n.a.ident)}</span>
               <span class="chev"><Icon name={placeOpen === n.a.ident ? 'chevronDown' : 'chevronRight'} size={16} /></span>
               <small class="dim">{n.km.toFixed(0)} km · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
             </button>
@@ -473,7 +473,7 @@
                 <div class="tiles">
                   {#each channelRows({ ...EVERY_AIRFIELD, channels: s.channels }, capture, signals, callLog) as r (r.channel.mhz)}
                     <button class="tile" class:busy={r.busy} class:on={listening?.channel.mhz === r.channel.mhz} class:far={!r.inReach} onclick={() => onListen({ airport: EVERY_AIRFIELD, channel: r.channel, name: r.channel.name, why: 'A channel every airfield shares' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
-                      <span class="mono">{r.channel.mhz.toFixed(3)}</span><i></i>
+                      <span class="fig">{r.channel.mhz.toFixed(3)}</span><i></i>
                       <small>{r.channel.name}{r.calls ? ` · ${r.calls}` : ''}</small>
                     </button>
                   {/each}
@@ -488,7 +488,7 @@
             {@const onMap = planeOf(m)}
             <button class="row" onclick={() => pickRow(m, i)}>
               <b>{messageSender(m)}</b>
-              <span class="r mono">{acarsTime(m.at_ms).slice(0, 5)}</span>
+              <span class="r fig">{acarsTime(m.at_ms).slice(0, 5)}</span>
               <small class="dim">{messageTitle(m, knownAirports)}{onMap ? ' · on the map' : ''}</small>
               {#if openMessage === i}{@render reading(m)}{/if}
             </button>
@@ -502,7 +502,7 @@
             {#each d.flights as f (f.icao + f.first_ms)}
               <button class="row" class:picked={flight?.icao === f.icao && flight.first_ms === f.first_ms} onclick={() => pickFlight(f)}>
                 <b>{friendlyCallsign(flightName(f))}</b>
-                <span class="r mono">{acarsTime(f.first_ms).slice(0, 5)}</span>
+                <span class="r fig">{acarsTime(f.first_ms).slice(0, 5)}</span>
                 <small class="dim">{flightLine(f)}</small>
               </button>
             {/each}
@@ -530,8 +530,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
   }
   .map {
     display: flex;
@@ -554,7 +556,7 @@
     gap: 14px;
     align-items: center;
     padding: 10px 14px;
-    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 22%, var(--ground));
     border-bottom: 1px solid var(--accent);
   }
   .strip .level {
@@ -595,7 +597,7 @@
     padding: 2px 8px;
     border: 1px solid var(--muted);
     border-radius: var(--r-sm);
-    background: var(--bg);
+    background: var(--ground);
     color: var(--fg);
     font: inherit;
     font-size: 12px;
@@ -638,7 +640,7 @@
   }
   .fold {
     padding: 2px 14px 10px;
-    border-bottom: 1px solid var(--bg-light);
+    border-bottom: 1px solid var(--raise);
   }
   .tiles {
     display: grid;
@@ -652,7 +654,7 @@
     padding: 5px 8px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg);
+    background: var(--ground);
     color: var(--fg);
     font: inherit;
     font-size: 13px;
@@ -690,7 +692,7 @@
     font-weight: 600;
     font-size: 13px;
     color: var(--fg);
-    background: var(--bg);
+    background: var(--ground);
     border: 1px solid var(--muted);
     border-radius: var(--r);
     padding: 6px 12px;
@@ -721,7 +723,7 @@
   }
   .play.on {
     background: var(--accent);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .rec {
     width: 32px;
@@ -732,7 +734,7 @@
   .rec.on {
     border-color: var(--red);
     background: var(--red);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .play :global(svg),
   .rec :global(svg) {
@@ -798,7 +800,7 @@
     gap: 4px 14px;
     padding: 4px 10px;
     border-radius: var(--r);
-    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    background: color-mix(in srgb, var(--ground) 80%, transparent);
     font-size: 11px;
     color: var(--fg-dim);
   }
@@ -840,10 +842,10 @@
     cursor: pointer;
   }
   .tabs button:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .tabs button[aria-selected='true'] {
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--hue, var(--accent));
     border-bottom-color: var(--hue, var(--accent));
     font-weight: 600;
@@ -871,7 +873,7 @@
     width: 100%;
     padding: 8px 14px;
     border: 0;
-    border-bottom: 1px solid var(--bg-light);
+    border-bottom: 1px solid var(--raise);
     background: none;
     color: var(--fg);
     font-size: 14px;
@@ -890,7 +892,7 @@
     grid-column: 2 / -1;
   }
   .row.picked {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row.alarm b {
     color: var(--red);
@@ -913,7 +915,7 @@
     gap: 3px 13px;
     align-items: center;
     margin-top: 3px;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--fg-dim);
   }
@@ -963,7 +965,7 @@
   }
   .foot .ch .play.on {
     background: var(--accent);
-    color: var(--bg);
+    color: var(--on);
   }
   .foot .rec {
     width: 28px;
@@ -973,7 +975,7 @@
   }
   .foot .rec.on {
     background: var(--red);
-    color: var(--bg);
+    color: var(--on);
   }
   .fold {
     min-height: 28px;
@@ -1021,8 +1023,8 @@
     grid-template-columns: minmax(0, 1fr); /* auto would size to the about row's max-content and run off the panel */
     gap: 12px;
     padding: 4px 14px 14px;
-    background: var(--bg-light);
-    border-bottom: 1px solid var(--bg-light);
+    background: var(--raise);
+    border-bottom: 1px solid var(--raise);
   }
   .route {
     margin: 0;
@@ -1061,7 +1063,7 @@
     padding: 8px 10px;
     border: 0;
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
     font-size: 13.5px;
     text-align: left;
@@ -1089,7 +1091,7 @@
     padding: 5px 9px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-dark);
+    background: var(--panel);
     color: var(--fg);
     font-size: 13px;
   }
@@ -1120,8 +1122,8 @@
   .dim {
     color: var(--fg-dim);
   }
-  .mono {
-    font-family: var(--mono, ui-monospace, monospace);
+  .fig {
+    font-family: var(--sans);
     font-variant-numeric: tabular-nums;
   }
 </style>

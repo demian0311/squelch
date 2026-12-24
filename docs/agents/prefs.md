@@ -10,4 +10,5 @@
 - User bands file: `~/.config/squelch/bands.toml`, written from defaults on first start.
   - `bands::add_new_defaults` then adds default groups/bands not listed in `~/.local/state/squelch/default_bands_seen` (ids offered before); with no record yet, only whole missing groups. Edits and deletions are kept.
   - `rename_groups` then gives a group still named as an older default (`OLD_GROUP_NAMES`: "Listen", "Ham") the defaults' current name ("Everyday", "Ham radio", 2026-11-05); a group the user renamed stays.
-- Theme source: `~/.local/state/omarchy/current/theme/colors.toml`.
+- Theme source: `~/.local/state/omarchy/current/theme/colors.toml`. If it has a `background`, it wins and Settings → Colours only names it (`fromOmarchy`).
+  - Without one, `colours` in `settings.toml` picks `LIGHT` or `DARK` in `theme.ts`; missing means the system's choice, followed live.

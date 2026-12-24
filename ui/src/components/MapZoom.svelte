@@ -45,7 +45,7 @@
     padding: 0;
     border: 1px solid var(--muted);
     border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--bg-darker) 85%, transparent);
+    background: color-mix(in srgb, var(--well) 85%, transparent);
     color: var(--fg);
     font-size: 18px;
     line-height: 1;

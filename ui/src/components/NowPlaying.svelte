@@ -73,7 +73,7 @@
     display: flex;
     gap: 10px;
     padding: 8px 12px 10px 10px;
-    border-left: 2px solid var(--c);
+    border-radius: var(--r-sm);
     background: color-mix(in srgb, var(--c) 14%, transparent);
   }
   .art {
@@ -89,7 +89,7 @@
     place-items: center;
     overflow: hidden;
     color: var(--fg-dim);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   /* a picture on its way; fills as its pieces arrive */
   .wait span {
@@ -137,7 +137,7 @@
     gap: 2px;
     padding: 2px;
     border-radius: var(--r-sm);
-    background: var(--bg-dark);
+    background: var(--panel);
   }
   .progs button,
   .chip {
@@ -147,13 +147,13 @@
     background: none;
     color: var(--fg-dim);
     font: inherit;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 11px;
     cursor: pointer;
   }
   .progs button.sel {
     background: var(--c);
-    color: var(--bg-darker);
+    color: var(--on);
   }
   .chip {
     border: 1px solid var(--muted);

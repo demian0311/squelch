@@ -100,10 +100,10 @@
   {@const kind = kindOf(e)}
   <div class="num" class:air class:sel={isTuned(e)} class:open={isOpen}>
     <button class="head" title={why(e)} onclick={() => choose(e)}>
-      <span class="when mono">{air ? `on air ${Math.max(0, Math.floor((now - e.start) / 60))} min` : soon(e.start)}</span>
+      <span class="when fig">{air ? `on air ${Math.max(0, Math.floor((now - e.start) / 60))} min` : soon(e.start)}</span>
       <span class="id">{e.station}</span>
       <span class="what">{short(e)}</span>
-      <span class="freq mono">{kHz(e)}</span>
+      <span class="freq fig">{kHz(e)}</span>
       <span class="mode">{kind === 'data' ? 'data' : e.mode || '—'}</span>
     </button>
     <button class="pill" class:set={!!booked} class:now={recNow} title={booked ? (recNow ? 'Recording. Click to stop and cancel.' : `Booked: records from ${clock(e.start - 60)} for 11 min. Also at the foot of Bookmarks (B). Click to cancel.`) : `Record ${e.station} on ${kHz(e)} from a minute before ${clock(e.start)}`} onclick={(ev) => book(e, ev)}><i></i>{recNow ? 'Recording' : booked ? 'Will record' : 'Record'}</button>
@@ -244,7 +244,7 @@
     font: inherit;
     font-size: 11px;
     line-height: 16px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--muted);
     border-radius: 999px;
     padding: 0 8px 0 5px;
     background: transparent;

@@ -120,11 +120,11 @@
                   <i class:under={r.state === 'under'} style:width="{level(r)}%"></i>
                   <b class:off={squelch === 0} style:left="{(squelch / meterDb) * 100}%"></b>
                 </div>
-                <div class="scale mono"><span>floor</span><span>{r.snr === null ? '' : `${r.snr.toFixed(0)} dB`}</span><span>+{meterDb} dB</span></div>
+                <div class="scale fig"><span>floor</span><span>{r.snr === null ? '' : `${r.snr.toFixed(0)} dB`}</span><span>+{meterDb} dB</span></div>
                 <div class="facts">
                   {#if r.facts.to}<span title="Who the call is for, and from"><Icon name="users" size={13} />{r.facts.to}</span>{/if}
-                  {#if r.facts.length}<span title="How long this call has run"><Icon name="zap" size={13} /><span class="mono">{r.facts.length}</span></span>{/if}
-                  {#if r.facts.lastSecs !== null && !r.facts.length}<span title="Since this repeater last carried something"><Icon name="clock" size={13} /><span class="mono">{shortAgo(r.facts.lastSecs)}</span></span>{/if}
+                  {#if r.facts.length}<span title="How long this call has run"><Icon name="zap" size={13} /><span class="fig">{r.facts.length}</span></span>{/if}
+                  {#if r.facts.lastSecs !== null && !r.facts.length}<span title="Since this repeater last carried something"><Icon name="clock" size={13} /><span class="fig">{shortAgo(r.facts.lastSecs)}</span></span>{/if}
                 </div>
               </div>
             {/if}
@@ -139,7 +139,7 @@
         {#if heard.length && away.length}<div class="hr"></div>{/if}
         {#each away as r (r.p.id)}{@render row(r)}{/each}
         {#if far.length}
-          <button class="fold" class:open={farOpen} aria-expanded={farOpen} title={GLOSS.far} onclick={() => (farOpen = !farOpen)}><Icon name={farOpen ? 'chevronDown' : 'chevronRight'} size={14} /><span class="mono">{far.length}</span> too far for this band</button>
+          <button class="fold" class:open={farOpen} aria-expanded={farOpen} title={GLOSS.far} onclick={() => (farOpen = !farOpen)}><Icon name={farOpen ? 'chevronDown' : 'chevronRight'} size={14} /><span class="fig">{far.length}</span> too far for this band</button>
           {#if farOpen}{#each far as r (r.p.id)}{@render row(r)}{/each}{/if}
         {/if}
         {#if !rows.length}
@@ -165,8 +165,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
     overflow: hidden;
     container-type: inline-size;
   }
@@ -188,7 +190,7 @@
   .ruler .end {
     position: absolute;
     top: 0;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 10px;
     color: var(--fg-dim);
   }
@@ -244,14 +246,14 @@
     position: relative;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .item:hover {
     border-color: var(--fg-dim);
   }
   .item.talking,
   .item.playing {
-    background: color-mix(in srgb, var(--green) 12%, var(--bg-light));
+    background: color-mix(in srgb, var(--green) 12%, var(--raise));
   }
   .item.playing {
     border-color: var(--green);
@@ -259,11 +261,10 @@
   /* the one you hear: the same light as its dot and its name on the map */
   .rows .item.now {
     border-color: var(--fg-bright);
-    box-shadow: inset 3px 0 0 var(--fg-bright);
   }
   .item.hl:not(.now) {
     border-color: var(--fg-dim);
-    background: color-mix(in srgb, var(--fg) 8%, var(--bg-light));
+    background: color-mix(in srgb, var(--fg) 8%, var(--raise));
   }
   .nowhead {
     display: flex;
@@ -272,7 +273,6 @@
   }
   .item.held {
     border-color: var(--accent);
-    box-shadow: inset 3px 0 0 var(--accent);
   }
   .item.away {
     opacity: 0.55;
@@ -322,20 +322,20 @@
     white-space: nowrap;
   }
   .num,
-  .mono {
-    font-family: var(--mono);
+  .fig {
+    font-family: var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--fg-dim);
     font-size: 12px;
   }
   .chip {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 11px;
     padding: 1px 6px;
     border-radius: var(--r-sm);
     text-align: center;
     background: var(--green);
-    color: var(--bg);
+    color: var(--on);
   }
   .chip.isdmr {
     background: var(--blue);
@@ -468,7 +468,7 @@
     align-items: center;
     gap: 5px;
   }
-  .facts .mono {
+  .facts .fig {
     color: var(--fg);
   }
   .hr {

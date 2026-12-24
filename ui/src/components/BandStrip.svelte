@@ -80,7 +80,7 @@
   aria-label="The whole band. Click a station to tune it, anywhere else to look there; drag the box to move."
 >
   {#each labels as f (f)}
-    <span class="lab mono" style:left="{x(f)}%">{(f / 1e6).toFixed(f % 1e6 ? 1 : 0)}</span>
+    <span class="lab fig" style:left="{x(f)}%">{(f / 1e6).toFixed(f % 1e6 ? 1 : 0)}</span>
   {/each}
   {#each ticks as t (t.hz)}
     <span class="tick" class:fresh={t.fresh} class:saved={t.saved} style:left="{x(t.hz)}%" style:height="{5 + t.strength * 11}px" title={t.fresh ? t.title : `${t.title} — not heard since the app started`}></span>
@@ -94,8 +94,8 @@
     position: relative;
     flex: 0 0 auto;
     height: 30px;
-    border-bottom: 1px solid var(--bg-light);
-    background: var(--bg-dark);
+    border-bottom: 1px solid var(--raise);
+    background: var(--panel);
     cursor: pointer;
     touch-action: none;
     overflow: hidden;

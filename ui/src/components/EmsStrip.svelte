@@ -102,7 +102,7 @@
 </script>
 
 <div class="strip" style:--hue={hue} bind:clientWidth={width}>
-  <div class="scale mono">
+  <div class="scale fig">
     {#each labels as l (l.text)}<span style:left="{l.x}px">{l.text}</span>{/each}
   </div>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -131,8 +131,8 @@
   .strip {
     flex: 0 0 auto;
     min-width: 0;
-    background: var(--bg-dark);
-    border-bottom: 1px solid var(--bg-light);
+    background: var(--panel);
+    border-bottom: 1px solid var(--raise);
   }
   .scale {
     position: relative;
@@ -150,7 +150,7 @@
     position: relative;
     cursor: pointer;
     overflow: hidden;
-    background: var(--bg-dark);
+    background: var(--panel);
   }
   /* out of the layout: its pixel width must not hold the pane open when a panel narrows it */
   canvas {
@@ -162,7 +162,7 @@
     top: 0;
     bottom: 0;
     width: 10px;
-    background: var(--bg-light);
+    background: var(--raise);
     pointer-events: none;
   }
   .view {

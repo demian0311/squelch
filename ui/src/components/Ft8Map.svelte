@@ -224,13 +224,13 @@
   {@const m = tip.what ? byCall.get(tip.what) : undefined}
   <div class="tip" style:left="{Math.min(tip.x + 14, innerWidth - 340)}px" style:top="{Math.min(tip.y + 14, innerHeight - 140)}px">
     {#if m}
-      <b class="mono">{m.s.call}</b> <span class="dim">{m.s.grid} · {where(m.s.grid)}</span>
+      <b class="fig">{m.s.call}</b> <span class="dim">{m.s.grid} · {where(m.s.grid)}</span>
       {#each messagesOf(messages, m.s.call, 3) as said (said.slot_ms + said.text)}
-        <span class="said"><span class="dim mono">{ft8Time(said.slot_ms)}</span><span class="mono" style:color={familyColour(familyOf(readMessage(said.text).kind))}>{said.text}</span></span>
+        <span class="said"><span class="dim fig">{ft8Time(said.slot_ms)}</span><span class="fig" style:color={familyColour(familyOf(readMessage(said.text).kind))}>{said.text}</span></span>
       {/each}
       {#if m.to && byCall.has(m.to)}<span class="dim">Talking to {m.to}: the dashed line</span>{/if}
     {:else if !tip.what}
-      <b class="mono">{placeGrid(site.lat, site.lon, 6)} · you</b>
+      <b class="fig">{placeGrid(site.lat, site.lon, 6)} · you</b>
       <span class="dim">{stations.length} station{stations.length === 1 ? '' : 's'} heard in the last 5 minutes</span>
       {#if farthest}<span class="dim">Farthest: {farthest.s.call}, {where(farthest.s.grid)}</span>{/if}
     {/if}
@@ -243,7 +243,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--bg);
+    background: var(--ground);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -280,7 +280,7 @@
   /* a dark edge, so a coloured line reads on land and on water */
   .casing {
     fill: none;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-opacity: 0.5;
     stroke-width: 3.2;
     vector-effect: non-scaling-stroke;
@@ -347,7 +347,7 @@
     padding: 2px 8px;
     border-radius: var(--r-sm);
     border: 1px solid var(--muted);
-    background: color-mix(in srgb, var(--bg-darker) 85%, transparent);
+    background: color-mix(in srgb, var(--well) 85%, transparent);
     font-size: 12px;
     color: var(--fg-dim);
   }
@@ -367,7 +367,7 @@
     padding: 8px 10px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-darker);
+    background: var(--well);
     font-size: 13px;
   }
   .tip .said {
@@ -379,7 +379,7 @@
   }
   .site {
     fill: var(--orange);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -387,7 +387,7 @@
     cursor: pointer;
   }
   .card rect {
-    fill: var(--bg-dark);
+    fill: var(--panel);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -400,6 +400,6 @@
   }
   .card text {
     fill: var(--fg);
-    font-family: var(--mono, monospace);
+    font-family: var(--sans);
   }
 </style>

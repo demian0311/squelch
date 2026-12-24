@@ -52,7 +52,7 @@
     <Ft8Map {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} messages={all} {hover} {onhover} />
     {#if square}
       <div class="kept">
-        <span>Square <b class="mono">{square}</b> · {inSquare} station{inSquare === 1 ? '' : 's'}</span>
+        <span>Square <b class="fig">{square}</b> · {inSquare} station{inSquare === 1 ? '' : 's'}</span>
         <button type="button" onclick={() => onFilter(null)}>Show all</button>
       </div>
     {/if}
@@ -80,8 +80,10 @@
     z-index: 20;
     display: flex;
     flex-direction: column;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
     overflow: hidden;
   }
   .rows {
@@ -107,7 +109,7 @@
     padding: 5px 10px;
     border-radius: var(--r-sm);
     border: 1px solid var(--pane);
-    background: color-mix(in srgb, var(--bg-dark) 92%, transparent);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
     font-size: 13px;
   }
   .kept button {
@@ -126,6 +128,6 @@
     border-radius: var(--r-sm);
     font-size: 12px;
     color: var(--fg-dim);
-    background: color-mix(in srgb, var(--bg-darker) 80%, transparent);
+    background: color-mix(in srgb, var(--well) 80%, transparent);
   }
 </style>

@@ -64,7 +64,7 @@
     padding: 8px 12px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
     text-align: left;
     margin-bottom: 6px;
     font-size: 13px;
@@ -113,7 +113,7 @@
     background: var(--muted);
   }
   .act {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 11px;
     color: var(--fg-dim);
     background: none;

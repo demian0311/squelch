@@ -603,6 +603,8 @@ export interface Settings {
   antenna?: Antenna | null;
   /** What the band list does with bands the antenna can't hear; missing means fold. */
   unheard?: Unheard | null;
+  /** Squelch's own light or dark look, where there is no Omarchy theme; missing means the computer's choice. */
+  colours?: 'light' | 'dark' | null;
   /** `cpu` forces the 2D renderer, to check it on a machine that has WebGL. */
   waterfall?: string | null;
 }

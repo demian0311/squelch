@@ -62,7 +62,7 @@
     padding: 5px 12px;
     border: 1px solid var(--muted);
     border-radius: var(--r-sm);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
     font-size: 13px;
     cursor: pointer;

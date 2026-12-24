@@ -38,7 +38,7 @@
 
 <div class="card">
   <div class="head">
-    <span class="call mono">{call}</span>
+    <span class="call fig">{call}</span>
     <button type="button" class="close" onclick={onClose} aria-label="Close the card and show every station" title="Show every station">×</button>
   </div>
   <div class="who">
@@ -47,16 +47,16 @@
     {#if info?.known}<span class="src">From the FCC licence record</span>{/if}
   </div>
   <div class="facts">
-    <div><span class="lab">Square</span><span class="mono">{info?.grid || square || '—'}</span></div>
-    <div><span class="lab">Distance</span><span class="mono">{away ? `${Math.round(away.km).toLocaleString()} km` : '—'}</span></div>
-    <div><span class="lab">Direction</span><span class="mono">{away ? `${Math.round(away.deg)}° ${compassLetters(away.deg)}` : '—'}</span></div>
+    <div><span class="lab">Square</span><span class="fig">{info?.grid || square || '—'}</span></div>
+    <div><span class="lab">Distance</span><span class="fig">{away ? `${Math.round(away.km).toLocaleString()} km` : '—'}</span></div>
+    <div><span class="lab">Direction</span><span class="fig">{away ? `${Math.round(away.deg)}° ${compassLetters(away.deg)}` : '—'}</span></div>
   </div>
   {#if said.length}
     <div class="said">
       <span class="lab">What it said</span>
       {#each said.slice(0, MAX_SAID) as m (m.slot_ms + ':' + m.text)}
         {@const r = readMessage(m.text)}
-        <span class="line"><span class="mono dim">{ft8Time(m.slot_ms)}</span> <span class="mono">{m.text}</span> <span class="dim">· {r.from === call ? r.words : `from ${r.from ?? 'someone'}`}{r.report !== null ? `, ${dbText(r.report)}` : ''}</span></span>
+        <span class="line"><span class="fig dim">{ft8Time(m.slot_ms)}</span> <span class="fig">{m.text}</span> <span class="dim">· {r.from === call ? r.words : `from ${r.from ?? 'someone'}`}{r.report !== null ? `, ${dbText(r.report)}` : ''}</span></span>
       {/each}
     </div>
   {/if}
@@ -81,7 +81,7 @@
     padding: 14px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
-    background: var(--bg-dark);
+    background: var(--panel);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
     z-index: 2;
   }
@@ -134,7 +134,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    border-top: 1px solid var(--bg-light);
+    border-top: 1px solid var(--raise);
     padding-top: 8px;
     font-size: 12px;
   }

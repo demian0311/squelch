@@ -1,7 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, groupHue, LAND_CONTRAST, rampGradient, resolve, waterfallStops } from './theme';
+import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, waterfallStops } from './theme';
 
 const t = resolve({});
+
+const omarchy = { mode: 'light', name: 'latte', background: '#eff1f5', dark_background: '#dce0e8', yellow: '#df8e1d', blue: '#1e66f5' };
+
+describe('resolve', () => {
+  it('takes the look chosen in Settings, or the computer\'s', () => {
+    expect(resolve({}, 'light', true)).toEqual(LIGHT);
+    expect(resolve({}, 'dark', false)).toEqual(DARK);
+    expect(resolve({}, 'auto', false)).toEqual(LIGHT);
+    expect(resolve({ name: 'left over' }, 'auto', true)).toEqual(DARK);
+  });
+  it('keeps an Omarchy theme whatever Settings says', () => {
+    expect(fromOmarchy(omarchy)).toBe(true);
+    const x = resolve(omarchy, 'dark', true);
+    expect([x.background, x.blue, x.mode, x.name]).toEqual(['#eff1f5', '#1e66f5', 'light', 'latte']);
+    // what the file leaves out comes from the look of the same brightness
+    expect(x.bright_foreground).toBe(LIGHT.bright_foreground);
+  });
+  it('deepens a hue too pale to read as text', () => {
+    expect(contrast(omarchy.yellow, omarchy.background)).toBeLessThan(HUE_CONTRAST);
+    expect(contrast(resolve(omarchy).yellow, omarchy.background)).toBeGreaterThanOrEqual(HUE_CONTRAST);
+  });
+  it('keeps text readable in both of our own looks', () => {
+    for (const x of [LIGHT, DARK]) {
+      for (const c of ['foreground', 'light_foreground', 'red', 'yellow', 'orange', 'green', 'cyan', 'blue', 'magenta'])
+        for (const on of ['background', 'dark_background', 'lighter_background']) expect([c, on, contrast(x[c], x[on]) >= 4]).toEqual([c, on, true]);
+      for (const h of ['blue', 'red', 'green', 'orange', 'magenta']) expect(contrast(onHue(x), x[h])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
 
 describe('groupHue', () => {
   it('gives the built-in groups their own colours', () => {
@@ -23,6 +52,7 @@ describe('chartColours', () => {
   it('keeps land and water apart in dark, washed-out and light themes', () => {
     const themes = [
       t,
+      LIGHT,
       resolve({ background: '#4a4a4a', darker_background: '#444444', light_foreground: '#777777', yellow: '#807a60', blue: '#8899aa' } as never),
       resolve({ mode: 'light', background: '#fafafa', darker_background: '#e8e8e8', light_foreground: '#606060', yellow: '#b58900', blue: '#268bd2', bright_foreground: '#101010' } as never),
     ];
@@ -45,5 +75,10 @@ describe('waterfallStops', () => {
     const s = waterfallStops(t);
     expect(s[0]).toBe(t.darker_background);
     expect(s[s.length - 1]).toBe(t.bright_foreground);
+  });
+  it('runs from pale to dark in a light theme', () => {
+    const s = waterfallStops(LIGHT).map((c) => contrast(c, '#ffffff'));
+    expect(s[0]).toBeLessThan(1.3);
+    expect(s[s.length - 1]).toBeGreaterThan(10);
   });
 });

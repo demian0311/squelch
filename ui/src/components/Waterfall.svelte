@@ -52,7 +52,9 @@
   let wfH = $derived(Math.max(60, height - specH - (axis ? AXIS : 0)));
 
   $effect(() => {
-    renderer?.setPalette(makeLut(stops));
+    // read before the renderer exists, or the effect never hears that the colours changed
+    const lut = makeLut(stops);
+    renderer?.setPalette(lut);
     renderer?.draw(vs, ve);
     fillGrad = null;
     drawSpectrum();
@@ -312,12 +314,12 @@
   <canvas bind:this={wfCanvas} class="wf" style:top="{specH}px" style:height="{wfH}px"></canvas>
   {#if band && shade.below > 0}
     <div class="out below" style:width="{shade.below}%" style:height="{specH + wfH}px">
-      {#if shade.below < 100}<span class="mono">{band.name} starts {fmtMHz(band.lo)}</span>{/if}
+      {#if shade.below < 100}<span class="fig">{band.name} starts {fmtMHz(band.lo)}</span>{/if}
     </div>
   {/if}
   {#if band && shade.above > 0}
     <div class="out above" style:width="{shade.above}%" style:height="{specH + wfH}px">
-      {#if shade.above < 100}<span class="mono">{band.name} ends {fmtMHz(band.hi)}</span>{/if}
+      {#if shade.above < 100}<span class="fig">{band.name} ends {fmtMHz(band.hi)}</span>{/if}
     </div>
   {/if}
   {#if markerLeft >= 0 && markerLeft <= 100}
@@ -328,11 +330,11 @@
     {#if chTicks.length}
       {#each chTicks as t (t.left)}
         <i class="mark" style:left="{t.left}%" style:background={colors.tick}></i>
-        {#if t.text}<span class="mono ch" style:left="{t.left}%" style:color={colors.tick}>{t.text}</span>{/if}
+        {#if t.text}<span class="fig ch" style:left="{t.left}%" style:color={colors.tick}>{t.text}</span>{/if}
       {/each}
     {:else}
       {#each ticks as t (t.text)}
-        <span class="mono" style:left="{t.left}%" style:color={colors.tick}>{t.text}</span>
+        <span class="fig" style:left="{t.left}%" style:color={colors.tick}>{t.text}</span>
       {/each}
     {/if}
   </div>
@@ -364,7 +366,7 @@
   .out {
     position: absolute;
     top: 0;
-    background: color-mix(in srgb, var(--bg-dark, #000) 55%, transparent);
+    background: color-mix(in srgb, var(--panel) 55%, transparent);
     pointer-events: none;
   }
   .out.below {

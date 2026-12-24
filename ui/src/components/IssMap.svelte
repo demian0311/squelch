@@ -98,7 +98,7 @@
   /* a dark edge, so a coloured line reads on land and on water */
   .casing {
     fill: none;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-opacity: 0.45;
     stroke-width: 4;
     vector-effect: non-scaling-stroke;
@@ -125,13 +125,13 @@
   }
   .site {
     fill: var(--yellow);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
   .iss {
     fill: var(--green);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
@@ -139,7 +139,7 @@
     fill: var(--fg-bright);
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -171,14 +171,14 @@
   }
   .peak {
     fill: var(--pass);
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
   .end {
     fill: var(--fg-bright);
     paint-order: stroke;
-    stroke: var(--bg-darker);
+    stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;

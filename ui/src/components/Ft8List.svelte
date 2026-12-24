@@ -58,9 +58,9 @@
         onpointerenter={() => onhover?.(r.from ? [r.from, ...(r.to ? [r.to] : [])] : null)}
         onpointerleave={() => onhover?.(null)}
       >
-        <span class="time mono">{ft8Time(m.slot_ms)}{#if m.mode === 'ft4'}<span class="ft4" title="FT4: the faster cousin of FT8, 7.5 s turns">FT4</span>{/if}</span>
+        <span class="time fig">{ft8Time(m.slot_ms)}{#if m.mode === 'ft4'}<span class="ft4" title="FT4: the faster cousin of FT8, 7.5 s turns">FT4</span>{/if}</span>
         <span class="main">
-          <span class="who mono">
+          <span class="who fig">
             {#if r.from}<button type="button" class="call" class:me={r.from === picked} onclick={() => onCall(r.from!)} title="Show only {r.from}">{r.from}</button>{:else}<span class="dim">{r.kind === 'text' ? m.text : 'someone'}</span>{/if}
             {#if r.kind !== 'text'}
               <span class="dim">→</span>
@@ -69,7 +69,7 @@
           </span>
           <span class="what"><span class="kind" style:color={c}>{r.words}</span>{#if where(r.from)}<span class="dim">{' · ' + where(r.from)}</span>{/if}</span>
         </span>
-        <span class="rep mono" class:weak={r.report !== null && r.report <= WEAK_DB}>{r.report === null ? '' : dbText(r.report)}</span>
+        <span class="rep fig" class:weak={r.report !== null && r.report <= WEAK_DB}>{r.report === null ? '' : dbText(r.report)}</span>
       </div>
     {:else}
       <p class="empty">{show === 'all' ? 'None decoded yet. Each 15 s slot on the UTC clock is decoded when it ends.' : 'None of these yet.'}</p>
@@ -122,7 +122,7 @@
   }
   .row:hover,
   .row.hl {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row.lo {
     opacity: 0.4;

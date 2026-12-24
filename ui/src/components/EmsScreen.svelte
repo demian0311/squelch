@@ -172,8 +172,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 18px;
-    background: var(--bg);
+    padding: 0 2px 6px;
+    background: var(--ground);
+    /* covers the shadows of the panes it lies over */
+    box-shadow: 0 0 0 9px var(--ground);
     overflow: auto;
     container-type: inline-size;
   }
@@ -183,7 +185,7 @@
     max-width: 80ch;
   }
   .act {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 12px;
     border: 1px solid var(--accent);
     color: var(--accent);
@@ -238,7 +240,7 @@
     border-radius: var(--r);
     padding: 7px 9px;
     font-size: 12px;
-    background: var(--bg-light);
+    background: var(--raise);
     min-height: 44px;
   }
   .ch .what {
@@ -248,7 +250,7 @@
     font-weight: 600;
   }
   .ch .f {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 11px;
     color: var(--fg-dim);
   }
@@ -299,7 +301,7 @@
   .axis {
     display: flex;
     justify-content: space-between;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 11px;
     color: var(--fg-dim);
     margin-top: 3px;
@@ -330,7 +332,7 @@
     padding: 6px 9px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
-    background: var(--bg-light);
+    background: var(--raise);
     color: var(--fg);
     font: inherit;
     font-size: 13px;
@@ -342,7 +344,7 @@
     border-color: var(--accent);
   }
   .voice .f {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 12px;
   }
   .voice .nm {

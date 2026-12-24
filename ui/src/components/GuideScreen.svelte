@@ -48,8 +48,9 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px 20px 16px;
-    background: var(--bg);
+    padding: 4px 8px 16px;
+    background: var(--ground);
+    box-shadow: 0 0 0 9px var(--ground);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -90,7 +91,7 @@
   }
   .close:hover {
     color: var(--fg);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   /* the sections flow into columns; one screen on a wide window, a scroll on a narrow one */
   .body {
@@ -146,7 +147,7 @@
   }
   .body :global(td:first-child) {
     width: 36%;
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -154,9 +155,9 @@
     color: var(--fg-dim);
   }
   .body :global(code) {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 12px;
-    background: var(--bg-light);
+    background: var(--raise);
     padding: 0 4px;
     border-radius: var(--r-sm);
   }
@@ -188,7 +189,7 @@
     padding: 2px 8px;
     margin: 2px 6px 2px 0;
     color: var(--fg);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .body :global(a[data-act='tune']:hover),
   .body :global(a[data-act='band']:hover) {

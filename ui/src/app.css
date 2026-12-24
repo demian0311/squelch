@@ -1,25 +1,26 @@
+@font-face {
+  font-family: Nunito;
+  font-weight: 200 1000;
+  font-display: block;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Nunito;
+  font-weight: 200 1000;
+  font-display: block;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Every colour is set by `lib/theme.ts` before the first screen: `--ground` behind everything, `--panel` the cards on it,
+   `--raise` a field or hovered row, `--well` maps and the waterfall, `--on` text over a filled colour. */
 :root {
-  --bg: #161b22;
-  --bg-dark: #11151b;
-  --bg-darker: #0c1014;
-  --bg-light: #202833;
-  --sel: #29323e;
-  --muted: #38424f;
-  --fg: #e6eaef;
-  --fg-dim: #9aa5b1;
-  --fg-bright: #f4f7fa;
-  --accent: #5b9bd5;
-  --green: #74b56e;
-  --yellow: #d9bd5a;
-  --orange: #e0975a;
-  --cyan: #45b3a3;
-  --red: #e07b6e;
   --mono: 'JetBrainsMono Nerd Font', 'JetBrains Mono', ui-monospace, monospace;
-  --sans: Inter, 'Noto Sans', 'Liberation Sans', sans-serif;
+  --sans: Nunito, Inter, 'Noto Sans', 'Liberation Sans', sans-serif;
   /* one shape vocabulary: chips and keys, rows and cards, panes */
-  --r-sm: 4px;
-  --r: 8px;
-  --r-lg: 10px;
+  --r-sm: 7px;
+  --r: 12px;
+  --r-lg: 18px;
 }
 
 * {
@@ -32,10 +33,13 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--ground);
   color: var(--fg);
   font-family: var(--sans);
   font-size: 14px;
+  font-weight: 500;
+  /* figures line up in columns without a code font */
+  font-variant-numeric: tabular-nums;
 }
 
 /* an app, not a page: labels, axes and buttons don't select; text worth copying opts in with .copy.
@@ -53,7 +57,8 @@ textarea,
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -62,6 +67,11 @@ button {
   cursor: pointer;
 }
 
+/* figures, the same width each */
+.fig {
+  font-variant-numeric: tabular-nums;
+}
+/* text a decoder read off the air (ACARS, Morse), where columns can matter */
 .mono {
   font-family: var(--mono);
 }
@@ -84,9 +94,8 @@ kbd {
   border-radius: var(--r-sm);
   border: 1px solid var(--muted);
   border-bottom-width: 2px;
-  background: var(--bg-light);
+  background: var(--raise);
   color: var(--fg);
-  font-family: var(--mono);
   font-size: 11px;
   line-height: 18px;
   text-align: center;

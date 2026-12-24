@@ -40,7 +40,7 @@
   <div class="plan" bind:clientWidth={width}>
     {#each segs as s (s.lo)}
       <button class="seg {s.use}" style:left="{s.left}%" style:width="{s.width}%" title={tip(s)} onclick={() => onTune(segmentTarget(s, vs, ve))}>
-        <span class="mono">{fitName(s.name, (s.width / 100) * width)}</span>
+        <span class="fig">{fitName(s.name, (s.width / 100) * width)}</span>
       </button>
     {/each}
     <button class="fold" title="Hide the band plan (p)" aria-label="Hide the band plan" onclick={onToggle}><Icon name="chevronUp" size={12} /></button>
@@ -59,8 +59,8 @@
     position: relative;
     flex: 0 0 auto;
     height: 18px;
-    background: var(--bg-dark);
-    border-bottom: 1px solid var(--bg-light);
+    background: var(--panel);
+    border-bottom: 1px solid var(--raise);
     overflow: hidden;
   }
   .plan.thin {
@@ -69,7 +69,7 @@
     height: 10px;
     padding: 0;
     border: 0;
-    border-bottom: 1px solid var(--bg-light);
+    border-bottom: 1px solid var(--raise);
     border-radius: 0;
     cursor: pointer;
   }
@@ -79,10 +79,10 @@
     bottom: 2px;
     padding: 0;
     border: 0;
-    border-right: 1px solid var(--bg-dark);
+    border-right: 1px solid var(--panel);
     border-radius: 2px;
-    background: color-mix(in srgb, var(--c) 62%, var(--bg-dark));
-    color: var(--bg-darker);
+    background: color-mix(in srgb, var(--c) 62%, var(--panel));
+    color: var(--on);
     font-size: 10px;
     font-weight: 600;
     white-space: nowrap;
@@ -113,7 +113,7 @@
   .rout, .rpt { --c: var(--green); }
   .rin {
     --c: var(--green);
-    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-darker) 45%, transparent) 0 3px, transparent 3px 6px);
+    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--well) 45%, transparent) 0 3px, transparent 3px 6px);
   }
   .simplex { --c: var(--yellow); }
   .other {
@@ -130,9 +130,9 @@
     display: grid;
     place-items: center;
     border: 0;
-    border-left: 1px solid var(--bg-light);
+    border-left: 1px solid var(--raise);
     border-radius: 0;
-    background: var(--bg-dark);
+    background: var(--panel);
     color: var(--fg-dim);
     cursor: pointer;
   }

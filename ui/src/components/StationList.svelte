@@ -89,14 +89,13 @@
     gap: 10px;
     align-items: center;
     padding: 3px 12px 3px 10px;
-    border-left: 2px solid transparent;
   }
   .head {
     position: sticky;
     top: 0;
     z-index: 1;
     padding-block: 5px;
-    background: var(--bg-dark);
+    background: var(--panel);
     border-bottom: 1px solid var(--muted);
   }
   .hc {
@@ -128,9 +127,8 @@
   }
   .row {
     width: 100%;
-    border-block: 0;
-    border-right: 0;
-    border-radius: 0;
+    border: 0;
+    border-radius: var(--r-sm);
     background: none;
     color: inherit;
     font: inherit;
@@ -140,20 +138,17 @@
   }
   .row:hover,
   .row:focus-visible {
-    background: var(--bg-light);
+    background: var(--raise);
     outline: none;
   }
-  .row.view {
-    border-left-color: var(--c);
-  }
   .row.tuned {
-    background: color-mix(in srgb, var(--c) 28%, transparent);
+    background: color-mix(in srgb, var(--c) 20%, transparent);
   }
   .f {
     text-align: right;
   }
   .row .f {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 12.5px;
     color: var(--fg-dim);
   }
@@ -161,8 +156,12 @@
   .tuned .f {
     color: inherit;
   }
+  .view .f,
+  .tuned .f {
+    font-weight: 800;
+  }
   .row .t {
-    font-weight: 500;
+    font-weight: 700;
   }
   .row .t.unknown {
     font-weight: 400;
@@ -183,10 +182,10 @@
     color: var(--fg-dim);
   }
   .row .n {
-    font-family: var(--mono);
+    font-family: var(--sans);
   }
   .h b {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 10px;
     font-weight: 500;
     padding: 0 3px;

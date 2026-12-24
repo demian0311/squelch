@@ -22,6 +22,11 @@ export function fmtHz(hz: number): string {
   return `${mhz}.${s.slice(-6, -3)}.${s.slice(-3)}`;
 }
 
+/** The tuned frequency as people say it: MHz, down to the last digit that is not zero, and at least one. */
+export function sayMHz(hz: number): string {
+  return (Math.round(hz) / 1e6).toFixed(6).replace(/0{1,5}$/, '');
+}
+
 /** What the RTL-SDR with an R820T tuner can reach, in MHz. */
 /** Below `TUNER_LO_MHZ` the antenna is sampled straight and only `HF_TOP_MHZ` down reads true. */
 export const DONGLE_LO_MHZ = 0.5;

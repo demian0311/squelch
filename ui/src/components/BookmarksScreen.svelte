@@ -86,13 +86,13 @@
       {#each g.bands as b (b.band.id)}
         <button class="band" onclick={() => onBand(b.band)} title="Go to this band on the waterfall">
           <span class="badge" class:txt={bandShort(b.band)}>{#if bandShort(b.band)}{bandShort(b.band)}{:else}<Icon name={b.band.icon} size={16} />{/if}</span>
-          {b.band.name} <span class="mono count">{b.marks.length}</span>
+          {b.band.name} <span class="fig count">{b.marks.length}</span>
         </button>
         {#each b.marks as m (m.mhz)}
           {@const times = slotsAt(slots, m.mhz)}
           <div class="row" class:sel={Math.abs(m.mhz * 1e6 - tuned) < 1_000}>
-            <button class="fq mono" onclick={() => onTune(m)} title="Tune here and go back to the waterfall">{fmtMHz(m.mhz * 1e6)}</button>
-            <span class="md mono">{MODE_NAMES[m.mode ?? m.band.mode]}</span>
+            <button class="fq fig" onclick={() => onTune(m)} title="Tune here and go back to the waterfall">{fmtMHz(m.mhz * 1e6)}</button>
+            <span class="md fig">{MODE_NAMES[m.mode ?? m.band.mode]}</span>
             <input class="in name" value={m.name} aria-label="Name" onchange={(e) => save(m, { name: text(e) })} />
             <button class="ico" class:on={!!m.notes} class:open={isOpen(m, 'note')} aria-expanded={isOpen(m, 'note')} aria-label="Notes" onclick={() => toggle(m, 'note')} title={m.notes || 'Add a note'}><Icon name="note" size={16} /></button>
             <button class="ico" class:on={times.some(coming)} class:open={isOpen(m, 'clock')} aria-expanded={isOpen(m, 'clock')} aria-label="Times to tune in" onclick={() => toggle(m, 'clock')} title="Times to tune in: a cue appears a few minutes before each, while Squelch is running"><Icon name="clock" size={16} /></button>
@@ -136,8 +136,9 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 12px 16px;
-    background: var(--bg);
+    padding: 4px 8px 16px;
+    background: var(--ground);
+    box-shadow: 0 0 0 9px var(--ground);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -165,7 +166,7 @@
   .in.find {
     flex: 0 1 280px;
     border-color: var(--muted);
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .close {
     flex: none;
@@ -226,11 +227,11 @@
     width: 28px;
     height: 28px;
     border-radius: var(--r);
-    background: color-mix(in srgb, var(--c) 16%, var(--bg-dark));
+    background: color-mix(in srgb, var(--c) 16%, var(--panel));
     color: var(--c);
   }
   .badge.txt {
-    font-family: var(--mono);
+    font-family: var(--sans);
     font-size: 10px;
   }
   .count {
@@ -246,7 +247,7 @@
     border-radius: var(--r);
   }
   .row:hover {
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .row.sel {
     background: color-mix(in srgb, var(--c) 16%, transparent);
@@ -314,7 +315,7 @@
   }
   .in:focus {
     border-color: var(--c, var(--hue));
-    background: var(--bg);
+    background: var(--ground);
     outline: 0;
   }
   .name {
@@ -324,7 +325,7 @@
     width: 100%;
     box-sizing: border-box;
     border-color: var(--muted);
-    background: var(--bg);
+    background: var(--ground);
     resize: vertical;
   }
   .more {
@@ -335,7 +336,7 @@
     padding: 10px 12px;
     border-radius: var(--r);
     border: 1px solid color-mix(in srgb, var(--c) 40%, var(--muted));
-    background: var(--bg-light);
+    background: var(--raise);
   }
   .add {
     align-self: flex-start;
