@@ -17,7 +17,8 @@
 - Leaving Marine pauses the decoder (`Ais::pause`) and keeps the ship table (#108, 2026-12-24); before, the table was dropped. While paused the status has no `ships`, a recording stops, and nothing is decoded.
 - `Ship.away_ms` is the time paused since its last message; the own-ship guess does not count it as silence.
 - `Known` (name, callsign, type, size) outlives the ship's 20 minutes in memory, and `shiplog::known` reads `KNOWN_DAYS` of it back from the log on the first `SetShips(true)`, on its own thread, real dongle only. What the ship sends always wins. Not the destination: it changes.
-- Seen 2026-12-24 in the simulator through `squelch serve` in headless Chromium: 8 ships, FM for 4 s, back, the same 8 with their names within 1.4 s. The owner's real log read back 28 ships, 21 named, in 5 ms. Not seen on the real dongle.
+- Seen 2026-12-24 in the simulator through `squelch serve` in headless Chromium: 8 ships, FM for 4 s, back, the same 8 with their names within 1.4 s. The owner's real log read back 28 ships, 21 named, in 5 ms.
+- Real dongle, 2026-12-24, from the ship log: after an app restart the own ship had its name and size in its first message. Over the next 14 minutes the table never started over, with 3 silences of 30-38 s; whether those were band changes is not known.
 - A ship is forgotten `FORGET_MS` after its last message, away or not. `power_db` is the mean of the last `POWERS` messages.
 
 ## Measured
