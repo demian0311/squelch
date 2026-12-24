@@ -14,6 +14,7 @@ use msg::Update;
 use phy::{Channel, Frame};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -54,6 +55,9 @@ pub struct Ship {
     pub power_db: f32,
     /// Which channel it was last heard on, 'A' or 'B'.
     pub channel: char,
+    /// How much of the time since `last_ms` nobody listened (another band was open), so it is not silence.
+    #[serde(default)]
+    pub away_ms: u64,
 }
 
 impl Ship {
@@ -67,6 +71,35 @@ impl Ship {
             (self.lat, self.lon, self.speed, self.course) = (u.lat, u.lon, u.speed, u.course);
             self.heading = u.heading;
         }
+    }
+
+    /// What it said about itself before, where it has not said it again yet.
+    fn recall(&mut self, k: &Known) {
+        macro_rules! fill {
+            ($($f:ident),*) => { $(if self.$f.is_none() { self.$f = k.$f.clone(); })* };
+        }
+        fill!(name, callsign, ship_type, length_m, beam_m);
+    }
+}
+
+/// What a ship says about itself that does not change with the voyage. It is sent only every 6 minutes, so it is kept
+/// after the ship is dropped from the table, and read back from the ship log (`shiplog::known`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Known {
+    pub name: Option<String>,
+    pub callsign: Option<String>,
+    pub ship_type: Option<u8>,
+    pub length_m: Option<u16>,
+    pub beam_m: Option<u16>,
+}
+
+impl Known {
+    /// Take what `s` says over what was known.
+    pub fn learn(&mut self, s: &Ship) {
+        macro_rules! take {
+            ($($f:ident),*) => { $(if s.$f.is_some() { self.$f = s.$f.clone(); })* };
+        }
+        take!(name, callsign, ship_type, length_m, beam_m);
     }
 }
 
@@ -96,6 +129,12 @@ pub struct Ais {
     center: f64,
     channels: Vec<Channel>,
     ships: HashMap<u32, (Ship, VecDeque<f32>)>,
+    /// Ships dropped from the table or read from the log, by MMSI.
+    known: HashMap<u32, Known>,
+    /// The log being read, until it arrives.
+    reading: Option<Receiver<HashMap<u32, Known>>>,
+    /// When listening stopped, while another band is open.
+    paused_ms: Option<u64>,
     heard: u64,
     frames: Vec<Frame>,
     /// Ships changed since `take_fresh`, for the log.
@@ -141,7 +180,62 @@ pub fn now_ms() -> u64 {
 impl Ais {
     pub fn new(rate: u32) -> Self {
         let replay = std::env::var("SQUELCH_SHIPS_REPLAY").ok().and_then(|p| Replay::open(&p));
-        Ais { rate, center: f64::NAN, channels: Vec::new(), ships: HashMap::new(), heard: 0, frames: Vec::new(), fresh: Vec::new(), nmea: Vec::new(), keep_nmea: false, seq: 0, tape: None, last_tape: None, replay }
+        Ais { rate, center: f64::NAN, channels: Vec::new(), ships: HashMap::new(), known: HashMap::new(), reading: None, paused_ms: None, heard: 0, frames: Vec::new(), fresh: Vec::new(), nmea: Vec::new(), keep_nmea: false, seq: 0, tape: None, last_tape: None, replay }
+    }
+
+    /// Another band is open: keep the ships, stop the recording and let go of the channels.
+    pub fn pause(&mut self, now: u64) {
+        if self.paused_ms.is_none() {
+            self.set_tape(None);
+            self.channels.clear();
+            self.center = f64::NAN;
+            self.paused_ms = Some(now);
+        }
+    }
+
+    /// Listen again, with the ships as they were, less those too old by now.
+    pub fn resume(&mut self, now: u64) {
+        if let Some(at) = self.paused_ms.take() {
+            for (s, _) in self.ships.values_mut() {
+                s.away_ms += now.saturating_sub(at);
+            }
+            self.forget(now);
+        }
+    }
+
+    pub fn listening(&self) -> bool {
+        self.paused_ms.is_none()
+    }
+
+    /// Names, types and sizes from the ship log, sent once when it has been read.
+    pub fn read_known(&mut self, from: Receiver<HashMap<u32, Known>>) {
+        self.reading = Some(from);
+    }
+
+    /// Fill in the ships already here from the log, once it has been read. What was learned since stays.
+    fn take_known(&mut self) {
+        let Some(Ok(log)) = self.reading.as_ref().map(Receiver::try_recv) else { return };
+        self.reading = None;
+        for (mmsi, k) in log {
+            self.known.entry(mmsi).or_insert(k);
+        }
+        for (s, _) in self.ships.values_mut() {
+            if let Some(k) = self.known.get(&s.mmsi) {
+                s.recall(k);
+            }
+        }
+    }
+
+    /// Drop the ships not heard for `FORGET_MS`, but not what they said about themselves.
+    fn forget(&mut self, now: u64) {
+        let known = &mut self.known;
+        self.ships.retain(|&mmsi, (s, _)| {
+            let keep = now.saturating_sub(s.last_ms) < FORGET_MS;
+            if !keep {
+                known.entry(mmsi).or_default().learn(s);
+            }
+            keep
+        });
     }
 
     /// Keep each message heard as an NMEA line, for `take_nmea`.
@@ -175,9 +269,17 @@ impl Ais {
         }
         let Some(u) = msg::parse(bytes, nbits) else { return };
         self.heard += 1;
-        let (s, powers) = self.ships.entry(u.mmsi).or_insert_with(|| (Ship { mmsi: u.mmsi, first_ms: now, ..Default::default() }, VecDeque::new()));
+        let known = &self.known;
+        let (s, powers) = self.ships.entry(u.mmsi).or_insert_with(|| {
+            let mut s = Ship { mmsi: u.mmsi, first_ms: now, ..Default::default() };
+            if let Some(k) = known.get(&u.mmsi) {
+                s.recall(k);
+            }
+            (s, VecDeque::new())
+        });
         s.apply(&u);
         s.last_ms = now;
+        s.away_ms = 0;
         if u.lat.is_some() {
             s.pos_ms = now;
         }
@@ -226,7 +328,8 @@ impl Ais {
                 self.heard(&h.bytes, h.nbits, h.power_db.unwrap_or(-40.0), h.channel, now);
             }
         }
-        self.ships.retain(|_, (s, _)| now.saturating_sub(s.last_ms) < FORGET_MS);
+        self.take_known();
+        self.forget(now);
     }
 
     /// Ships heard since the last call, as they stand now.
@@ -337,6 +440,61 @@ pub fn sim_ships() -> (SimShip, Vec<SimShip>) {
 mod tests {
     use super::*;
     use crate::device::{IqSource, SimSource};
+
+    fn static_a(mmsi: u32, name: &str) -> Vec<u8> {
+        msg::static_a(mmsi, "ZZ0101", name, 60, 294, 38, 8.0, "Cozumel")
+    }
+
+    fn position(mmsi: u32) -> Vec<u8> {
+        msg::position_a(mmsi, 0, 14.0, 20.51, -86.97, 200.0, 200)
+    }
+
+    fn hear(a: &mut Ais, m: &[u8], now: u64) {
+        a.heard(m, m.len() * 8, -20.0, 'A', now);
+    }
+
+    #[test]
+    fn another_band_and_back_keeps_the_ships() {
+        const MIN: u64 = 60_000;
+        let mut a = Ais::new(2_400_000);
+        hear(&mut a, &static_a(999_000_101, "Coral Tide"), MIN);
+        hear(&mut a, &position(999_000_101), MIN);
+        a.pause(2 * MIN);
+        assert!(!a.listening());
+        a.pause(5 * MIN);
+        a.resume(7 * MIN);
+        assert!(a.listening());
+        let s = a.info().ships[0].clone();
+        assert_eq!((s.name.as_deref(), s.first_ms, s.last_ms, s.messages, s.away_ms), (Some("CORAL TIDE"), MIN, MIN, 2, 5 * MIN));
+        hear(&mut a, &position(999_000_101), 8 * MIN);
+        assert_eq!(a.info().ships[0].away_ms, 0);
+
+        // away for longer than a ship is kept: gone from the list, but its name comes back with its first message
+        a.pause(8 * MIN);
+        a.resume(8 * MIN + FORGET_MS);
+        assert!(a.info().ships.is_empty());
+        hear(&mut a, &position(999_000_101), 40 * MIN);
+        let s = a.info().ships[0].clone();
+        assert_eq!((s.name.as_deref(), s.length_m, s.destination, s.first_ms, s.messages), (Some("CORAL TIDE"), Some(294), None, 40 * MIN, 1));
+    }
+
+    #[test]
+    fn the_log_names_ships_until_they_name_themselves() {
+        let mut a = Ais::new(2_400_000);
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.read_known(rx);
+        hear(&mut a, &position(1), 1000);
+        a.process_at(&[], CENTER_HZ, 1000);
+        assert_eq!(a.info().ships[0].name, None);
+        let known = |n: &str| Known { name: Some(n.into()), ..Default::default() };
+        tx.send(HashMap::from([(1, known("ONE")), (2, known("OLD NAME"))])).unwrap();
+        a.process_at(&[], CENTER_HZ, 1000);
+        hear(&mut a, &position(2), 2000);
+        let name = |a: &Ais, m: u32| a.info().ships.iter().find(|s| s.mmsi == m).unwrap().name.clone().unwrap();
+        assert_eq!((name(&a, 1), name(&a, 2)), ("ONE".into(), "OLD NAME".into()));
+        hear(&mut a, &static_a(2, "New Name"), 3000);
+        assert_eq!(name(&a, 2), "NEW NAME");
+    }
 
     #[test]
     fn hears_the_simulated_ships() {

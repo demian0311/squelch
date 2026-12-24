@@ -404,6 +404,8 @@ export interface Ship {
   /** Mean of its last few messages, dB full scale. */
   power_db: number;
   channel: 'A' | 'B';
+  /** How much of the time since `last_ms` another band was open; none from a radio on an older version. */
+  away_ms?: number;
 }
 export interface Ships {
   /** Channels being decoded now, Hz; empty when neither is in the capture. */

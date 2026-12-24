@@ -488,16 +488,24 @@ fn run(
                     }
                 }
                 Ok(Command::SetShips(on)) => {
-                    if on != ships.is_some() {
-                        ships = on.then(|| {
+                    // the ships stay while another band is open: names take minutes to come again
+                    let now = crate::ais::now_ms();
+                    match &mut ships {
+                        Some(a) if on => a.resume(now),
+                        Some(a) => a.pause(now),
+                        None if on => {
                             let mut a = crate::ais::Ais::new(rate);
                             a.keep_nmea(!simulated);
-                            a
-                        });
+                            if let Some(d) = crate::shiplog::dir().filter(|_| !simulated) {
+                                a.read_known(crate::shiplog::read_known(d, now));
+                            }
+                            ships = Some(a);
+                        }
+                        None => {}
                     }
                 }
                 Ok(Command::SetShipsTape(on)) => {
-                    if let Some(a) = &mut ships {
+                    if let Some(a) = ships.as_mut().filter(|a| a.listening()) {
                         a.set_tape(on.then(|| crate::shiplog::dir().unwrap_or_else(std::env::temp_dir)).as_deref());
                     }
                 }
@@ -722,7 +730,7 @@ fn run(
             }
             if last_status.elapsed() >= Duration::from_millis(200) {
                 last_status = Instant::now();
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
             }
             prof.report();
             continue;
@@ -797,7 +805,7 @@ fn run(
             m.process(&iq, |_, _, _, _| {});
         }
         prof.lap("meters");
-        if let Some(a) = &mut ships {
+        if let Some(a) = ships.as_mut().filter(|a| a.listening()) {
             a.process(&iq, center);
             if !simulated {
                 let now = crate::ais::now_ms();
@@ -945,7 +953,7 @@ fn run(
                     crystal = Some(Crystal { ppm: ppm as f64 - p, hz });
                 }
             }
-            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
         }
         prof.lap("status");
         prof.report();

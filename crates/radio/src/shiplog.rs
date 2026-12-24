@@ -2,19 +2,21 @@
 //! file per UTC day in `~/.local/state/squelch/ships/` (macOS: `~/Library/Application Support/squelch/ships/`). Day files, their names and pruning are the aircraft log's.
 
 use crate::airlog::{day_name, days, open_day, prune};
-use crate::ais::Ship;
+use crate::ais::{Known, Ship};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread::JoinHandle;
 
 const KEEP_DAYS: u64 = 365;
 const MAX_BYTES: u64 = 200_000_000;
 /// A ship is written again after this long, or at once when what it says about itself changes.
 pub const EVERY_MS: u64 = 60_000;
+/// How far back names are read from: a radio identity can move to another ship.
+const KNOWN_DAYS: u64 = 30;
 
 pub fn dir() -> Option<PathBuf> {
     crate::airlog::log_dir("ships")
@@ -182,6 +184,28 @@ pub fn heard(dir: &Path, since_ms: u64) -> Vec<Day> {
     out
 }
 
+/// What each ship heard in the last `KNOWN_DAYS` said about itself, the newest word last.
+pub fn known(dir: &Path, now: u64) -> HashMap<u32, Known> {
+    let first = day_name(now.saturating_sub(KNOWN_DAYS * 86_400_000));
+    let mut out: HashMap<u32, Known> = HashMap::new();
+    for (_, path, _) in days(dir).into_iter().filter(|(day, _, _)| *day >= first) {
+        let Ok(f) = File::open(&path) else { continue };
+        for l in BufReader::new(f).lines().map_while(Result::ok) {
+            if let Ok(Line { ship, .. }) = serde_json::from_str::<Line>(&l) {
+                out.entry(ship.mmsi).or_default().learn(&ship);
+            }
+        }
+    }
+    out
+}
+
+/// `known` on a thread of its own, so the radio does not wait for the disk.
+pub fn read_known(dir: PathBuf, now: u64) -> Receiver<HashMap<u32, Known>> {
+    let (tx, rx) = channel();
+    let _ = std::thread::Builder::new().name("shipnames".into()).spawn(move || tx.send(known(&dir, now)));
+    rx
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,6 +238,12 @@ mod tests {
         assert_eq!(days[1].ships[1].mmsi, 2);
         let lines = std::fs::read_to_string(d.join(format!("{}.jsonl", day_name(T0)))).unwrap();
         assert_eq!(lines.lines().count(), 4, "{lines}");
+        let names = |now| {
+            let k = known(&d, now);
+            (k.get(&1).and_then(|k| k.name.clone()), k.get(&2).and_then(|k| k.name.clone()))
+        };
+        assert_eq!(names(T0 + 2 * 86_400_000), (Some("CORAL TIDE".into()), Some("DON CHEPE".into())));
+        assert_eq!(names(T0 + (KNOWN_DAYS + 1) * 86_400_000), (None, Some("DON CHEPE".into())));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -141,9 +141,9 @@ export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {
 }
 
 /** The ship we are on: the loudest one still heard, 6 dB above every other, once heard for 2 minutes and with a position;
- * null when none stands out or the user said no. A ship heard for less time cannot be the guess, but it can rule one out. */
+ * null when none stands out or the user said no. Time on another band is not silence. A ship heard for less time cannot be the guess, but it can rule one out. */
 export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Ship | null {
-  const [top, next] = ships.filter((s) => nowMs - s.last_ms <= ownSilenceMs(s) && !notMine.has(s.mmsi)).sort((a, b) => b.power_db - a.power_db);
+  const [top, next] = ships.filter((s) => nowMs - s.last_ms - (s.away_ms ?? 0) <= ownSilenceMs(s) && !notMine.has(s.mmsi)).sort((a, b) => b.power_db - a.power_db);
   if (!top || top.lat === null || top.lon === null || top.last_ms - top.first_ms < OWN_HEARD_MS) return null;
   return !next || top.power_db - next.power_db >= OWN_LOUDER_DB ? top : null;
 }
@@ -153,7 +153,7 @@ export const ownShip = (ships: Ship[], mine: number | null, notMine: Set<number>
   ships.find((s) => s.mmsi === mine) ?? guessOwn(ships, notMine, nowMs);
 
 /** How long the user's own ship may be missing from the list before "My ship" is forgotten. The list keeps a silent
- * ship 20 minutes by itself; this covers a list that starts empty again: Marine reopened, the dongle plugged back in. */
+ * ship 20 minutes by itself; this covers a list that starts empty again: Marine reopened after longer than that, the dongle plugged back in. */
 export const MINE_GONE_MS = 5 * 60_000;
 /** Whether "My ship" still stands; `seenMs` is when the ship was last in the list, or when listening began. */
 export const mineStands = (seenMs: number, nowMs: number) => nowMs - seenMs < MINE_GONE_MS;

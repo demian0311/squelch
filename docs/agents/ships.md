@@ -14,7 +14,11 @@
 - The slicer level comes from two tracked levels (`LEVEL_SAMPLES`, `DRIFT_SAMPLES`) gated by power over a falling floor (`ON_RATIO`); the carrier offset is learned over packets (`OFFSET_SAMPLES`). A fixed DC high-pass failed at −1500 Hz.
 - Messages: types 1-3, 5, 18, 19, 24A/B. Not-available values (lat 91, speed 1023, heading 511, …) become `None`. Tested against published AIVDM sentences.
 - `CENTER_HZ` 161.8 MHz holds both channels with room. The engine decodes only after `Command::SetShips(true)`; the page sends that while `marine` is open.
-- A ship is forgotten `FORGET_MS` after its last message. `power_db` is the mean of the last `POWERS` messages.
+- Leaving Marine pauses the decoder (`Ais::pause`) and keeps the ship table (#108, 2026-12-24); before, the table was dropped. While paused the status has no `ships`, a recording stops, and nothing is decoded.
+- `Ship.away_ms` is the time paused since its last message; the own-ship guess does not count it as silence.
+- `Known` (name, callsign, type, size) outlives the ship's 20 minutes in memory, and `shiplog::known` reads `KNOWN_DAYS` of it back from the log on the first `SetShips(true)`, on its own thread, real dongle only. What the ship sends always wins. Not the destination: it changes.
+- Seen 2026-12-24 in the simulator through `squelch serve` in headless Chromium: 8 ships, FM for 4 s, back, the same 8 with their names within 1.4 s. The owner's real log read back 28 ships, 21 named, in 5 ms. Not seen on the real dongle.
+- A ship is forgotten `FORGET_MS` after its last message, away or not. `power_db` is the mean of the last `POWERS` messages.
 
 ## Measured
 - Tests, 2026-12-17: GMSK decodes at ±1500 Hz offset and any bit timing at amplitude 0.02 (about 14 dB over the noise in the channel). 0.014 decodes only with a perfect offset.

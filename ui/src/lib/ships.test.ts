@@ -108,6 +108,14 @@ describe('guessOwn', () => {
     expect(guessOwn([ship({ lat: null })], new Set(), now)).toBeNull();
     expect(guessOwn([ship({ mmsi: 3 })], new Set([3]), now)).toBeNull();
   });
+  it('does not count time on another band as silence', () => {
+    const own = ship({ mmsi: 1, power_db: -20, away_ms: 600_000 });
+    const back = 1_000_000;
+    expect(guessOwn([own], new Set(), back)?.mmsi).toBe(1);
+    // the first ship heard after coming back does not win while the loud one has yet to speak
+    expect(guessOwn([own, ship({ mmsi: 2, power_db: -40, last_ms: back })], new Set(), back)?.mmsi).toBe(1);
+    expect(guessOwn([{ ...own, away_ms: 0 }], new Set(), back)).toBeNull();
+  });
   it('keeps a moored ship that reports every 3 minutes beside a chatty tug', () => {
     const moored = ship({ mmsi: 1, power_db: -20, status: 5, speed: 0, first_ms: 0, last_ms: now - 170_000 });
     const tug = ship({ mmsi: 2, power_db: -40, status: 0, speed: 8, first_ms: 0, last_ms: now });
