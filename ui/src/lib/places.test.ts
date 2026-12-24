@@ -4,7 +4,7 @@ import land from 'world-atlas/land-10m.json';
 import { describe, expect, it } from 'vitest';
 import { ringsOf } from './coast';
 import json from './places.json';
-import { nameWidth, namesIn, placeNames, viewStep, type Places, type Shown, type Spot } from './places';
+import { nameLines, nameWidth, namesIn, placeNames, viewStep, type Places, type Shown, type Spot } from './places';
 import { turned } from './ships';
 import { toKm } from './terrain';
 
@@ -50,6 +50,22 @@ describe('viewStep', () => {
   });
 });
 
+describe('nameLines', () => {
+  it('puts a long name on even lines', () => {
+    expect(nameLines('nation', 'US Naval Base Guantanamo Bay')).toEqual(['US Naval Base', 'Guantanamo Bay']);
+    expect(nameLines('nation', 'Turks and Caicos Islands')).toEqual(['Turks and', 'Caicos Islands']);
+    expect(nameLines('island', 'Isla de la Juventud')).toEqual(['Isla de la', 'Juventud']);
+  });
+  it('leaves short names, one long word and seas on one line', () => {
+    expect(nameLines('nation', 'Cayman Islands')).toEqual(['Cayman Islands']);
+    expect(nameLines('island', 'Kapingamarangiatoll')).toEqual(['Kapingamarangiatoll']);
+    expect(nameLines('sea', 'North Atlantic Ocean')).toEqual(['North Atlantic Ocean']);
+  });
+  it('loses no word of any name', () => {
+    for (const [name] of [...places.nations, ...places.islands]) expect(nameLines('nation', name).join(' ')).toBe(name);
+  });
+});
+
 describe('placeNames', () => {
   const k = (2 * bahamas.halfKm) / TALL;
   const W = bahamas.halfKm * bahamas.aspect;
@@ -63,12 +79,18 @@ describe('placeNames', () => {
       const got = placeNames(named({ ...bahamas, up }), spotAt(up), [], view, k);
       expect(got.length).toBeGreaterThan(8);
       for (const n of got) {
-        const w = (nameWidth(n.kind, n.name) / 2) * k;
+        const w = (Math.max(...n.lines.map((l) => nameWidth(n.kind, l))) / 2) * k;
         expect(n.x - w).toBeGreaterThanOrEqual(-W);
         expect(n.x + w).toBeLessThanOrEqual(W);
         for (const m of got) if (m !== n) expect(Math.abs(m.x - n.x) >= w || Math.abs(m.y - n.y) > 8 * k).toBe(true);
       }
     }
+  });
+  it('centres two lines where one line would be', () => {
+    const at = (name: string) => placeNames([{ kind: 'nation', name, at: [{ lon: bahamas.lon, lat: bahamas.lat }], size: 0 }], spotAt(0), [], view, k)[0];
+    const [one, two] = [at('Cuba'), at('Dominican Republic')];
+    expect(two.lines).toHaveLength(2);
+    expect((two.y + (two.y + 14 * 1.1 * k)) / 2).toBeCloseTo(one.y);
   });
   it('gives a ship the room: the name moves, or goes', () => {
     const one: Spot[] = [{ kind: 'island', name: 'Abaco', at: [{ lon: bahamas.lon, lat: bahamas.lat }], size: 40 }];

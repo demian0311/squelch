@@ -4,7 +4,7 @@
   // Names of seas, nations and islands on a map in km (`lib/places.ts`). They take the room that `taken` leaves.
   import { DETAIL_HALF_KM } from '../lib/harbour';
   import type { MapView } from '../lib/mapview';
-  import { NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
+  import { LINE, NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
   import { turned } from '../lib/ships';
   import { fromKm, toKm } from '../lib/terrain';
   import { type Land, loadLand, loadPlaces, world } from '../lib/world';
@@ -49,7 +49,7 @@
 </script>
 
 {#each written as n}
-  <text x={n.x} y={n.y} font-size={NAME_PX[n.kind] * kmPerPx} letter-spacing={NAME_PX[n.kind] * SPACED[n.kind] * kmPerPx} class="place {n.kind}">{n.name}</text>
+  <text x={n.x} y={n.y} font-size={NAME_PX[n.kind] * kmPerPx} letter-spacing={NAME_PX[n.kind] * SPACED[n.kind] * kmPerPx} class="place {n.kind}">{#each n.lines as line, i (i)}<tspan x={n.x} dy={i ? NAME_PX[n.kind] * LINE * kmPerPx : 0}>{line}</tspan>{/each}</text>
 {/each}
 
 <style>
@@ -62,6 +62,10 @@
     stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
+  }
+  /* a line does not inherit this, and without it the outline is 3 km wide */
+  .place,
+  .place tspan {
     vector-effect: non-scaling-stroke;
   }
   .place.nation {

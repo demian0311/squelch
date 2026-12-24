@@ -61,7 +61,7 @@
   }
   .split.stacked {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 10px minmax(120px, var(--share));
+    grid-template-rows: minmax(0, 1fr) 10px minmax(200px, var(--share));
   }
   /* a cell stretches its one child to fill it; the map is the one rounded box every screen shares */
   .cell {
@@ -82,6 +82,17 @@
     border-radius: var(--r-lg);
     background: var(--panel);
     box-shadow: var(--shade);
+  }
+  /* below the map the rows are wide and short: the small waterfall stands beside the list, not under it */
+  .stacked > .rows > :global(:has(> :is(.mini, .sidewf))) {
+    position: relative;
+    padding-right: calc(40% + 10px);
+  }
+  .stacked > .rows > :global(* > :is(.mini, .sidewf)) {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 40%;
+    height: auto;
   }
   .divider {
     position: relative;

@@ -40,7 +40,36 @@ const SEA_SPOTS = 6;
 const GRID = 14;
 const GAP_PX = 6;
 
+/** a longer name of a nation or an island goes on more lines */
+const LINE_CHARS = 16;
+/** from one line of a name to the next, in shares of the size */
+export const LINE = 1.1;
+
 export const nameWidth = (kind: Kind, name: string) => name.length * NAME_PX[kind] * (CHAR + SPACED[kind]);
+const split = new Map<string, string[]>();
+/** The lines a name is written on, as even as its words allow. A sea has room for one line. */
+export function nameLines(kind: Kind, name: string): string[] {
+  if (kind === 'sea' || name.length <= LINE_CHARS) return [name];
+  let lines = split.get(name);
+  if (!lines) {
+    const words = name.split(' ');
+    lines = even(words, Math.min(words.length, Math.ceil(name.length / LINE_CHARS)));
+    split.set(name, lines);
+  }
+  return lines;
+}
+/** The words on `n` lines with the longest line as short as it can be. */
+function even(words: string[], n: number): string[] {
+  if (n <= 1) return [words.join(' ')];
+  let best: string[] = [];
+  let least = Infinity;
+  for (let i = 1; i <= words.length - n + 1; i++) {
+    const lines = [words.slice(0, i).join(' '), ...even(words.slice(i), n - 1)];
+    const longest = Math.max(...lines.map((l) => l.length));
+    if (longest < least) [best, least] = [lines, longest];
+  }
+  return best;
+}
 /** The web map zoom that shows as much: Natural Earth says from which one a name belongs. */
 export const webZoom = (kmPerPx: number, lat: number) => Math.log2((156.543 * Math.cos((lat * Math.PI) / 180)) / kmPerPx);
 
@@ -147,7 +176,8 @@ export function namesIn(p: Places, land: Ring[], v: Shown, kmPerPx: number, seas
 export interface Placed {
   kind: Kind;
   name: string;
-  /** the middle of the text and its baseline, km on the map */
+  lines: string[];
+  /** the middle of the text and the baseline of its first line, km on the map */
   x: number;
   y: number;
 }
@@ -159,8 +189,10 @@ export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { 
   const all = [...taken];
   const out: Placed[] = [];
   for (const n of names) {
-    const w = (nameWidth(n.kind, n.name) / 2) * kmPerPx;
-    const h = (NAME_PX[n.kind] / 2) * 1.15 * kmPerPx;
+    const lines = nameLines(n.kind, n.name);
+    const w = (Math.max(...lines.map((l) => nameWidth(n.kind, l))) / 2) * kmPerPx;
+    const more = (lines.length - 1) * LINE;
+    const h = (NAME_PX[n.kind] / 2) * (1.15 + more) * kmPerPx;
     const g = GAP_PX * kmPerPx;
     const beside = [[w + g, 0], [-w - g, 0], [0, h + g], [0, -h - g]];
     const tries = n.kind === 'sea' ? [[0, 0]] : n.kind === 'nation' || n.size > ISLAND_HOLDS_PX * kmPerPx ? [[0, 0], ...beside] : beside;
@@ -173,7 +205,7 @@ export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { 
         if (b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3]) continue;
         if (all.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) continue;
         all.push(b);
-        out.push({ kind: n.kind, name: n.name, x, y: y + NAME_PX[n.kind] * 0.35 * kmPerPx });
+        out.push({ kind: n.kind, name: n.name, lines, x, y: y + NAME_PX[n.kind] * (0.35 - more / 2) * kmPerPx });
         break place;
       }
     }
