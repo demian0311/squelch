@@ -3,6 +3,9 @@
   // about it from every source. Covers `main`; App owns the radio and tells this screen whether it is listening.
   import MapSplit from './MapSplit.svelte';
   import AircraftMap from './AircraftMap.svelte';
+  import PlaneArt from './PlaneArt.svelte';
+  import { lookOf, type Look } from '../lib/planeart';
+  import { planeKinds } from '../lib/planetypes.svelte';
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import * as api from '../lib/api';
@@ -83,6 +86,13 @@
     return [...named, ...carried.filter((c) => carriedIds.has(c.icao))];
   });
   let rows = $derived(aircraftRows(list, site, true));
+  // each plane's kind and airline, for the list and the map; a type is asked for once, when the plane is first heard
+  planeKinds.load();
+  let icaos = $derived(list.map((a) => a.icao).sort().join(' '));
+  $effect(() => {
+    if (planeKinds.saved && icaos) planeKinds.ask(icaos.split(' '));
+  });
+  let looks = $derived(new Map<string, Look>(list.map((a) => [a.icao, lookOf(a, planeKinds.known[a.icao])])));
   // the strip's "last call N s ago" ticks while listening
   let nowMs = $state(Date.now());
   $effect(() => {
@@ -209,7 +219,7 @@
   // ── the map ─────────────────────────────────────
   let pinPoints = $derived<TrackPoint[]>(pins.map((p) => ({ la: p.lat, lo: p.lon, t: 0 })));
   let frame = $derived(mapFrame(flight ? [] : list, site, [...track, ...pinPoints]));
-  let mapPlanes = $derived(frame ? frame.planes.map((p) => ({ ...p, name: shortName(list.find((a) => a.icao === p.icao)) ?? p.name })) : []);
+  let mapPlanes = $derived(frame ? frame.planes.map((p) => ({ ...p, name: shortName(list.find((a) => a.icao === p.icao)) ?? p.name, look: looks.get(p.icao) })) : []);
   function shortName(a: Aircraft | undefined): string | undefined {
     return a?.callsign ? friendlyCallsign(a.callsign) : undefined;
   }
@@ -230,6 +240,7 @@
     let stale = false;
     api.planeInfo(icao).then((i) => {
       if (!stale) info = i;
+      if (i?.icao_type) planeKinds.learn(icao, i.icao_type);
     });
     return () => (stale = true);
   });
@@ -302,7 +313,7 @@
       {/if}
       <div class="key">
         {#if frame}
-          <span class="heights"><span class="lead">Height, ft</span>
+          <span class="heights"><span class="lead">Trail: height, ft</span>
             {#each HEIGHT_BANDS as b (b.label)}<span class="sw"><i style="background:{b.color}"></i>{b.label}</span>{/each}
           </span>
         {/if}
@@ -344,7 +355,8 @@
           {/if}
           {#each pickedFirst(rows, pickId) as r (r.a.icao)}
               {@const open = r.a.icao === pickId}
-              <button class="row" class:picked={r.a.icao === pickId} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
+              <button class="row drawn" class:picked={r.a.icao === pickId} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
+                <span class="art"><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
                 {#if r.km !== null}<span class="r mono">{Math.round(r.km)} km</span>{/if}
                 <span class="chev"><Icon name={r.a.icao === pickId ? 'chevronDown' : 'chevronRight'} size={16} /></span>
@@ -369,9 +381,9 @@
               {@const a = r.a}
               <div class="card">
               <div class="about">
-                {#if info?.photo}<img src={info.photo} alt="" />{/if}
+                {#if info?.photo}<img src={info.photo} alt="" />{:else}<span class="art"><PlaneArt look={looks.get(a.icao)!} /></span>{/if}
                 <div class="what">
-                  {#if info?.known}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{/if}
+                  {#if info?.known}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
                     {#each [info?.owner, a.callsign, a.registration, planeKind(a.category)].filter((x) => x && x !== planeName(a)) as bit (bit)}<li>{bit}</li>{/each}
                   </ul>
@@ -732,6 +744,9 @@
     gap: 10px;
     align-items: center;
   }
+  .about .art {
+    width: 96px;
+  }
   .about img {
     width: 96px;
     border-radius: var(--r-sm);
@@ -864,6 +879,16 @@
     cursor: pointer;
   }
   .row:hover,
+  .row.drawn {
+    grid-template-columns: 46px minmax(0, 1fr) auto auto;
+  }
+  .row .art {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .row.drawn small {
+    grid-column: 2 / -1;
+  }
   .row.picked {
     background: var(--bg-light);
   }

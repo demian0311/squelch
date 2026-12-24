@@ -6,6 +6,7 @@
   import { mapGestures, ringKm, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
   import { placeLabels } from '../lib/airplanes';
+  import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { GROUNDS, loadGround } from '../lib/ground';
   import { linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
@@ -41,6 +42,8 @@
   const LABEL_PX = 11;
   const SITE_PX = 4;
   const PICKED_SCALE = 1.6;
+  // half a plane on screen, px: a drawn one is as large as its kind
+  const reachPx = (p: MapPlane) => (p.icao === selected ? PICKED_SCALE : 1) * (p.look ? LONG_PX[p.look.kind] / 2 : ARROW_PX);
   // seen from above, nose up, about one unit from the middle to the nose
   const PLANE = 'M0 -1C.07 -1 .12 -.88 .12 -.72L.12 -.28 .95 .24 .95 .42 .12 .16 .1 .62 .38 .84 .38 .97 0 .86 -.38 .97 -.38 .84 -.1 .62 -.12 .16 -.95 .42 -.95 .24 -.12 -.28 -.12 -.72C-.12 -.88 -.07 -1 0 -1Z';
   let box = $state<DOMRectReadOnly | undefined>();
@@ -79,7 +82,7 @@
     const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: (a.big ? 6 : 4.5) + 1 }));
     const ringLabels = here ? rings.map((d) => ({ id: `#${d}`, x: d * 0.71 + 2 * kmPerPx, y: -d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
-    const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: (p.icao === selected ? PICKED_SCALE : 1) * ARROW_PX }));
+    const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
     return placeLabels([...ringLabels, ...corner, ...spots, ...names], kmPerPx, LABEL_PX * 0.56, LABEL_PX * 1.15);
   });
   // the picked plane last, so it lies over the rest
@@ -182,7 +185,13 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g transform="translate({p.x} {p.y})" class="plane" class:stale={p.stale} class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
       <title>{p.name}</title>
-      {#if p.heading !== null}
+      {#if p.heading !== null && p.look}
+        <!-- `aboveOf` is 100 long -->
+        <g transform="rotate({p.heading}) scale({(reachPx(p) / 50) * kmPerPx})">
+          <path d={outlineOf(p.look)} class="edge" />
+          {#each aboveOf(p.look) as l, i (i)}<path d={l.d} fill={l.fill} class="part" />{/each}
+        </g>
+      {:else if p.heading !== null}
         <path d={PLANE} transform="rotate({p.heading}) scale({(p.icao === selected ? PICKED_SCALE : 1) * ARROW_PX * kmPerPx})" class="arrow" />
       {:else}
         <circle r={ARROW_PX * 0.5 * kmPerPx} class="arrow" />
@@ -333,8 +342,20 @@
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
-  .alarm .arrow {
+  .alarm .arrow,
+  .alarm .part {
     fill: var(--red);
+  }
+  .edge {
+    fill: var(--bg-darker);
+    stroke: var(--bg-darker);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .picked .edge {
+    stroke: var(--yellow);
+    stroke-width: 4;
   }
   .picked .arrow {
     fill: var(--yellow);

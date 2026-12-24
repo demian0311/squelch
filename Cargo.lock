@@ -2626,6 +2626,7 @@ dependencies = [
  "chrono",
  "cpal",
  "dirs",
+ "flate2",
  "libloading 0.8.9",
  "num-complex",
  "ogg",

@@ -17,6 +17,9 @@ pub struct PlaneInfo {
     pub known: bool,
     pub maker: String,
     pub model: String,
+    /// "B738"; empty in answers kept before 2026-12-24.
+    #[serde(default)]
+    pub icao_type: String,
     pub owner: String,
     pub registration: String,
     /// A small picture as a data URL; the page may only show images that come with it.
@@ -35,7 +38,7 @@ fn parse(body: &str) -> Option<(PlaneInfo, Option<String>)> {
     }
     let a = r.get("aircraft")?;
     let text = |k: &str| a.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let info = PlaneInfo { known: true, maker: text("manufacturer"), model: text("type"), owner: text("registered_owner"), registration: text("registration"), photo: None };
+    let info = PlaneInfo { known: true, maker: text("manufacturer"), model: text("type"), icao_type: text("icao_type"), owner: text("registered_owner"), registration: text("registration"), photo: None };
     Some((info, a.get("url_photo_thumbnail").and_then(|x| x.as_str()).map(str::to_string)))
 }
 
@@ -80,6 +83,7 @@ mod tests {
         let (i, thumb) = parse(body).unwrap();
         assert!(i.known);
         assert_eq!((i.maker.as_str(), i.model.as_str(), i.owner.as_str(), i.registration.as_str()), ("Boeing", "777 323ER", "American Airlines", "N729AN"));
+        assert_eq!(i.icao_type, "B77W");
         assert_eq!(thumb.as_deref(), Some("https://x/y.jpg"));
     }
 

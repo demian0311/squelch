@@ -32,7 +32,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 
 ![Airplanes: the map with trails and the plane's card, with the channel it probably talks to](docs/img/airplanes.webp)
 
-- **A live map of aircraft overhead** from their own broadcasts (ADS-B on 1090 MHz): height, speed, heading, trails, and a photo, type and airline looked up by the plane's address.
+- **A live map of aircraft overhead** from their own broadcasts (ADS-B on 1090 MHz): each plane drawn as its kind in its airline's colours, with height, speed, heading, trails, and a photo, type and airline looked up by the plane's address.
 - **Aircraft messages** (ACARS): the short text messages airliners send, decoded and matched to the plane that sent them, with positions read out where the message carries one.
 - **Who the plane is talking to**: a labelled guess at the tower, approach or en-route centre, from the nearest airport and the plane's height. One click to listen. "Hear the airport" follows whichever of its channels is busy.
 - **A flight log** kept across runs: every plane heard, by day, with its track.

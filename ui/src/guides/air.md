@@ -8,6 +8,15 @@ Every airliner says where it is on 1090 MHz and texts its airline on 130 MHz. Th
 - Messages (ACARS) read like telegrams: gate, weather, delays, position reports, engine faults. Near a big airport a few a minute.
 - Pilots and controllers talk on the Aircraft voice channels in AM. Short, formal, and in English everywhere in the world. A plane's card guesses which channel from the nearest big airport and its height.
 
+## Reading the map {air}
+
+![Each kind of plane, as the map draws it from above and the list from the side](diagram/plane-marks)
+
+- A plane wears its airline's colours when its callsign names an airline Squelch has colours for. Every plane of an airline has the same ones, so special paint is not shown.
+- SkyWest and some other regional airlines fly in the colours of United, Delta, American or Alaska. Their callsign does not say whose, so they are white with a grey tail.
+- Planes do not send their type, only a rough size. Settings → Aircraft types downloads a list that has it, from [tar1090-db](https://github.com/wiedehopf/tar1090-db).
+- The colour of the trail behind a plane is its height.
+
 ## Airports and their channels {air}
 
 - Click an airport on the map to hear it. The radio moves between its channels as people talk.

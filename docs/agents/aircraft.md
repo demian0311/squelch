@@ -30,6 +30,17 @@
   - Message-to-plane match and the screen's message pins not yet seen against live data as of 2026-11-03.
   - Airports: `crates/radio/src/airports.rs` + `airports.txt` (OurAirports, public domain; `ui/scripts/airports.py`), commands `airports_near airports_by_code`.
   - Unpublished layouts read on air 2026-11-03: `routeIn`, `positionsIn` (`N25498W079598` + 6-digit time in H1 `#DFB`).
+- Plane drawings (`lib/planeart.ts`, 2026-12-24, issue "Airplanes: draw each kind of plane, in its airline's colours" (#109)).
+  - Owner picked option 1 of https://claude.ai/artifact/SF5TiySzpQNnGKYe7Yrynz: kind and airline colours in the list (`sideOf`, `PlaneArt.svelte`) and on the map (`aboveOf`). Height left the plane and stays on its trail.
+  - `lookOf` makes a `Look`: the kind from the ICAO type (`TYPES`), else the size the plane sends (`BY_SIZE`), else an airliner if the airline is known, else grey. Drawings are kept per kind and airline.
+  - `LIVERIES` is keyed by the callsign's three letters. Colours only, no logos. Set beside photos 2026-12-24. Frontier's photo had a one-off tail, so its green tail is not checked.
+  - `FOR_OTHERS`: SkyWest, Republic, Mesa and GoJet fly in other airlines' colours and the callsign does not say whose, so they are neutral.
+  - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
+  - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Aircraft types (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
+  - It comes straight from tar1090-db. No licence is stated in that repository (looked 2026-12-24), so the list is never committed here or put in the app.
+  - It had a type for all 257 aircraft in the owner's log; api.adsbdb.com did not know 3 of 10.
+  - Seen 2026-12-24 in headless Chromium with made-up planes on the real screen, and the real download through `squelch serve` (501,833 aircraft, 12 s). Not seen with live planes, in the app window or on Linux; the cost of drawing many planes is not measured.
+  - A new kind needs `KINDS`, `KIND_WORD`, `TYPES`, `FIN`, `BODY`, `PLAN` and `LONG_PX`. The guide's key is built from them (`planeMarks`).
 - `crates/radio/src/adsb/` — aircraft (Mode S extended squitter, DF17/18) on 1090 MHz.
   - `phy.rs`: magnitude of the whole capture, preamble gate then `PHASES` sub-sample starts, chips as area under the magnitude (1.2 samples each at 2.4 Msps), CRC-24 with one-bit correction.
   - `msg.rs`: callsign, altitude (25 ft and Gillham), velocity, CPR fields; `cpr.rs`: even/odd pair (`PAIR_SECS`) then local against the last position (`LOCAL_SECS`), jumps past `MAX_KM_PER_SEC` dropped.

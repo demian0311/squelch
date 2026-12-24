@@ -756,11 +756,19 @@ export interface PlaneInfo {
   known: boolean;
   maker: string;
   model: string;
+  /** "B738" */
+  icao_type: string;
   owner: string;
   registration: string;
   photo: string | null;
 }
 export const planeInfo = (icao: string) => invoke<PlaneInfo | null>('plane_info', { icao });
+/** The types of these aircraft (B738) by address, from the list downloaded in Settings; one it does not have is left out. */
+export const planeTypes = (icaos: string[]) => invoke<Record<string, string>>('plane_types', { icaos });
+/** How many aircraft the downloaded list has; 0 without one. */
+export const planeTypesSaved = () => invoke<number>('plane_types_saved');
+export const getPlaneTypes = () => invoke<number>('get_plane_types');
+export const removePlaneTypes = () => invoke<void>('remove_plane_types');
 /** The names of US ships by MMSI, from the FCC's licences; a ship it does not know is left out. */
 export const shipNames = (mmsis: number[]) => invoke<Record<string, string>>('ship_names', { mmsis });
 /** What Wikidata knows about one ship. */

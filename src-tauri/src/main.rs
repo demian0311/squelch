@@ -496,6 +496,28 @@ async fn plane_info(icao: String) -> Option<radio::planeinfo::PlaneInfo> {
     tauri::async_runtime::spawn_blocking(move || radio::planeinfo::lookup(&icao)).await.ok().flatten()
 }
 
+/// The types of these aircraft (B738) by address, from the list downloaded in Settings; empty without it.
+#[tauri::command]
+async fn plane_types(icaos: Vec<String>) -> std::collections::HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || radio::planetypes::types(&icaos)).await.unwrap_or_default()
+}
+
+/// How many aircraft the downloaded list has; 0 without one.
+#[tauri::command]
+fn plane_types_saved() -> usize {
+    radio::planetypes::saved()
+}
+
+#[tauri::command]
+async fn get_plane_types() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(radio::planetypes::get).await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn remove_plane_types() -> Result<(), String> {
+    radio::planetypes::remove().map_err(|e| format!("{e:#}"))
+}
+
 /// The names of US ships by MMSI, from the FCC's licences; empty before the list could be fetched.
 #[tauri::command]
 async fn ship_names(mmsis: Vec<u32>) -> std::collections::HashMap<u32, String> {
@@ -735,7 +757,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ship_names, ship_info, set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_ships, set_ships_tape, ships_heard, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, harbour_tile, harbour_ports, get_harbour_ports, remove_harbour_ports, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
+        .invoke_handler(tauri::generate_handler![plane_types, plane_types_saved, get_plane_types, remove_plane_types, ship_names, ship_info, set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_ships, set_ships_tape, ships_heard, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, harbour_tile, harbour_ports, get_harbour_ports, remove_harbour_ports, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
         .run(context())
         .expect("error while running the receiver");
 }

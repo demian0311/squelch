@@ -66,6 +66,7 @@
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
+  import PlaneTypes from './components/PlaneTypes.svelte';
   import Icon from './components/Icon.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
   import BoardActivity from './components/BoardActivity.svelte';
@@ -2728,6 +2729,10 @@
             <div class="setcard">
               <h2 class="sect"><Icon name="ship" size={14} />Harbour maps</h2>
               <HarbourPorts />
+            </div>
+            <div class="setcard">
+              <h2 class="sect"><Icon name="plane" size={14} />Aircraft types</h2>
+              <PlaneTypes />
             </div>
             <div class="setcard">
               <h2 class="sect"><Icon name="note" size={14} />Your files</h2>

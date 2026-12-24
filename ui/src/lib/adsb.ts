@@ -1,6 +1,7 @@
 // Aircraft heard on 1090 MHz: list rows, labels and the map's frame.
 export const ADSB_CENTRE_HZ = 1_090_000_000;
 import type { Adsb, Aircraft, Flight, TrackPoint } from './api';
+import type { Look } from './planeart';
 import { kmBetween } from './repeaters';
 import { toKm, type Site } from './terrain';
 
@@ -78,6 +79,8 @@ export interface MapPlane {
   /** Emergency, advisory or transponder alert. */
   alarm: boolean;
   alt_ft?: number | null;
+  /** its kind and airline; without it the map draws an arrow coloured by height */
+  look?: Look;
 }
 
 /**
