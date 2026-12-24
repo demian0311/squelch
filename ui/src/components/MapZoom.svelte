@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The corner of a map: closer, wider, and on a map that follows its data, back to following it.
+  // The corner of a map: closer, wider, and on a map that follows its data, back to following it. A map that can turn has a compass on top.
   import { BUTTON_STEP, type MapLimits } from '../lib/mapview';
   import Icon from './Icon.svelte';
 
@@ -7,13 +7,22 @@
     halfKm: number;
     limits: MapLimits;
     onZoom: (factor: number) => void;
+    /** the map can turn: the direction now at its top, in degrees, and whether it is turned */
+    compass?: { up: number; on: boolean; title: string; onTurn: () => void };
     /** the map can frame its data by itself: `on` while it does */
     fit?: { on: boolean; title: string; onFit: () => void };
   }
-  let { halfKm, limits, onZoom, fit }: Props = $props();
+  let { halfKm, limits, onZoom, compass, fit }: Props = $props();
 </script>
 
 <div class="zoom">
+  {#if compass}
+    <button type="button" class:on={compass.on} aria-pressed={compass.on} aria-label={compass.title} title={compass.title} onclick={compass.onTurn}>
+      <svg width="20" height="20" viewBox="-10 -10 20 20" aria-hidden="true">
+        <g transform="rotate({-compass.up})"><path d="M0 -9L3.6 0H-3.6Z" class="north" /><path d="M0 9L3.6 0H-3.6Z" class="south" /></g>
+      </svg>
+    </button>
+  {/if}
   <button type="button" aria-label="Closer" title="Closer (or scroll on the map)" disabled={halfKm <= limits.nearestKm} onclick={() => onZoom(BUTTON_STEP)}>+</button>
   <button type="button" aria-label="Wider" title="Wider (or scroll on the map)" disabled={halfKm >= limits.widestKm} onclick={() => onZoom(1 / BUTTON_STEP)}>−</button>
   {#if fit}
@@ -43,6 +52,15 @@
     cursor: pointer;
     display: grid;
     place-items: center;
+  }
+  button.on {
+    border-color: var(--accent);
+  }
+  .north {
+    fill: var(--red);
+  }
+  .south {
+    fill: var(--fg-dim);
   }
   button:disabled {
     color: var(--muted);

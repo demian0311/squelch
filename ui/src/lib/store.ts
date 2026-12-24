@@ -17,7 +17,7 @@ let state: Record<string, unknown> = {};
 let stateTimer: ReturnType<typeof setTimeout> | undefined;
 /** Keys changed since the last save; in a browser only these go to the radio. */
 let changed = new Set<string>();
-const LAYOUT = new Set(['rail', 'plan.open', 'view', 'ft8.split', 'panel.split', 'panel.size', 'stations.sort']);
+const LAYOUT = new Set(['rail', 'plan.open', 'view', 'ft8.split', 'panel.split', 'panel.size', 'stations.sort', 'ships.courseUp']);
 const LAYOUT_KEY = 'squelch.layout';
 let firstSettings: api.SettingsFile = { settings: {}, path: null, error: null };
 let schedule: api.ScheduleFile = { slots: [], path: null, error: null };

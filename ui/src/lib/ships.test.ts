@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameShips, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -280,6 +280,34 @@ describe('frameShips', () => {
   });
   it('shortens the line ahead close in', () => {
     expect([aheadMinutes(1), aheadMinutes(30)]).toEqual([2, 10]);
+  });
+});
+
+describe('the map turned with your ship', () => {
+  const lim = { nearestKm: 0.2, widestKm: 400 };
+  it('takes the course under way, the bow when slow, else the last direction', () => {
+    expect(shipUp(ship({ speed: 20, course: 113.4, heading: 115 }), null)).toBe(113);
+    expect(shipUp(ship({ speed: 0.1, course: 254, heading: 217 }), 113)).toBe(217);
+    expect(shipUp(ship({ speed: 1, course: 80, heading: null }), 113)).toBe(80);
+    expect(shipUp(ship({ speed: 0, course: 80, heading: null }), 113)).toBe(113);
+    expect(shipUp(ship({ speed: 0, course: 80, heading: null }), null)).toBeNull();
+    expect(shipUp(ship({ speed: 9, course: 359.8 }), null)).toBe(0);
+  });
+  it('puts what lies on the course at the top, and turns back', () => {
+    const east = turned({ x: 10, y: 0 }, 90);
+    expect(east.x).toBeCloseTo(0);
+    expect(east.y).toBeCloseTo(-10);
+    const back = turned(turned({ x: 3, y: 4 }, 113), -113);
+    expect(back.x).toBeCloseTo(3);
+    expect(back.y).toBeCloseTo(4);
+  });
+  it('keeps your ship low and the ships behind it in view', () => {
+    const own = { x: 0, y: 0 };
+    const alone = frameAhead([own], 1.5, lim, own);
+    expect((own.y - alone.y) / alone.halfKm).toBeCloseTo(SHIP_LOW);
+    const pts = [own, { x: 3, y: 12 }, { x: -4, y: -9 }];
+    const v = frameAhead(pts, 1.5, lim, own);
+    expect(pts.every((p) => Math.abs(p.y - v.y) <= v.halfKm && Math.abs(p.x - v.x) <= v.halfKm * 1.5)).toBe(true);
   });
 });
 

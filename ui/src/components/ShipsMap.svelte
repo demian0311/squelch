@@ -3,6 +3,8 @@
   // (`lib/harbour.ts`), the world coastline farther out, a hull per ship turned to its heading and at true size once
   // that is larger than its symbol, a line to where it will be soon, rings at 5, 10 and 20 nm around your ship that name
   // themselves under the pointer. The map frames the ships by itself until the user zooms or drags.
+  // The compass turns it so your ship's direction of travel is up (#107): points are turned about your ship right after
+  // `toKm`, so the view, labels and gestures know nothing of it; only the ground is turned as a group.
   // Issues "Ships near you" (#81) and "Ships in port are drawn on land and in one pile" (#98).
   import { untrack } from 'svelte';
   import { feature } from 'topojson-client';
@@ -15,7 +17,9 @@
   import { kmBetween } from '../lib/repeaters';
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Site } from '../lib/terrain';
-  import { ahead, aheadMinutes, frameShips, measureFrom, nmToKm, shipFamily, shipName } from '../lib/ships';
+  import { compassLetters } from '../lib/radio';
+  import * as store from '../lib/store';
+  import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapZoom from './MapZoom.svelte';
 
@@ -33,6 +37,8 @@
   let { ships, own, site, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
+  /** a narrower map has no room for the direction beside the tiles' long credit */
+  const CREDIT_BESIDE_PX = 680;
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
@@ -53,13 +59,30 @@
   let lat = $derived(centre.lat);
   let lon = $derived(centre.lon);
 
+  // ---- which way is up: north, or where your ship goes ----
+  let courseUp = $state(store.getState('ships.courseUp', false));
+  let lastUp: { mmsi: number; deg: number } | null = null;
+  let shipDir = $derived.by(() => {
+    if (!own || own.lat === null || own.lon === null) return null;
+    const deg = shipUp(own, lastUp?.mmsi === own.mmsi ? lastUp.deg : null);
+    if (deg !== null) lastUp = { mmsi: own.mmsi, deg };
+    return deg;
+  });
+  let up = $derived(courseUp ? (shipDir ?? 0) : 0);
+  let isTurned = $derived(courseUp && shipDir !== null);
+  function turn() {
+    courseUp = !courseUp;
+    store.setState('ships.courseUp', courseUp);
+  }
+  /** a place in km on the map as it is turned now */
+  function spot(lon2: number, lat2: number) {
+    const [x, y] = toKm({ lat, lon }, lon2, lat2);
+    return turned({ x, y }, up);
+  }
+
   type Dot = { s: Ship; x: number; y: number };
   let dots = $derived.by<Dot[]>(() => {
-    const c = { lat, lon };
-    return placed.map((s) => {
-      const [x, y] = toKm(c, s.lon!, s.lat!);
-      return { s, x, y };
-    });
+    return placed.map((s) => ({ s, ...spot(s.lon!, s.lat!) }));
   });
   // the picked ship last, so it lies over the rest
   let drawn = $derived(picked === null ? dots : [...dots].sort((a, b) => Number(a.s.mmsi === picked) - Number(b.s.mmsi === picked)));
@@ -68,7 +91,7 @@
   let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
   let ownDot = $derived(own ? dots.find((d) => d.s.mmsi === own.mmsi) : undefined);
   let user = $state<MapView | null>(null);
-  let view = $derived(user ?? frameShips(dots, aspect, LIMITS, ownDot ?? null));
+  let view = $derived(user ?? (isTurned && ownDot ? frameAhead(dots, aspect, LIMITS, ownDot) : frameShips(dots, aspect, LIMITS, ownDot ?? null)));
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
@@ -78,6 +101,17 @@
   const pick = (go: () => void) => {
     if (!g.dragged()) go();
   };
+
+  // when the map turns, a view with your ship in it keeps the ship where it is on screen; one of another place keeps the place
+  let upWas = 0;
+  $effect.pre(() => {
+    const by = up - upWas;
+    upWas = up;
+    if (!by) return;
+    untrack(() => {
+      if (user && (Math.abs(user.x) > user.halfKm * aspect || Math.abs(user.y) > user.halfKm)) user = clampView({ ...turned(user, by), halfKm: user.halfKm }, LIMITS);
+    });
+  });
 
   // a ship picked in the list comes into view
   let pickedWas: number | null = null;
@@ -94,8 +128,12 @@
   // ---- close in: shoreline, piers and roads, from the ports downloaded in Settings, the disk or the network ----
   let viewBox = $derived.by<Box>(() => {
     const c = { lat, lon };
-    const [west, north] = fromKm(c, view.x - halfW, view.y - halfKm);
-    const [east, south] = fromKm(c, view.x + halfW, view.y + halfKm);
+    // the box round the four corners: a turned view reaches farther
+    const corners = [-1, 1].flatMap((i) => [-1, 1].map((j) => turned({ x: view.x + i * halfW, y: view.y + j * halfKm }, -up)));
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    const [west, north] = fromKm(c, Math.min(...xs), Math.min(...ys));
+    const [east, south] = fromKm(c, Math.max(...xs), Math.max(...ys));
     return { west, north, east, south };
   });
   let came = $state(0);
@@ -167,7 +205,7 @@
     if (!k.true) return { r: reach(d.s) + 1, spots: [] };
     const r = Math.max(4, k.wide / 2);
     const end = k.long / 2;
-    const a = (facing(d.s) * Math.PI) / 180;
+    const a = ((facing(d.s) - up) * Math.PI) / 180;
     const n = Math.min(12, Math.ceil(end / r));
     return { r, spots: Array.from({ length: 2 * n + 1 }, (_, i) => ((i - n) / n) * end * kmPerPx).map((t) => ({ id: '', text: '', r, x: d.x + t * Math.sin(a), y: d.y - t * Math.cos(a) })) };
   }
@@ -217,9 +255,11 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.ship')) onClear?.(); })}
 >
-  {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
-  {@render ground(tiles)}
-  {@render ground(saved)}
+  <g transform="rotate({-up})">
+    {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
+    {@render ground(tiles)}
+    {@render ground(saved)}
+  </g>
   {#if ownDot}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}
@@ -233,8 +273,8 @@
     {/each}
   {/if}
   {#if site && own}
-    {@const [sx, sy] = toKm({ lat, lon }, site.lon, site.lat)}
-    <circle cx={sx} cy={sy} r={3 * kmPerPx} class="site" />
+    {@const at = spot(site.lon, site.lat)}
+    <circle cx={at.x} cy={at.y} r={3 * kmPerPx} class="site" />
   {/if}
   {#each drawn as d (d.s.mmsi)}
     {@const s = d.s}
@@ -243,13 +283,13 @@
     {@const isOwn = s.mmsi === own?.mmsi}
     {@const l = labels.get(String(s.mmsi))}
     {@const a = ahead(s, aheadMinutes(halfKm))}
-    {@const to = a && toKm({ lat, lon }, a.lon, a.lat)}
+    {@const to = a && spot(a.lon, a.lat)}
     {@const k = hullSize(s, kmPerPx)}
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
-      {#if to}<line x1={d.x} y1={d.y} x2={to[0]} y2={to[1]} class="ahead" />{/if}
-      <g transform="translate({d.x} {d.y}) rotate({facing(s)}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
+      {#if to}<line x1={d.x} y1={d.y} x2={to.x} y2={to.y} class="ahead" />{/if}
+      <g transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
           {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
           {:else if i === 0}<path d={p.d} class="hull" />
@@ -261,8 +301,9 @@
     </g>
   {/each}
 </svg>
-<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
+{#if isTurned}<span class="heading" class:under={tiles.length > 0 && (box?.width ?? 0) < CREDIT_BESIDE_PX}><b>{compassLetters(up)}</b> <span class="mono">{up}°</span></span>{/if}
 {#if rough}<p class="note">Rough coastline: no harbour map saved here. Settings can save ports before a trip.</p>{/if}
 
 <style>
@@ -418,6 +459,22 @@
   }
   .own .label {
     fill: var(--yellow);
+  }
+  /* what is at the top of the turned map */
+  .heading {
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    transform: translateX(-50%);
+    padding: 2px 10px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--bg-darker) 75%, transparent);
+    font-size: 14px;
+    color: var(--yellow);
+    pointer-events: none;
+  }
+  .heading.under {
+    top: 26px;
   }
   .attrib {
     position: absolute;

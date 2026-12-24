@@ -279,6 +279,36 @@ export function frameShips(points: { x: number; y: number }[], aspect: number, l
   return { x: Math.round((w + e) / 2 / grid) * grid || 0, y: Math.round((n + s) / 2 / grid) * grid || 0, halfKm };
 }
 
+/** At this speed or faster "up" is where the ship moves; slower, where its bow points: a drifting or stopped ship's course is noise. */
+export const COURSE_UP_KN = 2;
+/** The direction at the top of a map turned with the ship, in whole degrees; `last` when the ship sends none now. */
+export function shipUp(s: Pick<Ship, 'speed' | 'course' | 'heading'>, last: number | null): number | null {
+  const kn = s.speed ?? 0;
+  const dir = kn >= COURSE_UP_KN && s.course !== null ? s.course : (s.heading ?? (kn >= MIN_MOVING_KN ? s.course : null));
+  return dir === null ? last : Math.round(dir) % 360;
+}
+
+type Km = { x: number; y: number };
+/** A point in km east and south, on a map turned so that `up` degrees is at the top. `turned(p, -up)` turns it back. */
+export function turned(p: Km, up: number): Km {
+  if (!up) return { x: p.x, y: p.y };
+  const c = Math.cos(rad(up));
+  const s = Math.sin(rad(up));
+  return { x: p.x * c + p.y * s, y: p.y * c - p.x * s };
+}
+
+/** On a turned map your ship sits this share of the half-height under the middle, so more shows ahead. */
+export const SHIP_LOW = 0.4;
+/** `frameShips` on a turned map: your ship low, and every ship that one shows still in view. */
+export function frameAhead(points: Km[], aspect: number, lim: MapLimits, own: Km): MapView {
+  const base = frameShips(points, aspect, lim, own);
+  const shown = points.filter((p) => Math.abs(p.y - base.y) <= base.halfKm && Math.abs(p.x - base.x) <= base.halfKm * aspect);
+  const at = (halfKm: number): MapView => ({ x: base.x, y: own.y - SHIP_LOW * halfKm, halfKm });
+  let v = at(base.halfKm);
+  while (v.halfKm < lim.widestKm && !shown.every((p) => Math.abs(p.y - v.y) <= v.halfKm * 0.95)) v = at(Math.min(lim.widestKm, v.halfKm * FRAME_STEP));
+  return v;
+}
+
 /** Where the Ships screen parks the capture: the middle of the two AIS channels, as the engine's `ais::CENTER_HZ`. */
 export const SHIPS_CENTRE_HZ = 161_800_000;
 /** A list that is the same object each time, so nothing redraws for "still none". */

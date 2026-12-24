@@ -34,6 +34,7 @@ The radio hears the ships directly, with no internet. It listens on two channels
 - Every ship of a kind has the same drawing. A cargo ship shows containers even if it carries sand.
 - The line ahead of a ship ends where it will be in 10 minutes, or in 2 minutes when you are zoomed in close.
 - The dashed rings are 5, 10 and 20 nautical miles from your own ship. Point at a ring to read its distance.
+- The compass above the zoom buttons turns the map so your own ship's direction of travel is up. The direction shows at the top, such as "SE 113°". When the ship is stopped, the bow points up. Click the compass again for north up. It shows only when Squelch knows your ship.
 - Click a ship, on the map or in the list, for its callsign, size, destination and status.
 
 ## Which ship is yours {ships}

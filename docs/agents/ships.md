@@ -47,6 +47,15 @@
 - Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.
 - No hover card on a ship: it repeated the label (owner, 2026-12-22).
 
+## Course up (2026-12-23, issue "Ships map: turn it so your ship's direction of travel is up" (#107))
+- Owner, 2026-12-23: a compass button above the zoom buttons, picked from 3 options, mockup https://claude.ai/artifact/T56W8mrKMJBvLkimZVgyZx, plus the direction in letters and degrees, shown at the top of the turned map.
+- Only with an own ship that has a position and a direction; else north up and no compass. The choice is `ships.courseUp` in `state.json`, a layout key.
+- `shipUp`: course from `COURSE_UP_KN`, else heading, else the last direction. Owner's real log, 2026-12-23: course steps between reports median 0.4° (max 1.3°) on the own ship at 20 kn, median 83° (max 178°) on a stopped ship whose heading moved 1° at most.
+- Points are turned about your ship right after `toKm` (`spot`), so view, labels, drag and zoom are in turned km. Only the ground is a rotated group, and hulls subtract `up`. A new thing on the map goes through `spot`.
+- `viewBox` is the box round the turned view's corners, so close in it asks for more tiles than north up.
+- `frameAhead` puts your ship `SHIP_LOW` under the middle. When the map turns, a zoomed or dragged view with your ship in it keeps the ship's place on screen; one of another place turns with that place.
+- Seen 2026-12-23 through `squelch serve` in headless Chromium, the owner's real log replayed: the own ship at sea, a stopped ship in Port Canaveral on fetched tiles (no seams), turn, zoom, turn back, choice kept over a reload. Not seen: WKWebView, a drag to another place while the ship turns, the direction moved under the credit (`CREDIT_BESIDE_PX`).
+
 ## Look-ups (`crates/radio/src/shipinfo.rs`, 2026-12-22, issue "Ships: the card says nothing beyond what the ship sends" (#103))
 - Owner, 2026-12-22: names offline from the FCC, photo and facts from Wikidata when a ship is opened.
 - Names: `data/ship-names.txt`, MMSI and ship name from active FCC ship licences, US ships only. `ui/scripts/shipnames.py` writes it; a push updates every app. Never add the licence holder: many are private people.
