@@ -39,7 +39,7 @@
 - Seen 2026-12-22 through `squelch serve` in headless Chromium, real log replayed: the guess, "I'm on land", "I'm on a ship" and the guess back. The 6-hour end is not tested.
 - Owner, 2026-12-23: "My ship" settles the guess (`ownShip`, #106): the box becomes a yellow first row, "Your ship"; the undo, "Not my ship", is in its card. In memory only.
 - "My ship" is forgotten once the ship is out of the list for `MINE_GONE_MS` while Marine is open (the engine drops a ship after `FORGET_MS` of silence). Time away from Marine does not count.
-- Seen 2026-12-23 in the simulator through `squelch serve` in headless Chromium, `first_ms` and the clock moved by the script: yes, card, undo, ship missing 2 s (kept) and 6 min (asked again). Not seen on the real dongle.
+- Seen 2026-12-23 in the simulator through `squelch serve` in headless Chromium, `first_ms` and the clock moved by the script: yes, card, undo, ship missing 2 s (kept) and 6 min (asked again). Owner, 2026-12-24: it works on the real dongle.
 - "Not my ship" works like "I'm on land" (owner, 2026-12-22): in memory only, forgotten after `ANSWER_MS`, and undone on the ship's card ("Undo"). The old `ships.notMine` in `state.json` is no longer read.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
 - Rows are grouped Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.
