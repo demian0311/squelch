@@ -130,6 +130,14 @@ function dayChart(t: Theme): { water: string; land: string; shore: string; road:
   return { water, land, shore: mix(land, t.yellow, 0.45), road: mix(land, t.yellow, 0.3) };
 }
 
+/** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
+export const SEA_CONTRAST = 4.5;
+export function seaName(t: Theme, water: string): string {
+  let c = t.blue;
+  for (let k = 0.1; contrast(c, water) < SEA_CONTRAST && k <= 1; k += 0.1) c = mix(t.blue, t.bright_foreground, k);
+  return c;
+}
+
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
 export function groupHue(t: Theme, groupId: string | undefined, groupIds: string[]): string {
   if (!groupId) return t.accent;
@@ -200,6 +208,7 @@ export function apply(t: Theme) {
     '--map-land': chart.land,
     '--map-shore': chart.shore,
     '--map-road': chart.road,
+    '--map-sea': seaName(t, chart.water),
   };
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val);
   r.setProperty('color-scheme', t.mode === 'light' ? 'light' : 'dark');

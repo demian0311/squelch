@@ -12,7 +12,8 @@
   import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
   import { coastPath, ringsOf } from '../lib/coast';
-  import { CLOSE_HALF_KM, Harbours, holds, RETRY_MS, type Box, type Piece } from '../lib/harbour';
+  import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Box, type Piece } from '../lib/harbour';
+  import { NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
   import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { kmBetween } from '../lib/repeaters';
   import { ports } from '../lib/ports.svelte';
@@ -42,7 +43,7 @@
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
-  const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 400 };
+  const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 800 };
   /** land is drawn again only once the centre has moved this far from where it was projected */
   const LAND_DRIFT_KM = 25;
   const LAND_CLIP_KM = LIMITS.widestKm * 2 + LAND_DRIFT_KM * 2;
@@ -185,6 +186,35 @@
   });
   let landAt = $derived(anchor ? toKm({ lat, lon }, anchor.lon, anchor.lat) : [0, 0]);
 
+  // ---- names of seas, nations and islands: ships and their names have the room first ----
+  let places = $state.raw<Places | null>(cachedPlaces);
+  $effect(() => {
+    if (!places) loadPlaces().then((p) => (places = p));
+  });
+  // a string, so that nothing below runs again until the view has moved a step
+  let step = $derived.by(() => {
+    const flat = turned(view, -up);
+    const [vLon, vLat] = fromKm({ lat, lon }, flat.x, flat.y);
+    return JSON.stringify(viewStep({ lat: vLat, lon: vLon, halfKm, aspect, up }));
+  });
+  let tall = $derived(box?.height ?? 0);
+  let names = $derived.by(() => {
+    if (!places || !landShape || !tall || !placed.length) return [];
+    const v: Shown = JSON.parse(step);
+    // close in the water is a harbour drawn from finer data, which the seas' outlines do not match
+    return namesIn(places, landShape, v, (2 * v.halfKm) / tall, v.halfKm > DETAIL_HALF_KM);
+  });
+  let written = $derived.by(() => {
+    const taken: Taken[] = [];
+    for (const d of dots) {
+      const r = reach(d.s) * kmPerPx;
+      taken.push([d.x - r, d.y - r, d.x + r, d.y + r]);
+      const l = labels.get(String(d.s.mmsi));
+      if (l) taken.push([l.x, l.y - LABEL_PX * kmPerPx, l.x + shipName(d.s).length * LABEL_PX * 0.66 * kmPerPx, l.y + LABEL_PX * 0.3 * kmPerPx]);
+    }
+    return placeNames(names, spot, taken, [view.x - halfW, view.y - halfKm, view.x + halfW, view.y + halfKm], kmPerPx);
+  });
+
   // ---- rings round your ship; a ring names itself under the pointer ----
   let ringAt = $state<number | null>(null);
 
@@ -213,6 +243,10 @@
 </script>
 
 <script lang="ts" module>
+  let cachedPlaces: Places | null = null;
+  async function loadPlaces() {
+    return (cachedPlaces ??= (await import('../lib/places.json')).default as unknown as Places);
+  }
   let cachedLand: ReturnType<typeof ringsOf> | null = null;
   async function loadLand() {
     if (!cachedLand) {
@@ -260,6 +294,9 @@
     {@render ground(tiles)}
     {@render ground(saved)}
   </g>
+  {#each written as n }
+    <text x={n.x} y={n.y} font-size={NAME_PX[n.kind] * kmPerPx} letter-spacing={NAME_PX[n.kind] * SPACED[n.kind] * kmPerPx} class="place {n.kind}">{n.name}</text>
+  {/each}
   {#if ownDot}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}
@@ -374,6 +411,26 @@
     font-size: 12px;
     color: var(--fg);
     pointer-events: none;
+  }
+  .place {
+    text-anchor: middle;
+    pointer-events: none;
+    font-weight: 600;
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .place.nation {
+    font-weight: 800;
+    fill: var(--fg-bright);
+  }
+  .place.sea {
+    font-style: italic;
+    fill: var(--map-sea);
+    stroke: none;
   }
   .ring .line {
     fill: none;

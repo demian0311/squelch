@@ -102,6 +102,15 @@
 - The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
+## Names on the map (2026-12-24, issue "Ships map: name the seas, nations and islands" (#110))
+- Owner, 2026-12-24: seas, nations and islands, no port towns. Mockup: https://claude.ai/artifact/GZnSp1x3pzXotw2debvUFG.
+- `ui/scripts/places.py` writes `lib/places.json`: seas and nations from Natural Earth, islands from Wikidata (CC0) through QLever. Wikidata's own endpoint timed out on the same query. Bundled, so it works offline.
+- An island is kept only if Natural Earth draws it, one name to a shape. Without `known_enough` an islet named the big island beside it (Nosy Lonjo for Madagascar); without `ONE_ISLAND` New Providence and Viti Levu lost their names to their nations.
+- `lib/places.ts`: `namesIn` picks what the view can carry and runs only when `viewStep` changes; `placeNames` fits them on each status. Ships and their labels have the room first, then nations, seas, islands by size.
+- A sea's name stands at the grid point with the most open water round it. None at `DETAIL_HALF_KM` or closer: the harbour data's shore does not match the seas' outlines.
+- Natural Earth starts the Sargasso Sea at 70° W. `LIMITS.widestKm` went from 400 to 800 so it can be seen from the Bahamas.
+- Seen 2026-12-24 through `squelch serve` (simulated receiver) in headless Chromium, the owner's real log of that morning replayed: HARMONY OF THE SEAS off Eleuthera, light and dark, 12 km to the widest view, a wheel step redrawn in about 17 ms. Only in tests: a turned map, the date line. Not seen: WKWebView.
+
 ## Recording and replay (`ais/tape.rs`, 2026-12-19)
 - "Record the signal" under the Ships list (`Command::SetShipsTape`): both channels as 16-bit I/Q at `tape::RATE` 96 kHz centred on 162.000 MHz, beside the ship log, `ais-<UTC>-162.000MHz-96k.cs16`. 1.4 GB an hour, stops at `MAX_BYTES`; the line shows the size, then the saved name.
 - Decode one later: `cargo run -p radio --release --example ais_tape -- <tape.cs16> > heard.nmea`. It keeps the tape's own clock (`tape::start_ms`, `Ais::process_at`).

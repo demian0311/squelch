@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, waterfallStops } from './theme';
+import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, SEA_CONTRAST, seaName, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -59,6 +59,15 @@ describe('chartColours', () => {
     for (const x of themes) {
       const c = chartColours(x);
       expect(contrast(c.land, c.water)).toBeGreaterThanOrEqual(LAND_CONTRAST);
+    }
+  });
+});
+
+describe('seaName', () => {
+  it('reads on the water by night and by day', () => {
+    for (const x of [t, LIGHT]) {
+      const { water } = chartColours(x);
+      expect(contrast(seaName(x, water), water)).toBeGreaterThanOrEqual(SEA_CONTRAST);
     }
   });
 });
