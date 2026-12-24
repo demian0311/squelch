@@ -37,6 +37,9 @@
 - The guess needs `OWN_LOUDER_DB` over every ship still heard, also one heard for under `OWN_HEARD_MS` or with no position (#99, 2026-12-22). Before, a sole candidate skipped the check. Rules re-run in a script on the real 39-minute log from land at Port Canaveral, 34 start times: 776 s of wrong guess before, 9 s after.
 - Owner, 2026-12-22: the listener may be on land, so the guess reads "You may be on", and "I'm on land" stops it. It must be reversible and not remembered long: "I'm on a ship" undoes it, it is in memory only, and it runs out after `ANSWER_MS`.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium, real log replayed: the guess, "I'm on land", "I'm on a ship" and the guess back. The 6-hour end is not tested.
+- Owner, 2026-12-23: "My ship" settles the guess (`ownShip`, #106): the box becomes a yellow first row, "Your ship"; the undo, "Not my ship", is in its card. In memory only.
+- "My ship" is forgotten once the ship is out of the list for `MINE_GONE_MS` while Marine is open (the engine drops a ship after `FORGET_MS` of silence). Time away from Marine does not count.
+- Seen 2026-12-23 in the simulator through `squelch serve` in headless Chromium, `first_ms` and the clock moved by the script: yes, card, undo, ship missing 2 s (kept) and 6 min (asked again). Not seen on the real dongle.
 - "Not my ship" works like "I'm on land" (owner, 2026-12-22): in memory only, forgotten after `ANSWER_MS`, and undone on the ship's card ("Undo"). The old `ships.notMine` in `state.json` is no longer read.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
 - Rows are grouped Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.

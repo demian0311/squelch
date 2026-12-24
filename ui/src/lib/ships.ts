@@ -148,6 +148,16 @@ export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Sh
   return !next || top.power_db - next.power_db >= OWN_LOUDER_DB ? top : null;
 }
 
+/** The ship we are on: the one the user said is theirs while it is in the list, else the guess. */
+export const ownShip = (ships: Ship[], mine: number | null, notMine: Set<number>, nowMs: number): Ship | null =>
+  ships.find((s) => s.mmsi === mine) ?? guessOwn(ships, notMine, nowMs);
+
+/** How long the user's own ship may be missing from the list before "My ship" is forgotten. The list keeps a silent
+ * ship 20 minutes by itself; this covers a list that starts empty again: Marine reopened, the dongle plugged back in. */
+export const MINE_GONE_MS = 5 * 60_000;
+/** Whether "My ship" still stands; `seenMs` is when the ship was last in the list, or when listening began. */
+export const mineStands = (seenMs: number, nowMs: number) => nowMs - seenMs < MINE_GONE_MS;
+
 /** A shore station's MMSI is 00 and seven digits, so as a number it has at most seven. */
 export const isStation = (mmsi: number) => mmsi < 10_000_000;
 

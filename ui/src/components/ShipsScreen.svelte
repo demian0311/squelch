@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { flagOf, guessOwn, infoFacts, isStation, kindWord, MIN_MOVING_KN, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { flagOf, infoFacts, isStation, kindWord, MIN_MOVING_KN, ownShip, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
@@ -21,6 +21,9 @@
     /** ships the user said are not theirs */
     notMine: Refused[];
     onNotMine: (mmsi: number, on: boolean) => void;
+    /** the ship the user said is theirs */
+    mine: number | null;
+    onMine: (mmsi: number) => void;
     /** the user said they are on land: no ship is guessed */
     onLand: boolean;
     onOnLand: (on: boolean) => void;
@@ -37,7 +40,7 @@
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -74,7 +77,8 @@
   let ships = $derived(withListed(heard.filter((s) => !isStation(s.mmsi)), listed));
   let stations = $derived(heard.filter((s) => isStation(s.mmsi)));
   let refused = $derived(refusedNow(notMine, clockMs));
-  let own = $derived(onLand ? null : guessOwn(ships, refused, clockMs));
+  let own = $derived(onLand ? null : ownShip(ships, mine, refused, clockMs));
+  let settled = $derived(own !== null && own.mmsi === mine);
   let groups = $derived(rowGroups(shipRows(ships, own, site)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
@@ -175,14 +179,25 @@
   }
 </script>
 
-{#snippet glyph(s: Pick<Ship, 'ship_type' | 'length_m'>)}
+{#snippet glyph(s: Pick<Ship, 'ship_type' | 'length_m'>, yours = false)}
   {@const f = shipFamily(s.ship_type)}
   <svg class="glyph" viewBox={SIDE_BOX} aria-hidden="true">
     {#each SIDE[artOf(f, s.length_m)] as p, i (i)}
       {#if p.line}<path d={p.d} fill="none" stroke={p.fill} stroke-width={p.line} />
-      {:else}<path d={p.d} style="fill:{p.fill === 'hull' ? hullFill(f) : p.fill}" />{/if}
+      {:else}<path d={p.d} style="fill:{p.fill === 'hull' ? (yours ? 'var(--yellow)' : hullFill(f)) : p.fill}" />{/if}
     {/each}
   </svg>
+{/snippet}
+
+{#snippet row(s: Ship, right: string, yours = false)}
+  <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
+    {@render glyph(s, yours)}
+    <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
+    <span class="r" class:mono={!yours}>{right}</span>
+    <small class="line">
+      <span>{doing(s)}</span>
+    </small>
+  </button>
 {/snippet}
 
 {#snippet card(s: Ship)}
@@ -220,7 +235,9 @@
         <button class="linkish" onclick={() => api.openLink(l.url)} title="Opens in the browser">{l.label}<Icon name="external" size={16} /></button>
       {/each}
     </div>
-    {#if refused.has(s.mmsi)}
+    {#if settled && s.mmsi === mine}
+      <p class="refused"><button class="no" title="Guess which ship you are on again" onclick={() => onNotMine(s.mmsi, true)}>Not my ship</button></p>
+    {:else if refused.has(s.mmsi)}
       <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
     {/if}
   </div>
@@ -242,10 +259,14 @@
     </div>
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
-        {#if own}
+        {#if own && settled}
+          {@render row(own, 'Your ship', true)}
+          {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
+        {:else if own}
           <div class="own guess">
             <Icon name="anchor" size={16} />
-            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later"> · name comes within 6 minutes</span>{/if}</span>
+            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}</span>
+            <button class="no yes" onclick={() => onMine(own.mmsi)}>My ship</button>
             <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
             <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
           </div>
@@ -267,14 +288,7 @@
           <h3 class="sect">{g.title}</h3>
           {#each g.rows as r (r.ship.mmsi)}
             {@const s = r.ship}
-            <button class="row" class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
-              {@render glyph(s)}
-              <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
-              <span class="r mono">{r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`}</span>
-              <small class="line">
-                <span>{doing(s)}</span>
-              </small>
-            </button>
+            {@render row(s, r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`)}
             {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
           {/each}
         {:else}
@@ -471,6 +485,14 @@
   .refused .no:hover {
     background: var(--bg-light);
     color: var(--fg);
+  }
+  .own .yes,
+  .own .yes:hover {
+    border-color: var(--yellow);
+    color: var(--yellow);
+  }
+  .row.yours b {
+    color: var(--yellow);
   }
   .quiet {
     margin: 0;

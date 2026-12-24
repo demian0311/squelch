@@ -20,7 +20,7 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
-  import { ANSWER_MS, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused } from './lib/ships';
+  import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -1079,8 +1079,8 @@
     api.setMeters(metersOn);
   });
   // Ships are decoded while the Marine band is open and both AIS channels are in the capture; the Ships screen parks the
-  // capture on them. Which ship you are on is a guess; "Not my ship" moves it on and "I'm on land" stops it. Both
-  // are in memory only and run out by themselves, so a click on the pier cannot spoil the cruise.
+  // capture on them. Which ship you are on is a guess; "My ship" settles it, "Not my ship" moves it on and "I'm on
+  // land" stops it. All are in memory only and run out by themselves, so a click on the pier cannot spoil the cruise.
   let shipsScreen = $derived(view === 'ships');
   let shipsOn = $derived(band?.id === 'marine');
   let shipList = $derived(status?.ships?.ships ?? NO_SHIPS);
@@ -1090,11 +1090,27 @@
   function setNotMine(mmsi: number, on: boolean) {
     const rest = shipsNotMine.filter((r) => r.mmsi !== mmsi);
     shipsNotMine = on ? [...rest, { mmsi, ms: Date.now() }] : rest;
+    if (on && shipsMine === mmsi) shipsMine = null;
   }
+  let shipsMine = $state<number | null>(null);
+  // when that ship was last in the list; 0 while no list is kept, so leaving Marine does not forget it
+  let mineSeenMs = 0;
+  function setMine(mmsi: number) {
+    mineSeenMs = Date.now();
+    shipsMine = mmsi;
+  }
+  $effect(() => {
+    if (shipsMine === null) return;
+    const nowMs = Date.now();
+    if (!status?.ships) mineSeenMs = 0;
+    else if (!mineSeenMs || shipList.some((s) => s.mmsi === shipsMine)) mineSeenMs = nowMs;
+    else if (!mineStands(mineSeenMs, nowMs)) shipsMine = null;
+  });
   let landUntilS = $state(0);
   let onLand = $derived(nowS < landUntilS);
   function setOnLand(on: boolean) {
     landUntilS = on ? Date.now() / 1000 + ANSWER_MS / 1000 : 0;
+    if (on) shipsMine = null;
   }
   let shipsLine = $derived(shipsSay(shipList, status?.ships?.channels ?? []));
   $effect(() => {
@@ -2603,7 +2619,7 @@
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />

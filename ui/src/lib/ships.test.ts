@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameShips, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
-import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -127,6 +127,23 @@ describe('guessOwn', () => {
   });
   it('is null with no ships', () => {
     expect(guessOwn([], new Set(), now)).toBeNull();
+  });
+});
+
+describe('ownShip', () => {
+  const now = 400_000;
+  const mine = ship({ mmsi: 1, power_db: -30 });
+  const louder = ship({ mmsi: 2, power_db: -10 });
+  it('keeps the ship the user said is theirs, however loud the others are', () => {
+    expect(ownShip([mine, louder], 1, new Set(), now)?.mmsi).toBe(1);
+    expect(ownShip([mine, louder], null, new Set(), now)?.mmsi).toBe(2);
+  });
+  it('guesses again when that ship is not in the list', () => {
+    expect(ownShip([louder], 1, new Set(), now)?.mmsi).toBe(2);
+  });
+  it('forgets it after MINE_GONE_MS out of the list', () => {
+    expect(mineStands(0, MINE_GONE_MS - 1)).toBe(true);
+    expect(mineStands(0, MINE_GONE_MS)).toBe(false);
   });
 });
 
