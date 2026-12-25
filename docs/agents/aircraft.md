@@ -51,6 +51,8 @@
   - `LIVERIES` is keyed by the callsign's three letters. Colours only, no logos. Set beside photos 2026-12-24. Frontier's photo had a one-off tail, so its green tail is not checked.
   - `FOR_OTHERS`: SkyWest, Republic, Mesa and GoJet fly in other airlines' colours and the callsign does not say whose, so they are neutral.
   - `AircraftMap` names seas, nations and islands as the Ships map does (`PlaceNames.svelte`, #110, notes in `ships.md`), in the room that planes, airports, ring distances and the trail key (`KEY_PX`) leave. Seen 2026-12-24 in the simulator from Cape Canaveral, light and dark; the simulator sends no planes, so names giving way to planes is not seen.
+  - Planes have a shadow from the sun (`lib/shadow.ts`, #125, notes in `ships.md`): its distance grows with the square root of the altitude (`planeShadowPx`), because the real one is miles away. None on the ground, with no altitude, or at night.
+  - The altitude is above sea level, not above the land under it: over high ground a low plane's shadow lies farther off than it should.
   - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
   - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Downloads (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
   - It comes straight from tar1090-db. No licence is stated in that repository (looked 2026-12-24), so the list is never committed here or put in the app.
