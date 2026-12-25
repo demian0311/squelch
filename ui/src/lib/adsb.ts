@@ -80,6 +80,8 @@ export interface MapPlane {
   /** Emergency, advisory or transponder alert. */
   alarm: boolean;
   alt_ft?: number | null;
+  /** on the ground: it has no shadow */
+  ground?: boolean;
   /** its kind and airline; without it the map draws an arrow coloured by height */
   look?: Look;
 }
@@ -128,7 +130,7 @@ export function mapFrame(list: Aircraft[], extra: TrackPoint[] = [], was: Site |
   const view = { x: Math.round((x0 + x1) / 2 / grid) * grid || 0, y: Math.round((y0 + y1) / 2 / grid) * grid || 0, halfKm };
   const planes = placed.map((a) => {
     const [x, y] = toKm(centre, a.lon, a.lat);
-    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, stale: (a.pos_age_s ?? Infinity) > STALE_POS_S, alarm: isAlarm(a), alt_ft: a.alt_ft };
+    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, stale: (a.pos_age_s ?? Infinity) > STALE_POS_S, alarm: isAlarm(a), alt_ft: a.alt_ft, ground: a.on_ground === true };
   });
   return { centre, view, planes };
 }

@@ -11,7 +11,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 
 | Working on | Read in `docs/agents/` |
 |---|---|
-| Airplanes screen, ADS-B, ACARS, flights log (`adsb/`, `acars/`, `airlog.rs`, `planetypes.rs`, `lib/planeart.ts`) | `aircraft.md` |
+| Airplanes screen, ADS-B, ACARS, flights log (`adsb/`, `acars/`, `airlog.rs`, `planetypes.rs`, `lib/planeart.ts`, `lib/shadow.ts`) | `aircraft.md` |
 | Weather balloons (`sonde/`) | `sondes.md` |
 | FM stations, RDS, HD Radio (`rds/`, `hd/`, `fm_list.rs`) | `fm.md` |
 | AM, Shortwave, HF direct sampling, number stations (`am_list.rs`, `numbers.rs`) | `am-hf.md` |

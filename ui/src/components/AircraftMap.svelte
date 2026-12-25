@@ -12,6 +12,7 @@
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
+  import { lightAt, MINUTE_MS, planeShadowPx } from '../lib/shadow';
   import { linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -129,6 +130,23 @@
       user = clampView({ x: user.x + x, y: user.y + y, halfKm: user.halfKm }, LIMITS);
     });
   });
+  // ---- shadows from the sun: the higher a plane, the farther off its shadow (#125) ----
+  let minute = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (minute = Date.now()), MINUTE_MS);
+    return () => clearInterval(t);
+  });
+  let sunlight = $derived(lightAt(lat, lon, minute));
+  let shadows = $derived.by(() => {
+    const l = sunlight;
+    if (!l) return [];
+    return drawn.flatMap((p) => {
+      const px = p.ground ? null : planeShadowPx(p.alt_ft, l);
+      if (px === null) return [];
+      const far = px * (p.icao === selected ? PICKED_SCALE : 1) * kmPerPx;
+      return [{ p, x: p.x + l.x * far, y: p.y + l.y * far }];
+    });
+  });
   /** how far the state lines and roads go */
   const LINES_KM = 800;
   let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
@@ -202,6 +220,18 @@
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
   {/each}
+  <!-- under every plane, so none darkens its neighbour -->
+  <g class="shadows" fill-opacity={sunlight?.strength}>
+    {#each shadows as { p, x, y } (p.icao)}
+      <g transform="translate({x} {y})" class:stale={p.stale} class:dim={selected && p.icao !== selected}>
+        {#if p.heading !== null}
+          <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * kmPerPx})" />
+        {:else}
+          <circle r={ARROW_PX * 0.5 * kmPerPx} />
+        {/if}
+      </g>
+    {/each}
+  </g>
   {#each drawn as p (p.icao)}
     {@const l = labels.get(p.icao)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -352,6 +382,10 @@
   }
   .track.picked {
     stroke-width: 2.5;
+  }
+  .shadows {
+    fill: var(--map-shadow);
+    pointer-events: none;
   }
   .plane {
     cursor: pointer;
