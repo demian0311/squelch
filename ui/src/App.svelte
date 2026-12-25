@@ -7,7 +7,7 @@
   import { dismissNotice, recordingUrl, wakeSound, watchLink, watchShared, type Link, type Shared } from './lib/served';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
-  import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
+  import { MODE_NAMES, allBookmarks, bandAt, bandShort, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
   import { apply as applyTheme, fromOmarchy, groupHue, type Colours, lut, mix, rampGradient, resolve, terrainColours, waterfallStops } from './lib/theme';
   import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
@@ -52,6 +52,8 @@
   import AmStationList from './components/AmStationList.svelte';
   import { isDark } from './lib/sun';
   import { viewOf } from './lib/mapview';
+  import HomeScreen, { type HomeCard } from './components/HomeScreen.svelte';
+  import { STOPS, fmPicks, heardCard, hearing, logNotes, newer, nextPass, nextSlots, nightAm, noteNow, repeaterNote, sunsetAfter, type Kind, type Looked, type Notes } from './lib/home';
   import MapSplit from './components/MapSplit.svelte';
   import { AIR_TURNS, airportPins, airportTalk, airportWindow, followChannel, hearingSay, oneAirplanes, type Hearing, type Talk } from './lib/airplanes';
   import { awakeUntil, newId, nextWake, openWindows, reminders, when, withIds, type Slot, type Window } from './lib/schedule';
@@ -59,7 +61,7 @@
   import * as store from './lib/store';
   import IssMap from './components/IssMap.svelte';
   import NumberStations from './components/NumberStations.svelte';
-  import { numberNames, numberRows, numbersSummary } from './lib/numbers';
+  import { kindOf, numberNames, numberRows, numbersSummary, tuneOf, whatLine } from './lib/numbers';
   import RepeaterMap from './components/RepeaterMap.svelte';
   import AircraftMap from './components/AircraftMap.svelte';
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
@@ -156,6 +158,9 @@
   let ppmByHand = $state(store.getSettings().crystal_ppm != null);
   let railOpen = $state(store.getState('rail', true));
   let settingsOpen = $state(false);
+  // "Near you", and the look round it can start: the stop it is on, while the band and view below are that stop's
+  let homeOpen = $state(false);
+  let looking = $state.raw<{ at: number; stops: Stop[]; endS: number } | null>(null);
   // dB above the noise floor; 0 means off. Empty channels read 3–10 dB on this dongle.
   const DEFAULT_SQUELCH = 12;
   let squelch = $state(store.getSettings().squelch ?? DEFAULT_SQUELCH);
@@ -315,6 +320,7 @@
   }
 
   function tuneTo(hz: number, keepMode = false) {
+    stopLook();
     // anything tuning by hand while the planes screen owns the radio means they want the radio
     if (airWatching) rememberView('radio');
     tuned = Math.round(hz);
@@ -380,9 +386,13 @@
   let antennaNeed = $derived(band ? antennaMissing(band, antenna) : null);
 
   function pickBand(picked: Band) {
+    closeYours();
+    enterBand(picked);
+  }
+  /** Tunes a band where it was last left, whatever screen is open over it. */
+  function enterBand(picked: Band) {
     // the one EMS entry goes back to the side of EMS last tuned
     const b = isEms(picked) ? (plan.bands.find((x) => x.id === emsSide) ?? picked) : picked;
-    closeYours();
     airListen = null;
     bandId = b.id;
     panelPick = null;
@@ -418,7 +428,7 @@
   let onAm = $derived(band?.id === 'am');
   $effect(() => {
     const at = placeText;
-    if (!onAm) return;
+    if (!onAm && !homeOpen) return;
     api.amStations(at).then((list) => {
       if (at === placeText) amNearby = list;
     });
@@ -663,7 +673,7 @@
   }
   let onSw = $derived(band?.id === 'sw');
   $effect(() => {
-    if (!onSw) return;
+    if (!onSw && !homeOpen) return;
     loadNumbers();
     const t = setInterval(loadNumbers, NUM_RELOAD_MS);
     return () => clearInterval(t);
@@ -790,7 +800,7 @@
     return bandViews.includes(v);
   }
   // a band opens on its own screen, except FT8, which needs a tune first
-  let wantView = $derived<BandView>(viewBy[viewKey] ?? (bandViews[0] === 'ft8' ? 'radio' : bandViews[0]));
+  let wantView = $derived<BandView>(looking?.stops[looking.at].view ?? viewBy[viewKey] ?? (bandViews[0] === 'ft8' ? 'radio' : bandViews[0]));
   let view = $derived<BandView>(viewReady(wantView) ? wantView : 'radio');
   let seeRadio = $derived(view === 'radio');
   /** The band's own screen, where Esc goes back to from Radio. */
@@ -1503,9 +1513,10 @@
     hd?.digital && hd.title ? [hd.title, hd.artist].filter(Boolean).join(' — ') :
     rds && rdsNow(rds) ? rdsNow(rds)! : listening ? listening.sub : listeningMark ? 'Quiet right now' : 'Between stations · → finds the next',
   );
-  let now = $derived(headline(nowName, nowSub));
+  let now = $derived(looking ? { title: 'Looking around', sub: railBand?.name ?? '' } : headline(nowName, nowSub));
   // the sub-line's glyph says the state before the words do
   let nowGlyph = $derived(
+    looking ? 'search' :
     playSub ? 'tape' :
     airWatching ? 'plane' :
     p25 && p25.state === 'searching' ? 'search' :
@@ -1551,15 +1562,18 @@
   // the category's guide (`?`), under the top bar; it follows the rail while open
   let guideOpen = $state(false);
   // Your own screens, at the foot of the band list: one at a time, over the band's view, which stays as it was.
-  type Yours = 'recordings' | 'bookmarks' | 'settings';
+  type Yours = 'home' | 'recordings' | 'bookmarks' | 'settings';
   // These belong to no band: their name takes the band's place in the bar, and the band's tabs go
   const YOURS: Record<Yours, [string, string]> = {
+    home: ['Near you', 'What is on the air here, one click each'],
     bookmarks: ['Bookmarks', 'Every saved frequency, and times to tune in'],
     recordings: ['Recordings', 'Everything saved with the record button'],
     settings: ['Settings', 'Saved as you change them'],
   };
-  let yours = $derived<Yours | null>(bookmarksOpen ? 'bookmarks' : recordingsOpen ? 'recordings' : settingsOpen ? 'settings' : null);
+  let yours = $derived<Yours | null>(homeOpen ? 'home' : bookmarksOpen ? 'bookmarks' : recordingsOpen ? 'recordings' : settingsOpen ? 'settings' : null);
   function closeYours() {
+    stopLook();
+    homeOpen = false;
     bookmarksOpen = false;
     settingsOpen = false;
     guideOpen = false;
@@ -1570,13 +1584,182 @@
     const was = yours === y;
     closeYours();
     if (was && !stay) return;
-    if (y === 'bookmarks') bookmarksOpen = true;
+    if (y === 'home') homeOpen = true;
+    else if (y === 'bookmarks') bookmarksOpen = true;
     else if (y === 'recordings') openRecordings();
     else settingsOpen = true;
   }
+  // ── near you ────────────────────────────────────
+  // Issue "Home screen: what is on the air near you, one click each" (#119). The radio is asked for nothing here unless
+  // the look round is started: then each stop is the band's own screen, opened under this one with the sound off.
+  type Stop = { kind: Kind; band: Band; view: BandView; secs: number };
+  let homeNotes = $state.raw<Notes>(store.getState('home.heard', {}));
+  let homeLooked = $state.raw<Looked>(store.getState('home.looked', {}));
+  let homeLog = $state.raw<Notes>({});
+  $effect(() => {
+    const s = status;
+    if (!s) return;
+    untrack(() => {
+      const next = noteNow(homeNotes, hearing(s, bandId), Date.now());
+      if (next === homeNotes) return;
+      homeNotes = next;
+      store.setState('home.heard', next);
+    });
+  });
+  $effect(() => {
+    if (!homeOpen) return;
+    Promise.all([api.airFlights(2), api.shipsHeard(2)]).then(([f, d]) => (homeLog = logNotes(f, d, Date.now())), () => {});
+  });
+  /** Without a list there is nothing to watch, and silence would say nothing. */
+  const hasRepeaters = (b: Band) => !!iss?.site && repeaters.some((r) => r.mhz >= b.low_mhz && r.mhz <= b.high_mhz);
+  let lookStops = $derived.by<Stop[]>(() =>
+    STOPS.flatMap(({ kind, bands, view, secs }) => {
+      const b = bands.map((id) => plan.bands.find((x) => x.id === id)).find((x) => x && !antennaMissing(x, antenna));
+      return b && (view !== 'rep' || hasRepeaters(b)) ? [{ kind, band: b, view, secs }] : [];
+    }),
+  );
+  let lookSecs = $derived(lookStops.reduce((n, s) => n + s.secs, 0));
+  let othersHere = $derived((link?.radio?.listeners.length ?? 0) > 1);
+  let cantLook = $derived.by(() =>
+    !lookStops.length ? 'Nothing here suits this antenna' : noDongle ? 'No radio is connected' : rec?.recording ? 'A recording is running' : planNow ? 'A booking has the radio' : barPlay && !barPlay.paused ? 'A recording is playing' : othersHere ? 'Others are listening to this radio' : null,
+  );
+  /** Everything a stop changes, put back when the look ends. */
+  let lookBack: (() => void) | null = null;
+  /** The band it goes back to, for the top bar. */
+  let lookFrom = $state<string | undefined>();
+  function startLook() {
+    if (looking || cantLook) return;
+    const was = { bandId, vs, ve, center, tuned, mode, emsSide, airListen, repHold, last: { ...lastHz } };
+    lookFrom = railBand?.name;
+    lookBack = () => {
+      ({ bandId, vs, ve, center, tuned, mode, emsSide, airListen, repHold } = was);
+      Object.assign(lastHz, was.last);
+      store.setState('lastHz', lastHz);
+      // so the Repeaters effect neither corrects the mode on leaving nor keeps the last stop's place
+      repCentre = null;
+      api.setMode(mode);
+      recenter();
+    };
+    lookAt(0, lookStops);
+  }
+  async function lookAt(at: number, stops: Stop[]) {
+    const s = stops[at];
+    // through the plain radio first, so a second Repeaters stop finds its own place
+    const mine = { at, stops: stops.map((x, i) => (i === at ? { ...x, view: 'radio' as BandView } : x)), endS: Date.now() / 1000 + s.secs };
+    looking = mine;
+    airListen = null;
+    if (isEms(s.band)) emsSide = s.band.id;
+    enterBand(s.band);
+    await tick();
+    if (looking === mine) looking = { ...mine, stops };
+  }
+  /** Ends the look and puts the radio back; does nothing when there is none. */
+  function stopLook() {
+    if (!looking) return;
+    looking = null;
+    lookBack?.();
+    lookBack = null;
+  }
+  $effect(() => {
+    void nowS;
+    const l = looking;
+    if (!l) return;
+    untrack(() => {
+      const s = l.stops[l.at];
+      // someone on another page tuned the radio, or it is needed for something else: leave it where they put it
+      if (bandId !== s.band.id) {
+        looking = lookBack = null;
+        return;
+      }
+      if (cantLook) return stopLook();
+      const early = s.kind === 'ems' && (homeNotes.ems?.at ?? 0) > (l.endS - s.secs) * 1000;
+      if (!early && Date.now() / 1000 < l.endS) return;
+      homeLooked = { ...homeLooked, [s.kind]: Date.now() };
+      store.setState('home.looked', homeLooked);
+      if (l.at + 1 < l.stops.length) lookAt(l.at + 1, l.stops);
+      else stopLook();
+    });
+  });
+
+  /** A band the antenna can hear, or undefined: its card is left out, as Settings → Band list does by default. */
+  const homeBand = (id: string) => plan.bands.find((b) => b.id === id && !antennaMissing(b, antenna));
+  const bandCard = (b: Band, o: Partial<HomeCard> = {}): HomeCard => ({ id: b.id, icon: b.icon, short: bandShort(b) || undefined, hue: hues[b.group] ?? hue, name: b.name, when: '', tip: `Opens ${b.name}`, go: () => pickBand(b), ...o });
+  function homeTune(b: Band, hz: number, m: Mode) {
+    pickBand(b);
+    tuneSaved(hz, m);
+    if (!playing) togglePlay();
+  }
+  // by the minute: nothing on the screen moves faster, except the look
+  let homeMs = $derived(Math.floor(nowS / 60) * 60_000);
+  let homeDark = $derived(iss?.site ? isDark(iss.site.lat, iss.site.lon, homeMs) : null);
+  let homeAm = $derived(homeOpen ? nightAm(amNearby) : []);
+  const amSay = (list: api.AmStation[]) => `${list.slice(0, 2).map(amName).join(', ')}${list.length > 2 ? ` and ${list.length - 2} more` : ''}`;
+  const numberCard = (sw: Band, e: api.NumberEvent, whenSay: string, big: string): HomeCard => {
+    const t = tuneOf(e)!;
+    return bandCard(sw, { id: `${e.station}@${e.start}`, name: 'Number station', when: whenSay, big, sub: `${e.station} · ${whatLine(e)}`, tip: `Tunes ${fmtMHz(t.hz)} MHz`, go: () => homeTune(sw, t.hz, t.mode) });
+  };
+  let homeNow = $derived.by<HomeCard[]>(() => {
+    if (!homeOpen) return [];
+    const out: HomeCard[] = [];
+    const [fm, am, sw, wx, sky] = ['fm', 'am', 'sw', 'wx', 'iss'].map(homeBand);
+    if (sky && issUp) out.push(bandCard(sky, { when: 'now', big: 'Overhead', sub: `${passWord(issUp.max_elevation)} · until ${shortTime(issUp.set)}` }));
+    const talking = numRows.onAir.find((e) => kindOf(e) === 'voice' && tuneOf(e));
+    if (sw && talking) out.push(numberCard(sw, talking, 'now', `${fmtMHz(tuneOf(talking)!.hz)} MHz`));
+    const picks = fmPicks(fmNearby, heard.fm ?? []);
+    if (fm && !picks.length) out.push(bandCard(fm, { big: 'Music and news', sub: iss?.site ? 'No station listed in reach of here' : 'Finds the stations by ear' }));
+    else if (fm) {
+      const reach = new Set(fmNearby.filter((s) => s.in_reach).map((s) => s.hz)).size;
+      out.push(bandCard(fm, { when: `${reach} in reach`, rows: picks.map((s) => ({ left: (s.hz / 1e6).toFixed(1), name: stationName(s.hz) ?? s.call, right: localType(true, fmLocal, heard.fm ?? [], s.hz) ?? `${s.city} · ${Math.round(s.km)} km`, go: () => homeTune(fm, s.hz, 'wfm') })) }));
+    }
+    if (am && homeDark && homeAm.length) out.push(bandCard(am, { name: 'AM from far away', when: 'after dark', big: `${homeAm.length} station${homeAm.length === 1 ? '' : 's'}`, sub: amSay(homeAm) }));
+    if (wx) out.push(bandCard(wx, { big: 'Forecast', sub: 'Read aloud day and night' }));
+    if (sw) {
+      // the time signal: lower frequencies carry at night
+      const mhz = homeDark ? 5 : 10;
+      out.push(bandCard(sw, { id: 'wwv', big: `WWV, ${mhz} MHz`, sub: 'The time, spoken every minute', tip: `Tunes ${mhz} MHz`, go: () => homeTune(sw, mhz * 1e6, 'am') }));
+    }
+    return out;
+  });
+  let homeNext = $derived.by<HomeCard[]>(() => {
+    if (!homeOpen) return [];
+    const nowSecs = homeMs / 1000;
+    const out: { at: number; card: HomeCard }[] = [];
+    const say = (t: number) => (dayLabel(t, nowSecs) === 'Today' ? shortTime(t) : `${dayLabel(t, nowSecs)} ${shortTime(t)}`);
+    const [am, sw, sky] = ['am', 'sw', 'iss'].map(homeBand);
+    const pass = sky && nextPass(passes, nowSecs);
+    if (pass) out.push({ at: pass.rise, card: bandCard(sky, { when: until(pass.rise, nowSecs), big: say(pass.rise), sub: `${passWord(pass.max_elevation)} · climbs to ${Math.round(pass.max_elevation)}° · ${Math.max(1, Math.round((pass.set - pass.rise) / 60))} minutes` }) });
+    const num = numRows.next.filter((e) => tuneOf(e));
+    const e = num.find((x) => kindOf(x) === 'voice') ?? num[0];
+    // before the start there is nothing to tune to: the panel has the schedule and the booking
+    if (sw && e) out.push({ at: e.start, card: { ...numberCard(sw, e, until(e.start, nowSecs), say(e.start)), tip: 'Opens Shortwave and its number stations', go: () => pickBand(sw) } });
+    const set = am && homeAm.length && iss?.site ? sunsetAfter(iss.site.lat, iss.site.lon, homeMs) : null;
+    if (am && set) out.push({ at: set / 1000, card: bandCard(am, { name: 'AM from far away', when: 'after dark', big: say(set / 1000), sub: amSay(homeAm) }) });
+    for (const { slot, start } of nextSlots(slots, new Date(homeMs))) {
+      const t = start.getTime() / 1000;
+      out.push({ at: t, card: { id: `slot${slot.id}`, icon: 'bookmark', hue: theme.accent!, name: slot.name || `${fmtMHz(slot.mhz * 1e6)} MHz`, when: until(t, nowSecs), big: say(t), sub: { remind: 'Your reminder', tune: 'Tunes by itself', record: 'Records by itself' }[slot.action], tip: 'Opens Bookmarks', go: () => openYours('bookmarks', true) } });
+    }
+    return out.sort((a, b) => a.at - b.at).map((x) => x.card);
+  });
+  const HEARD_NAME: Partial<Record<Kind, string>> = { '2m': 'Ham repeaters', '70cm': 'Ham repeaters', ems: 'EMS', ships: 'Ships' };
+  let homeHeard = $derived.by<HomeCard[]>(() => {
+    if (!homeOpen) return [];
+    const ms = nowS * 1000;
+    return STOPS.flatMap(({ kind, bands }) => {
+      const b = bands.map(homeBand).find((x) => x);
+      if (!b) return [];
+      const note = kind === '2m' || kind === '70cm' ? repeaterNote(repMemory, b.low_mhz, b.high_mhz, ms) : newer(homeLog[kind], homeNotes[kind], ms);
+      const c = heardCard(kind, note, homeLooked[kind], ms);
+      const lit = !!looking && looking.stops[looking.at].kind === kind;
+      // up for two hours twice a day: a card only once one is heard
+      if (kind === 'sonde' && !note && !lit) return [];
+      if ((kind === '2m' || kind === '70cm') && !note && !hasRepeaters(b)) c.big = iss?.site ? 'No repeater list yet' : 'Needs where you are';
+      return [bandCard(b, { ...c, name: HEARD_NAME[kind] ?? (kind === 'air' ? 'Airplanes' : b.name), when: lit ? `listening · ${Math.max(0, Math.ceil(looking!.endS - nowS))} s` : c.when, lit, faint: !note })];
+    });
+  });
+
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
-  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen || shipsScreen) && !bookmarksOpen && !recordingsOpen && !guideOpen);
+  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen || shipsScreen) && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen);
   // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
   // (above the dial) at the narrowest view, the whole capture for meters (they hop all over it), else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
   const MINI_SPAN_HZ = 200_000;
@@ -1596,6 +1779,8 @@
   });
   function toggleGuide() {
     if (!guideOpen) {
+      stopLook();
+      homeOpen = false;
       bookmarksOpen = false;
       settingsOpen = false;
       leaveRecordings();
@@ -1668,6 +1853,7 @@
     if (back && Math.abs(tuned - slot.mhz * 1e6) < 1_000) goTo(back.hz, back.mode);
   }
   function goTo(hz: number, m?: Mode) {
+    stopLook();
     const b = bandAt(plan, hz);
     if (b && b.id !== bandId) pickBand(b);
     tuneSaved(hz, m);
@@ -1744,7 +1930,7 @@
   }
   /** The top bar's frequency: back to the waterfall with it in the middle. */
   function showTuned() {
-    bookmarksOpen = false;
+    closeYours();
     leaveRecordings();
     tuneCentered(tuned);
   }
@@ -1999,6 +2185,8 @@
   }
 
   function togglePlay() {
+    // the look has the sound off: play means the listener wants it back
+    if (looking) return stopLook();
     // while a recording plays, the play button is its
     if (recOwns && play) return void api.playPause(!play.paused);
     // pausing a tower is leaving it: the map and the messages come back
@@ -2042,6 +2230,8 @@
   }
   function openRecordings(file: string | null = null) {
     recFocus = file;
+    stopLook();
+    homeOpen = false;
     bookmarksOpen = false;
     settingsOpen = false;
     guideOpen = false;
@@ -2096,12 +2286,14 @@
     else if (e.key === '=' || e.key === '+') zoom(1 / 1.5);
     else if (e.key === 'f') toggleMax('panel');
     else if (e.key === 't') startTyping();
+    else if (e.key === 'h') openYours('home');
     else if (e.key === 'b') openYours('bookmarks');
     else if (e.key === 'r') openYours('recordings');
     else if (e.key === '?') toggleGuide();
     else if (e.key === 'p' && hasPlan) togglePlan();
     else if (e.key === 'F11') toggleFull();
     else if (e.key === 'Escape' && guideOpen) guideOpen = false;
+    else if (e.key === 'Escape' && homeOpen) closeYours();
     else if (e.key === 'Escape' && settingsOpen) settingsOpen = false;
     else if (e.key === 'Escape' && bookmarksOpen) bookmarksOpen = false;
     else if (e.key === 'Escape' && recordingsOpen) leaveRecordings();
@@ -2203,7 +2395,7 @@
   });
 
   $effect(() => {
-    api.setVolume(volume);
+    api.setVolume(looking ? 0 : volume);
   });
   $effect(() => {
     api.setSquelch(squelch > 0 ? squelch : null);
@@ -2262,7 +2454,7 @@
       <div class="screen">
         {#if yours}
         <h1 class="sname" title={YOURS[yours][1]}>{YOURS[yours][0]}</h1>
-        <button class="back" onclick={closeYours} title="Esc"><Icon name="arrowRight" size={14} />Back to {railBand?.name ?? 'the radio'}</button>
+        <button class="back" onclick={closeYours} title="Esc"><Icon name="arrowRight" size={14} />Back to {(looking ? lookFrom : railBand?.name) ?? 'the radio'}</button>
         {:else if railBand}
         <h1 class="sname" title={bandBlurb(railBand)}>{railBand.name}</h1>
         <div class="views" role="tablist" aria-label="Views of {railBand.name}">
@@ -2736,10 +2928,10 @@
           {/if}
         </Pane>
       {/if}
-      {#if planesScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if planesScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={planesFrom} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
-      {#if repScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if repScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>
           {#snippet map()}
             {#if iss?.site}
@@ -2748,7 +2940,7 @@
           {/snippet}
         </RepeatersScreen>
       {/if}
-      {#if stScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if stScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <StationsScreen share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')}>
           {#snippet map()}
             {#if iss?.site}
@@ -2760,7 +2952,7 @@
           {/snippet}
         </StationsScreen>
       {/if}
-      {#if amScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if amScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <StationsScreen share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')}>
           {#snippet map()}
             {#if iss?.site}
@@ -2772,17 +2964,20 @@
           {/snippet}
         </StationsScreen>
       {/if}
-      {#if metersScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if metersScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
-      {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
-      {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />
       {/if}
-      {#if emsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
+      {#if emsScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => showView('radio')} waterfall={wfView} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
+      {/if}
+      {#if homeOpen}
+        <HomeScreen now={homeNow} next={homeNext} heard={homeHeard} needsPlace={!iss?.site && home !== null} onPlace={setLocation} look={looking ? { at: looking.at + 1, of: looking.stops.length } : null} cant={cantLook} lookMin={Math.max(1, Math.round(lookSecs / 60))} onLook={() => (looking ? stopLook() : startLook())} />
       {/if}
       {#if recordingsOpen}
         <RecordingsScreen recordings={recordingsList} playing={play} now={nowS} focus={recFocus} {hues} nameOf={recordingName} bandOf={(hz) => bandAt(plan, hz)} onPlay={(f) => api.playRecording(f)} onPause={(p) => api.playPause(p)} onSeek={(s) => api.playSeek(s)} onDelete={removeRecording} onLive={hearLive} />
@@ -2914,6 +3109,7 @@
                 <div><dt><kbd>t</kbd></dt><dd>type a frequency</dd></div>
                 <div><dt><kbd>v</kbd></dt><dd>the band's next view</dd></div>
                 <div><dt><kbd>f</kbd></dt><dd>panel takes the screen</dd></div>
+                <div><dt><kbd>h</kbd></dt><dd>near you</dd></div>
                 <div><dt><kbd>b</kbd></dt><dd>bookmarks</dd></div>
                 <div><dt><kbd>r</kbd></dt><dd>recordings</dd></div>
                 <div><dt><kbd>?</kbd></dt><dd>about this band</dd></div>

@@ -122,7 +122,7 @@
     {#if viewA !== null && viewB !== null}<span class="view" style:left="{viewA}px" style:width="{Math.max(viewB - viewA, 4)}px"></span>{/if}
     {#if tunedX !== null}<span class="tuned" style:left="{tunedX}px"></span>{/if}
     {#if hopA !== null && hopB !== null}<span class="hop" style:left="{hopA}px" style:width="{Math.max(hopB - hopA, 4)}px"></span>{/if}
-    {#each triedX as x (x)}<span class="tried" style:left="{x}px"></span>{/each}
+    {#each triedX as x}<span class="tried" style:left="{x}px"></span>{/each}
   </div>
   <div class="say">{say}</div>
 </div>

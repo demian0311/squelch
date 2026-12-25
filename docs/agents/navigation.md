@@ -2,7 +2,7 @@
 
 - Navigation (overhaul 2026-12-13, owner: "the layout on the left is bad, the settings screen is bad, getting around is lame").
   - Rail (`BandRail.svelte`, `lib/nav.ts`): no find field (removed 2026-12-13, owner: nothing to type in it), folding groups with counts, rows of icon + name + a plain purpose line (`bandBlurb`), ham bands lowest first (`railGroups`), key numbers only in tooltips.
-  - The top row is the narrow/widen toggle, then Bookmarks, Recordings and Settings as icon buttons (counts in tooltips, red dot on the gear for a problem); narrow, they stack in a column.
+  - The top row is the narrow/widen toggle, then Near you (`home.md`), Bookmarks, Recordings and Settings as icon buttons (counts in tooltips, red dot on the gear for a problem); narrow, they stack in a column.
   - The toggle sits 14 px from the left edge in both widths, so one spot opens and closes the rail (owner, 2026-12-13).
   - Bands the antenna can't hear (`antennaMissing`) follow `unheard` in `settings.toml` (Settings → Band list, shown unless the antenna is `both`): `fold` (default) moves them into one closed group at the end, "Needs a long wire" / "Needs a whip", `show` dims them in place, `hide` drops them with a "N hidden for this antenna" line, and typing a frequency still tunes them;
   - the current band always stays in its group (`splitUnheard`).

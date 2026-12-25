@@ -5,7 +5,7 @@
   import { bandBlurb, bandRange, railGroups, splitUnheard } from '../lib/nav';
   import Icon from './Icon.svelte';
 
-  type Yours = 'recordings' | 'bookmarks' | 'settings';
+  type Yours = 'home' | 'recordings' | 'bookmarks' | 'settings';
   interface Props {
     plan: BandPlan;
     current: string | null;
@@ -58,6 +58,9 @@
       <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
     </button>
     <div class="mine">
+      <button class:sel={yours === 'home'} onclick={() => onYours('home')} title="Near you: what is on the air here, one click each (h)" aria-label="Near you" aria-current={yours === 'home' ? 'page' : undefined}>
+        <Icon name="home" size={16} />
+      </button>
       <button class:sel={yours === 'bookmarks'} onclick={() => onYours('bookmarks')} title={`Bookmarks${bookmarkCount ? ` · ${bookmarkCount}` : ''}: every saved frequency, and times to tune in (b)`} aria-label="Bookmarks" aria-current={yours === 'bookmarks' ? 'page' : undefined}>
         <Icon name="bookmark" size={16} filled={yours === 'bookmarks'} />
       </button>
