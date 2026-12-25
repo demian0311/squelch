@@ -6,6 +6,7 @@
   import type { GeometryCollection, Topology } from 'topojson-specification';
   import land110 from 'world-atlas/land-110m.json';
   import type { Site } from '../lib/numbers';
+  import { loadLakes } from '../lib/world';
 
   interface Props {
     site: { lat: number; lon: number } | null;
@@ -20,6 +21,10 @@
   const path = geoPath(geoEquirectangular().scale(180 / Math.PI).translate([180, 90]).precision(0.1));
   const topo = land110 as unknown as Topology<{ land: GeometryCollection }>;
   const land = path(feature(topo, topo.objects.land)) ?? '';
+  /** smaller lakes are specks on a map of the whole world */
+  const LAKE_DEG = 3;
+  let lakes = $state('');
+  loadLakes(LAKE_DEG).then((l) => (lakes = path(l) ?? ''));
   const PAD = 12;
 
   let view = $derived.by(() => {
@@ -48,6 +53,7 @@
 <svg viewBox={view} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Where number stations transmit from">
   <rect x="0" y="0" width="360" height="180" class="sea" />
   <path d={land} class="land" />
+  <path d={lakes} class="lake" />
   {#each lines as d, i (i)}<path {d} class="casing" /><path {d} class="line" />{/each}
   {#each dots as { s, air } (key(s))}
     <circle cx={s.lon + 180} cy={90 - s.lat} r={3 * k} class={air ? 'air' : 'next'} />
@@ -70,6 +76,13 @@
     fill: var(--map-land);
     stroke: var(--map-shore);
     stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .lake {
+    fill: var(--map-water);
+    fill-rule: evenodd;
+    stroke: var(--map-shore);
+    stroke-width: 0.6;
     vector-effect: non-scaling-stroke;
   }
   /* a dark edge, so a coloured line reads on land and on water */

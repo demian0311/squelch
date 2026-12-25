@@ -4,7 +4,7 @@
   // (orthographic) in km, so near the listener it zooms and pans like the other maps and zoomed out it is the earth
   // seen from space, wherever the listener is; framed on every station until the user moves it. A station past the
   // horizon sits on the rim in its direction (`globeAt`).
-  import { geoArea, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
+  import { geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
   import { feature, mesh } from 'topojson-client';
   import type { GeometryCollection, Topology } from 'topojson-specification';
   import countries110 from 'world-atlas/countries-110m.json';
@@ -14,6 +14,7 @@
   import { EARTH_KM, FAMILIES, arcPath, distanceBearing, familyColour, familyOf, ft8Time, globeAt, gridCentre, gridCorner, messagesOf, placeGrid, readMessage, type Ft8Station } from '../lib/ft8';
   import { compassLetters } from '../lib/radio';
   import { clampView, mapGestures, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { loadLakes } from '../lib/world';
   import MapZoom from './MapZoom.svelte';
 
   interface Props {
@@ -61,15 +62,10 @@
   import('../lib/maplines.json').then((m) => (lines = m.default as unknown as { states: [number, number][][] }));
   let states = $derived(lines ? (path({ type: 'MultiLineString', coordinates: lines.states }) ?? '') : '');
 
-  // the larger lakes, whose shores the state lines leave out; a lake and its islands are one path, filled even-odd
+  // the larger lakes, whose shores the state lines leave out
   const LAKE_DEG = 1;
-  let lakeShape = $state.raw<{ type: 'MultiPolygon'; coordinates: [number, number][][][] } | null>(null);
-  import('../lib/lakes.json').then((m) => {
-    const wide = (r: [number, number][], k: 0 | 1) => Math.max(...r.map((p) => p[k])) - Math.min(...r.map((p) => p[k]));
-    const big = (m.default as unknown as [number, number][][]).filter((r) => wide(r, 0) >= LAKE_DEG || wide(r, 1) >= LAKE_DEG);
-    // d3 reads a ring that runs the wrong way as the whole earth but the lake
-    lakeShape = { type: 'MultiPolygon', coordinates: big.map((r) => [geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? [...r].reverse() : r]) };
-  });
+  let lakeShape = $state.raw<Awaited<ReturnType<typeof loadLakes>> | null>(null);
+  loadLakes(LAKE_DEG).then((l) => (lakeShape = l));
   let lakes = $derived(lakeShape ? (path(lakeShape) ?? '') : '');
 
   const project = (p: [number, number]) => projection(p);

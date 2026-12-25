@@ -6,6 +6,7 @@
   import land110 from 'world-atlas/land-110m.json';
   import type { GroundPoint, IssPass } from '../lib/api';
   import { clock, footprintDeg, groundAt, mapView, passColour } from '../lib/iss';
+  import { loadLakes } from '../lib/world';
 
   interface Props {
     track: GroundPoint[];
@@ -22,6 +23,10 @@
   const path = geoPath(geoEquirectangular().scale(180 / Math.PI).translate([180, 90]).precision(0.1));
   const topo = land110 as unknown as Topology<{ land: GeometryCollection }>;
   const land = path(feature(topo, topo.objects.land)) ?? '';
+  /** smaller lakes are specks on a map of the whole world */
+  const LAKE_DEG = 3;
+  let lakes = $state('');
+  loadLakes(LAKE_DEG).then((l) => (lakes = path(l) ?? ''));
   const graticule = Array.from({ length: 11 }, (_, i) => `M0 ${i * 15 + 15}H360`).join('') + Array.from({ length: 23 }, (_, i) => `M${i * 15 + 15} 0V180`).join('');
 
   let here = $derived(groundAt(track, now));
@@ -46,6 +51,7 @@
   <rect x="0" y="0" width="360" height="180" class="sea" />
   <path d={graticule} class="grid" />
   <path d={land} class="land" />
+  <path d={lakes} class="lake" />
   <g class="live" class:faded={pass !== null}>
     {#if reach}<path d={reach} class="reach" />{/if}
     <path d={past + ahead} class="casing" />
@@ -93,6 +99,13 @@
     fill: var(--map-land);
     stroke: var(--map-shore);
     stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .lake {
+    fill: var(--map-water);
+    fill-rule: evenodd;
+    stroke: var(--map-shore);
+    stroke-width: 0.6;
     vector-effect: non-scaling-stroke;
   }
   /* a dark edge, so a coloured line reads on land and on water */
