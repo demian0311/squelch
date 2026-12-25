@@ -85,7 +85,11 @@
 ## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))
 - Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.
 - Three layers, `lib/harbour.ts` and `lib/coast.ts`: downloaded ports over fetched tiles over the world coastline. All but the last are drawn up to `DETAIL_HALF_KM`.
-- Owner, 2026-12-22: the ports are not in the app, because most users do not need them. 0.4.0 still has them inside. They are an optional download in Settings → Downloads (`HarbourPorts.svelte`, `ports.svelte.ts`).
+- Owner, 2026-12-22: the ports are not in the app, because most users do not need them. 0.4.0 still has them inside. They are an optional download (`HarbourPorts.svelte`, `ports.svelte.ts`), in Settings → Downloads and on the map.
+- Port maps are found from the map (issue "Ships map: port maps for offline use are hard to find" (#116), owner picked option 1, 2026-12-25, mockup https://claude.ai/artifact/L8qyYF4psZUGW7akaEbt9D).
+  - `MapCredit.svelte`: the credit is a button, with "Save ports" beside it until they are saved; it opens the map's sources and the `HarbourPorts` row of Settings. Escape or a click elsewhere closes it.
+  - The `rough` note has its own "Save ports" button, gone once ports are saved: a harbour still rough then is not in the download.
+  - Seen 2026-12-25 through `squelch serve` (simulated receiver) in headless Chromium, dark and light, 700 to 1400 px: download, remove, and with the network blocked both errors. Not seen: the macOS window, the credit beside a turned map's direction.
 - The file is `data/harbours.json`, read from the main branch on GitHub, so a push updates it. A new layout needs a new file name. It is kept as `harbours.json` in the state folder.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: Download (547 KB on the wire), Remove, the error with the network blocked, then a restart with the network blocked and the real log replayed on the downloaded Port Canaveral.
 - `ui/scripts/harbours.py` writes it from OpenStreetMap through Overpass, ODbL. To add a port, add it to `PORTS` there and run the script for it; the others stay. Each is a box `HALF_KM` each way. Ports in `PORTS` but not in the file got no answer yet.

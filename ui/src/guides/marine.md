@@ -48,7 +48,7 @@ If you are aboard, your own ship is the loudest one. When a ship has been heard 
 ## Ships without a network {ships}
 
 - Ships appear with no network at all.
-- Settings can download many US, Caribbean and Bermuda cruise ports, with their piers and roads. Do it before you leave.
+- "Save ports" in the map's corner downloads many US, Caribbean and Bermuda cruise ports, with their piers and roads. Do it before you leave. Settings has the same download.
 - Other harbours are fetched once, when you look at them, and kept.
 - With neither, the map shows a rough coastline and says so.
 - Earlier lists the ships heard in the last 14 days.

@@ -21,6 +21,7 @@
   import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import { type Land, loadLand, world } from '../lib/world';
+  import MapCredit from './MapCredit.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
 
@@ -38,8 +39,8 @@
   let { ships, own, site, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
-  /** a narrower map has no room for the direction beside the tiles' long credit */
-  const CREDIT_BESIDE_PX = 680;
+  /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
+  const HEADING_HALF_PX = 60;
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
@@ -163,6 +164,13 @@
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
   let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : 'Natural Earth');
+  let creditPx = $state(0);
+  // the note's own button: it saves the ports where the map lacks one
+  let saving = $state<'' | 'busy' | 'failed'>('');
+  async function savePorts() {
+    saving = 'busy';
+    saving = await ports.get().then(() => '' as const, () => 'failed' as const);
+  }
   function place(p: Piece) {
     const [x, y] = toKm({ lat, lon }, p.west, p.north);
     const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
@@ -305,9 +313,15 @@
   {/each}
 </svg>
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
-<span class="attrib">{attrib}</span>
-{#if isTurned}<span class="heading" class:under={tiles.length > 0 && (box?.width ?? 0) < CREDIT_BESIDE_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
-{#if rough}<p class="note">Rough coastline: no harbour map saved here. Settings can save ports before a trip.</p>{/if}
+<MapCredit credit={attrib} bind:width={creditPx} />
+{#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
+{#if rough}
+  <p class="note">
+    {#if ports.list.length || !ports.ready}Rough coastline: no harbour map here
+    {:else}<span role="status">{saving === 'failed' ? 'Could not download the ports. Check the network.' : 'Rough coastline: no harbour map here.'}</span>
+      <button disabled={saving === 'busy'} onclick={savePorts}>{saving === 'busy' ? 'Saving…' : saving ? 'Try again' : 'Save ports'}</button>{/if}
+  </p>
+{/if}
 
 <style>
   svg:not(.cut) {
@@ -377,6 +391,15 @@
     font-size: 12px;
     color: var(--fg);
     pointer-events: none;
+  }
+  .note button {
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    font-weight: 700;
+    color: var(--fg-bright);
+    text-decoration: underline;
+    pointer-events: auto;
   }
   .ring .line {
     fill: none;
@@ -478,16 +501,5 @@
   }
   .heading.under {
     top: 26px;
-  }
-  .attrib {
-    position: absolute;
-    right: 6px;
-    top: 4px;
-    padding: 1px 6px;
-    border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--well) 60%, transparent);
-    font-size: 10px;
-    color: var(--fg);
-    pointer-events: none;
   }
 </style>

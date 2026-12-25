@@ -43,7 +43,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 
 - **Ships near you** from their own broadcasts (AIS, near 162 MHz): a harbour map with each ship drawn as its kind, from cruise ships to tugs, and its name, size, speed and destination.
 - **What each ship is**: open one for its photo, type, owner and age, looked up in [Wikidata](https://www.wikidata.org/). A US ship that has not sent its name yet shows the one on its FCC licence.
-- **Works at sea**: download the cruise ports in Settings before the trip, and the map and the US ship names need no network.
+- **Works at sea**: click "Save ports" on the map before the trip, and the map and the US ship names need no network.
 
 ### Repeaters and ham radio
 
