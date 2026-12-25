@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, shipPlace } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -340,5 +340,20 @@ describe('what public sources add', () => {
     expect(shipLinks(367_000_001, info).map((l) => l.label)).toEqual(['Wikipedia', 'VesselFinder']);
     expect(shipLinks(367_000_001, null).map((l) => l.label)).toEqual(['VesselFinder']);
     expect(shipLinks(999_000_101, null)).toEqual([]);
+  });
+});
+
+describe('shipPlace', () => {
+  const at = { lat: 22, lon: -71, speed: 20, course: 90, heading: 90, pos_ms: 1_000_000 };
+  it('moves the ship on at its speed and course', () => {
+    const p = shipPlace(at, at.pos_ms + 3600_000)!;
+    expect(p.lat).toBeCloseTo(22, 2);
+    // 20 nm east at 22 degrees north
+    expect(p.lon).toBeCloseTo(-71 + 20 / 60 / Math.cos((22 * Math.PI) / 180), 2);
+  });
+  it('leaves a moored ship where it is and gives up on an old position', () => {
+    expect(shipPlace({ ...at, speed: 0 }, at.pos_ms + 3600_000)).toEqual({ lat: 22, lon: -71 });
+    expect(shipPlace(at, at.pos_ms + PLACE_MS + 1)).toBeNull();
+    expect(shipPlace({ ...at, lat: null }, at.pos_ms)).toBeNull();
   });
 });

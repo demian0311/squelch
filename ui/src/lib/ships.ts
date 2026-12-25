@@ -118,6 +118,15 @@ export function ahead(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'headin
   return { lat: deg(lat2), lon: deg(lon2) };
 }
 
+/** Your ship's last position says where you are for this long; past it the ship may have turned or left port. */
+export const PLACE_MS = 3 * 3600_000;
+/** Where your ship is now, from its last position, speed and course: on another band it is not heard. Null once that is too old. */
+export function shipPlace(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'heading' | 'pos_ms'>, nowMs: number): Point | null {
+  const age = Math.max(0, nowMs - s.pos_ms);
+  if (s.lat === null || s.lon === null || age > PLACE_MS) return null;
+  return ahead(s, age / 60_000) ?? { lat: s.lat, lon: s.lon };
+}
+
 export const OWN_HEARD_MS = 120_000;
 export const OWN_RECENT_MS = 120_000;
 /** A moored or anchored Class A ship, or a Class B under 2 knots, reports only every 3 minutes (ITU-R M.1371): wait past that. */

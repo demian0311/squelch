@@ -20,7 +20,7 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
-  import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused } from './lib/ships';
+  import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -1130,6 +1130,20 @@
     landUntilS = on ? Date.now() / 1000 + ANSWER_MS / 1000 : 0;
     if (on) shipsMine = null;
   }
+  // your ship as last heard: the status has no ships while another band is open
+  let shipAboard = $state.raw<api.Ship | null>(null);
+  $effect(() => {
+    if (!status?.ships) return;
+    const nowMs = Date.now();
+    const refused = refusedNow(shipsNotMine, nowMs);
+    const own = onLand ? null : ownShip(shipList.filter((s) => !isStation(s.mmsi)), shipsMine, refused, nowMs);
+    const was = untrack(() => shipAboard);
+    if (own?.lat != null) shipAboard = own;
+    else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null;
+  });
+  let nowMin = $derived(Math.floor(nowS / 60));
+  // where the planes' distances are measured from: your ship while it is known, else the saved location
+  let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? iss?.site ?? null);
   let shipsLine = $derived(shipsSay(shipList, status?.ships?.channels ?? []));
   $effect(() => {
     api.setShips(shipsOn);
@@ -1215,7 +1229,7 @@
 
   let adsbOn = $derived(band?.decoder === 'adsb' || airWatching);
   let adsb = $derived(status?.adsb ?? null);
-  let planeSite = $derived(nearSite(adsb?.aircraft ?? [], iss?.site ?? null));
+  let planeSite = $derived(nearSite(adsb?.aircraft ?? [], planesFrom));
   let planeRows = $derived(aircraftRows(adsb?.aircraft ?? [], planeSite));
   let planeZero: { lat: number; lon: number } | null = null;
   let planeMap = $derived.by(() => {
@@ -2429,7 +2443,7 @@
               {#snippet map()}{#if planeMap}
                 <div class="mapbox">
                   <AircraftMap planes={planeMap.planes} centre={planeMap.centre} fit={planeMap.view} site={planeSite} trails={trailPaths} selected={planePick} onpick={pickPlane} />
-                  <span class="maplabel">{iss?.site ? 'Arrows point along the track; faded: no position for 30 s' : 'Set your location to see distances'}</span>
+                  <span class="maplabel">{planesFrom ? 'Arrows point along the track; faded: no position for 30 s' : 'Set your location to see distances'}</span>
                 </div>
               {/if}{/snippet}
               {#snippet rows()}<div class="list" bind:this={planeList}>
@@ -2456,7 +2470,7 @@
                   {/if}
                 {:else}
                   <p class="empty">None heard yet. Aircraft broadcast every second or so; a line of sight to the sky matters most, and an antenna outdoors reaches a few hundred kilometres.</p>
-                  {#if !iss?.site}<p class="empty">Set your location in Settings (S) to see how far each one is.</p>{/if}
+                  {#if !planesFrom}<p class="empty">Set your location in Settings (S) to see how far each one is.</p>{/if}
                 {/each}
               </div>{/snippet}
             </MapSplit>
@@ -2613,7 +2627,7 @@
         </Pane>
       {/if}
       {#if planesScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={iss?.site ?? null} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
+        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={planesFrom} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
       {#if repScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>
