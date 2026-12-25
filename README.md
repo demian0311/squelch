@@ -174,7 +174,7 @@ Everything you would want to edit, keep or share is plain text in one folder: `~
 - `bands.toml`: the band list. Written from the defaults on first start. After that, Squelch only adds bands that newer versions bring, and your edits and deletions are kept. [docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
 - `settings.toml`: your location, the waterfall, the crystal correction.
 - `schedule.toml`: your plans.
-- `repeaters.toml`: your own repeater list, made from a RepeaterBook export. It wins over Hearham's list. [docs/repeaters.md](docs/repeaters.md) has the steps.
+- `repeaters.toml`: your own repeater list, from the RepeaterBook files you add in Settings. It wins over Hearham's list. [docs/repeaters.md](docs/repeaters.md) has the steps.
 
 Recordings go to `~/Music/squelch/`.
 

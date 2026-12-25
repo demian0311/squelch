@@ -43,7 +43,11 @@
   - Both caches prune least-recently-used past `MAX_TILES` / `MAX_GROUNDS` and anything unused for `MAX_AGE`. Best effort: no tiles, no shading.
   - State lines and highways are bundled in `lib/maplines.json`, written by `python3 -I ui/scripts/maplines.py` (us-atlas states + Natural Earth roads).
   - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). The same for the shores of the lakes in `lakes.json`. The borders with Canada and Mexico are in it. `--states` redoes them without the slow road download.
-- User steps for making `repeaters.toml` from a CHIRP export, with an AI prompt: `docs/repeaters.md` (issue "Tell users how to get repeater data without the Drive mirror" (#50)). The export buttons were taken from RepeaterBook's own pages, not tried with an account.
+- Settings → Location → "RepeaterBook file" (`OwnRepeaters.svelte`, `repeaters::add_export`, 2026-12-25, issue "Repeater converter: read RepeaterBook's CHIRP CSV export" (#57)): KML exports join `repeaters.toml`.
+  - Same id updates in place, keeping comments and modes; one marked off the air goes; a hand-made entry with the same call and output nearby is taken over.
+  - Users' steps: `docs/repeaters.md`. The KML layout is the one in the 2023 exports; no current export has been tried (no account). RepeaterBook also exports GPX, its layout unknown, so it is not read.
+  - Seen 2026-12-25 through `squelch serve`, simulator, headless Chromium, Chicago: a made-up 60-entry KML filled the map, a GPX was refused with a message. The file chooser of the app window not tried.
+  - Through `squelch serve` a file over `http::MAX_BODY` is refused.
 - Hearham's list (`crates/radio/src/hearham.rs`, issue "Repeaters: a list without an account" (#120)): downloaded by each computer, no account; never commit or bundle it (its page says "free to use in your application", but no data licence is stated, read 2026-12-25).
   - The `repeaters` command starts `refresh` (weekly, `REFRESH`) once a location is set; the file is `~/.cache/squelch/repeaters-hearham.json` (macOS `~/Library/Caches/squelch/`), and `watch_files` emits `repeaters` when it lands.
   - Dropped: entries not operational, without an offset (AllStar and IRLP nodes at home), packet and TV. An entry that also does FM gets no digital mode, or the screens would take it for digital only.
