@@ -76,22 +76,29 @@ describe('outline', () => {
     expect(box('M0 0C0 10 10 10 10 0')).toEqual({ w: 0, e: 10, n: 0, s: 7.5 });
     expect(box('M0 0Q5 10 10 0').s).toBe(5);
   });
+  it('reads relative commands, as the rounded blocks on deck are drawn', () => {
+    expect(outline('M2 1h4q2 0 2 2v3h-6z')).toEqual(outline('M2 1H6Q8 1 8 3V6H2Z'));
+    expect(box(DECK.tug[2].d)).toEqual({ w: -8, e: 8, n: -26, s: 2 });
+    expect(box(DECK.passenger[6].d)).toEqual({ w: -5, e: 5, n: 21, s: 31 });
+    expect(box(DECK.fishing[2].d)).toEqual({ w: -8, e: 8, n: -28, s: -8 });
+  });
 });
 
 describe('shipShadow', () => {
   it('shows nothing past the hull on the side of the sun', () => {
+    // farther than the tallest mast's shadow here
+    const LONGEST = 125;
     for (const [f, layers] of Object.entries(DECK)) {
       const hull = outline(layers[0].d);
       const d = shipShadow(f as Family, { long: 100, wide: 28 }, 0, { ...noon, bearing: 0 });
-      const far = box(layers[0].d).n - box(d).n;
       // every point of it is the hull moved some of the way from the sun, none is off the hull the other way
-      const off = ([x, y]: number[]) => Math.min(...Array.from({ length: 101 }, (_, k) => outside([x, y + (far * k) / 100], hull)));
+      const off = ([x, y]: number[]) => Math.min(...Array.from({ length: LONGEST * 16 }, (_, k) => outside([x, y + k / 16], hull)));
       for (const part of d.split('Z').filter(Boolean)) {
         const pts = outline(part);
         pts.forEach((p, i) => {
           const q = pts.at(i - 1)!;
-          expect(off(p), f).toBeLessThan(0.15);
-          expect(off([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]), f).toBeLessThan(0.15);
+          expect(off(p), f).toBeLessThan(0.05);
+          expect(off([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]), f).toBeLessThan(0.05);
         });
       }
     }

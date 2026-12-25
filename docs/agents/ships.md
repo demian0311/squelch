@@ -104,7 +104,9 @@
 - Checked against the astronomy-engine library at 400 places and times, 2026-12-25: the moon within 0.4 degrees, the sun within 0.01.
 - `lightAt` (from `sunAt` in `lib/sun.ts`) is asked for the map's centre once a minute, not per status. A sun near the horizon casts a fainter shadow.
 - AIS sends no height. `TALL` guesses it by kind as a share of the drawn length; it is for the shadow only, never shown as a number.
-- Owner, 2026-12-25: ship and plane shadows are consistent. Both are the thing's own outline, with the same tone, least distance (`LEAST_PX`) and answer to a low sun (`reach`). A ship's is the hull drawn out from itself, as it stands on the water. Before, it also cast each block and the mast, and stretched more at a low sun. No blur (page cost).
+- Owner, 2026-12-25: ship and plane shadows are consistent: the same tone, least distance (`LEAST_PX`) and answer to a low sun (`reach`). But a ship keeps its deck: shown a plain hull outline like a plane's, the owner chose the detailed one.
+- A ship's shadow is one path: the hull and each thing on it drawn out away from the sun, as they stand on the water, all wound the same way so overlaps fill as one. No blur (page cost).
+- What stands on the hull casts the outline of the `DECK` layer that draws it (`TALL` holds the layer's number), so its shadow is as round as the drawing. Masts, and blocks drawn square, are plain blocks. Reordering `DECK` layers means changing `TALL`.
 - The swept hull is cut from its curves (`outline`), never from their handles: owner saw dark corners past the hull on the sun's side, 2026-12-25. `around` fills hollows, so the fast ferry's two hulls are cast apart. Tested for every kind.
 - It is made in the ship's own frame and turned with the hull, so a turned map needs nothing more. All shadows lie in one group under every ship.
 - Owner, 2026-12-25: "a shadow is a shadow", so two that overlap are no darker. The shapes are solid `--map-shadow` and their one group is made faint (`--map-shadow-depth` times the light's strength); never put the opacity on each shape.
