@@ -93,7 +93,6 @@ pub struct Dmr {
     mixed: (f64, f64),
     d1: Decimate<C32>,
     d2: Decimator<C32>,
-    chan: Vec<C32>,
     s1: Vec<C32>,
     s2: Vec<C32>,
     phy: Phy,
@@ -139,7 +138,6 @@ impl Dmr {
             // capture → 240 kHz → 48 kHz
             d1: Decimate::new(fs, 30_000.0, 90_000.0, (fs / mid).round() as usize),
             d2: Decimator::new(lowpass(7_000.0 / mid, 4_000.0 / mid), 5),
-            chan: Vec::new(),
             s1: Vec::new(),
             s2: Vec::new(),
             phy: Phy::new(),
@@ -210,6 +208,26 @@ impl Dmr {
         self.slots.iter().any(|s| s.call.as_ref().is_some_and(|c| !c.encrypted))
     }
 
+    /// Time passes with nothing on the channel, so nothing is decoded.
+    pub fn skip(&mut self, secs: f64) {
+        self.now += secs;
+        self.phy.reset();
+        self.parity = None;
+        self.burst_count = 0;
+        self.bursts_per_sec = 0.0;
+        self.rate_since = self.now;
+    }
+
+    /// Reads blocks that were skipped, for the calls in them; their sound is past and is dropped.
+    pub fn catch_up<'a>(&mut self, blocks: impl Iterator<Item = &'a [C32]> + Clone, center: f64) {
+        self.now -= blocks.clone().map(|b| b.len() as f64 / self.rate).sum::<f64>();
+        self.rate_since = self.now;
+        let mut past = Vec::new();
+        for b in blocks {
+            self.process(b, center, &mut past);
+        }
+    }
+
     pub fn process(&mut self, iq: &[C32], center: f64, pcm: &mut Vec<f32>) {
         pcm.clear();
         self.now += iq.len() as f64 / self.rate;
@@ -217,11 +235,8 @@ impl Dmr {
             self.mixer.set(self.tuned_hz - center, self.rate);
             self.mixed = (self.tuned_hz, center);
         }
-        self.chan.clear();
-        self.chan.extend_from_slice(iq);
-        self.mixer.process(&mut self.chan);
         self.s1.clear();
-        self.d1.process(&self.chan, &mut self.s1);
+        self.d1.process_mixed(iq, &mut self.mixer, &mut self.s1);
         self.s2.clear();
         self.d2.process(&self.s1, &mut self.s2);
         let mut bursts = std::mem::take(&mut self.bursts);
@@ -599,7 +614,7 @@ pub mod tests {
         (dmr, audio)
     }
 
-    fn test_lc() -> FullLc {
+    pub fn test_lc() -> FullLc {
         FullLc { protect: false, flco: lc::FLCO_GROUP, fid: 0, emergency: false, privacy: false, broadcast: false, priority: 0, dst: 31_088, src: 3_104_321 }
     }
 

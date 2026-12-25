@@ -7,6 +7,7 @@ use radio::device::{IqSource, SimSource};
 use radio::dsp::{u8_to_iq, Mixer};
 use radio::engine::{demo_signals, FFT_SIZE, ROWS_PER_SEC, SAMPLE_RATE};
 use radio::detect::Detected;
+use radio::repscan::{RepeaterChannel, RepeaterScan};
 use radio::sonde::{all_decoders, Scanner, MAX_CHANNELS};
 use radio::spectrum::Spectrum;
 use std::time::Instant;
@@ -56,6 +57,16 @@ fn main() {
     let t = Instant::now();
     ais.process(&iq, radio::ais::CENTER_HZ);
     println!("ais x{}        {:>6.0} ms", ais.info().channels.len(), t.elapsed().as_secs_f64() * 1e3);
+    let reps: Vec<RepeaterChannel> = (0..24).map(|i| RepeaterChannel { hz: 442_000_000.0 + i as f64 * 75_000.0, dmr: true }).collect();
+    let busy: Vec<Detected> = reps.iter().map(|r| Detected { hz: r.hz, width_hz: 8_000.0, snr_db: 20.0, hd: None }).collect();
+    for on in [0, 2, 24] {
+        let mut scan = RepeaterScan::new(SAMPLE_RATE, &reps, None);
+        let t = Instant::now();
+        for b in iq.chunks(SAMPLE_RATE as usize / 30) {
+            scan.process(b, 442_900_000.0, &busy[..on], None);
+        }
+        println!("dmr x24, {on:>2} on {:>6.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    }
     let mut tape = radio::ais::tape::Tape::start(&std::env::temp_dir(), SAMPLE_RATE, 0).unwrap();
     let t = Instant::now();
     tape.process(&iq, radio::ais::CENTER_HZ).unwrap();
