@@ -22,8 +22,11 @@
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
   import MapHere from './MapHere.svelte';
+  import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
+  import RainKey from './RainKey.svelte';
+  import type { RainSay } from '../lib/rain';
 
   interface Props {
     ships: Ship[];
@@ -171,6 +174,8 @@
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
   let hills = $state(false);
+  let rainSay = $state.raw<RainSay | null>(null);
+  let detailed = $derived(tiles.length + saved.length > 0);
   let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : `${hills ? 'Terrain: USGS · ' : ''}Natural Earth`);
   let creditPx = $state(0);
   // the note's own button: it saves the ports where the map lacks one
@@ -255,6 +260,8 @@
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
 </script>
 
+{#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} bind:say={rainSay} />{/snippet}
+
 {#snippet ground(list: Piece[])}
   {#each list as p (p.id)}<rect width={p.units} height={p.units} transform={place(p)} class="earth" />{/each}
   <!-- the shoreline lies under the water, so only its land side shows, and is cut at the box, so the box's own edge does not -->
@@ -289,9 +296,13 @@
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
-    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills />
+    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills>
+      {#if !detailed}{@render rain()}{/if}
+    </MapGround>
     {@render ground(tiles)}
     {@render ground(saved)}
+    <!-- the harbour maps are land and water of their own, which would cover it -->
+    {#if detailed}{@render rain()}{/if}
   </g>
   {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {up} {taken} />{/if}
   {#if ownDot && ringed}
@@ -345,7 +356,8 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
-<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<RainKey say={rainSay} under={isTurned} />
+<MapZoom weather {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}

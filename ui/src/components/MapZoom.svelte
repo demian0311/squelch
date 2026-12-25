@@ -1,6 +1,7 @@
 <script lang="ts">
   // The corner of a map: closer, wider, and on a map that follows its data, back to following it. A map that can turn has a compass on top.
   import { BUTTON_STEP, type MapLimits } from '../lib/mapview';
+  import { rain } from '../lib/rain.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -9,10 +10,12 @@
     onZoom: (factor: number) => void;
     /** the map can turn: the direction now at its top, in degrees, and whether it is turned */
     compass?: { up: number; on: boolean; title: string; onTurn: () => void };
+    /** the map can show rain */
+    weather?: boolean;
     /** the map can frame its data by itself: `on` while it does */
     fit?: { on: boolean; title: string; onFit: () => void };
   }
-  let { halfKm, limits, onZoom, compass, fit }: Props = $props();
+  let { halfKm, limits, onZoom, compass, weather = false, fit }: Props = $props();
 </script>
 
 <div class="zoom">
@@ -22,6 +25,9 @@
         <g transform="rotate({-compass.up})"><path d="M0 -9L3.6 0H-3.6Z" class="north" /><path d="M0 9L3.6 0H-3.6Z" class="south" /></g>
       </svg>
     </button>
+  {/if}
+  {#if weather}
+    <button type="button" class:on={rain.on} aria-pressed={rain.on} aria-label="Rain and snow" title={rain.on ? 'Hide rain and snow' : 'Show rain and snow (US radar)'} onclick={() => rain.toggle()}><Icon name="rain" size={16} /></button>
   {/if}
   <button type="button" aria-label="Closer" title="Closer (or scroll on the map)" disabled={halfKm <= limits.nearestKm} onclick={() => onZoom(BUTTON_STEP)}>+</button>
   <button type="button" aria-label="Wider" title="Wider (or scroll on the map)" disabled={halfKm >= limits.widestKm} onclick={() => onZoom(1 / BUTTON_STEP)}>−</button>
@@ -55,6 +61,7 @@
   }
   button.on {
     border-color: var(--accent);
+    color: var(--accent);
   }
   .north {
     fill: var(--red);

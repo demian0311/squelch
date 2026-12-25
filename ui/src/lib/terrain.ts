@@ -41,6 +41,18 @@ export function viewBox(s: Site, v: { x: number; y: number; halfKm: number }, ha
   return { north, west, south, east };
 }
 
+/** The edges of a picture, degrees. */
+export function edgesOf({ site, halfWKm, halfHKm }: Frame): Box {
+  return viewBox(site, { x: 0, y: 0, halfKm: halfHKm }, halfWKm);
+}
+/** Where a picture lies on a map in km from `at`. */
+export function placeOf(at: Site, f: Frame): { x: number; y: number; w: number; h: number } {
+  const b = edgesOf(f);
+  const [x, y] = toKm(at, b.west, b.north);
+  const [x2, y2] = toKm(at, b.east, b.south);
+  return { x, y, w: x2 - x, h: y2 - y };
+}
+
 /** Web Mercator pixel at zoom `z` (tile size 256). */
 export function mercator(lon: number, lat: number, z: number): [number, number] {
   const n = TILE * 2 ** z;
@@ -81,6 +93,8 @@ export interface Palette {
   light: string;
   /** the land's colour by height, rising: metres, colour, how much it covers the land's own (0..1) */
   heights: [number, string, number][];
+  /** rain on the map (`rainColour`) */
+  rain?: string;
 }
 
 function rgb(hex: string): [number, number, number] {

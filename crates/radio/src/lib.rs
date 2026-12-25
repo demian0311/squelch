@@ -33,6 +33,7 @@ pub mod nxdn;
 pub mod p25;
 pub mod plans;
 pub mod prefs;
+pub mod rain;
 pub mod rds;
 pub mod repscan;
 pub mod repeaters;

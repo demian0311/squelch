@@ -1,0 +1,64 @@
+<script lang="ts">
+  // What the rain on a map shows, in its top left corner, beside the credit or under it.
+  import { STRENGTHS, type RainSay } from '../lib/rain';
+
+  interface Props {
+    say: RainSay | null;
+    /** something else stands under the credit on a narrow map */
+    under?: boolean;
+  }
+  let { say, under = false }: Props = $props();
+  const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  /** a map less wide than this has no room for it beside the credit, px */
+  const BESIDE_PX = 660;
+  let width = $state(0);
+</script>
+
+<div class="place" bind:clientWidth={width} style:top="{width >= BESIDE_PX ? 4 : under ? 50 : 26}px">
+  {#if say}
+    <div class="key" role="status">
+      {#if say.state === 'rain'}
+        <b>Rain and snow</b>
+        {#each STRENGTHS as s (s.word)}<span class="sw"><i style:opacity={s.opacity}></i>{s.word}</span>{/each}
+        <span>NOAA radar {timeOfDay(say.at)}</span>
+      {:else if say.state === 'dry'}<b>No rain on US radar</b><span>NOAA {timeOfDay(say.at)}</span>
+      {:else if say.state === 'away'}<b>No rain radar here</b><span>US only</span>
+      {:else if say.state === 'failed'}<b>Rain radar did not answer</b>
+      {:else}<b>Rain radar…</b>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .place {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    display: flex;
+    pointer-events: none;
+  }
+  .key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--well) 80%, transparent);
+    font-size: 11px;
+    color: var(--fg);
+  }
+  b {
+    color: var(--fg-bright);
+  }
+  .sw {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  i {
+    width: 12px;
+    height: 10px;
+    border-radius: var(--r-sm);
+    background: var(--map-rain);
+  }
+</style>

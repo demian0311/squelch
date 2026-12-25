@@ -7,7 +7,10 @@
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
   import MapHere from './MapHere.svelte';
+  import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
+  import RainKey from './RainKey.svelte';
+  import type { RainSay } from '../lib/rain';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
@@ -159,6 +162,7 @@
   const LINES_KM = 800;
   let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
   let hills = $state(false);
+  let rainSay = $state.raw<RainSay | null>(null);
   let attrib = $derived(`${hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
 </script>
 
@@ -189,7 +193,9 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.toggle(g.kmAt(e)); })}
 >
-  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills />
+  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills>
+    <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} bind:say={rainSay} />
+  </MapGround>
   {#if paths}
     {#if palette}<path d={paths.minor} class="road minor" />{/if}
     <path d={paths.major} class="road" />
@@ -261,7 +267,8 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
-<MapZoom {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
+<RainKey say={rainSay} />
+<MapZoom weather {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
 
 <style>

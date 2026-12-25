@@ -155,10 +155,13 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   return { water: sea(), land, shore, pier, shallow: mix(sea(), light ? t.background : t.blue, light ? 0.55 : 0.5), road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
+/** Rain on the maps: the theme's violet, which is neither land nor water; by night dimmed, so planes and names stay brighter. */
+export const rainColour = (t: Theme) => (t.mode === 'light' ? t.magenta : mix(t.magenta, t.darker_background, 0.15));
+
 const ROCK = '#f3e3c4';
 /** What the hills are shaded with over the chart's land, and its colour by height: green at the sea, drier with height, pale
  * rock on top. It stays in the land's hue: orange over green went muddy, and a grey top looked like water. */
-export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][] } {
+export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][]; rain: string } {
   const { land, shore } = chartColours(t);
   const light = t.mode === 'light';
   // by night no brighter than the land at the sea, or planes and names fade over the mountains (seen over Colorado)
@@ -170,7 +173,7 @@ export function terrainColours(t: Theme): { shadow: string; light: string; heigh
   const heights: [number, string, number][] = light
     ? [[0, land, 0], [600, mix(land, t.yellow, 0.35), 0.55], [1800, mix(land, t.orange, 0.4), 0.6], [3200, mix(t.background, t.orange, 0.12), 0.8]]
     : [[0, land, 0], [500, dim(mix(land, t.yellow, 0.16)), 0.8], [1700, dim(mix(land, t.yellow, 0.34)), 0.85], [3300, dim(mix(land, ROCK, 0.62)), 0.9]];
-  return { heights, shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
+  return { heights, rain: rainColour(t), shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
@@ -256,6 +259,7 @@ export function apply(t: Theme) {
     '--map-shallow': chart.shallow,
     '--map-road': chart.road,
     '--map-pier': chart.pier,
+    '--map-rain': rainColour(t),
     '--map-sea': seaName(t, chart.water),
     '--map-shadow': shadowColour(t),
   };

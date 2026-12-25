@@ -3,9 +3,9 @@
   // 10 m), colours by height and shaded hills over it (#93).
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { coastFor, hillsFor, hillsNow, loadHills } from '../lib/ground';
-  import { toKm, type Box, type Frame, type Palette } from '../lib/terrain';
+  import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { type Land, loadLand, world } from '../lib/world';
 
   interface Props {
@@ -20,8 +20,10 @@
     rough?: boolean;
     /** hills are on the map, for its credit */
     hills?: boolean;
+    /** drawn over the land and its hills, under the shoreline */
+    children?: Snippet;
   }
-  let { lat, lon, box, palette, rough = false, hills = $bindable(false) }: Props = $props();
+  let { lat, lon, box, palette, rough = false, hills = $bindable(false), children }: Props = $props();
 
   /** a drag or a wheel passes many views: hills are fetched for the one it stops at */
   const SETTLE_MS = 150;
@@ -82,16 +84,7 @@
   $effect(() => {
     hills = !!visible;
   });
-  let at = $derived.by(() => {
-    if (!visible) return null;
-    // the picture's own edges in degrees, put where this map has them
-    const { site, halfWKm, halfHKm } = visible.frame;
-    const east = toKm(site, site.lon + 1, site.lat)[0];
-    const north = -toKm(site, site.lon, site.lat + 1)[1];
-    const [x, y] = toKm({ lat, lon }, site.lon - halfWKm / east, site.lat + halfHKm / north);
-    const [x2, y2] = toKm({ lat, lon }, site.lon + halfWKm / east, site.lat - halfHKm / north);
-    return { x, y, w: x2 - x, h: y2 - y };
-  });
+  let at = $derived(visible && placeOf({ lat, lon }, visible.frame));
 </script>
 
 {#if landPath && palette}
@@ -101,6 +94,7 @@
 {/if}
 {#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
 {#if visible && at}<image href={visible.url} x={at.x} y={at.y} width={at.w} height={at.h} preserveAspectRatio="none" />{/if}
+{@render children?.()}
 {#if landPath}<path d={landPath} transform={landAt} class="shore" class:rough />{/if}
 
 <style>

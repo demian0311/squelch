@@ -9,7 +9,10 @@
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
   import MapHere from './MapHere.svelte';
+  import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
+  import RainKey from './RainKey.svelte';
+  import type { RainSay } from '../lib/rain';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { linePaths, viewBox, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
@@ -52,7 +55,7 @@
   const ARC_WORD_PX = 70;
   // what the edge arrows keep clear of: the attribution's width, the zoom buttons' width and height, px
   const RIM_ATTRIB_PX = 200;
-  const RIM_ZOOM_PX = [48, 84];
+  const RIM_ZOOM_PX = [48, 114];
 
   // lines are drawn once for the widest view, wider than tall so a wide panel has them to its edges
   const WIDTH_RATIO = 8 / 3;
@@ -80,6 +83,7 @@
   });
 
   let hills = $state(false);
+  let rainSay = $state.raw<RainSay | null>(null);
 
   // what the view leaves on screen, with a margin so a badge near the edge still forms
   let inView = $derived.by(() => {
@@ -216,7 +220,9 @@
   ondblclick={g.ondblclick}
   onclick={fold}
 >
-  <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills />
+  <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills>
+    <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} bind:say={rainSay} />
+  </MapGround>
   {#if paths}
     <path d={paths.minor} class="road minor" />
     <path d={paths.major} class="road major" />
@@ -293,7 +299,8 @@
   </svg>
 {/if}
 <MapHere bind:this={hereAt} centre={site} {view} {kmPerPx} {box} />
-<MapZoom {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
+<RainKey say={rainSay} />
+<MapZoom weather {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
 <span class="attrib">{hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>
 
