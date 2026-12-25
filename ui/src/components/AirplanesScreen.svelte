@@ -389,7 +389,7 @@
               {@const a = r.a}
               <div class="card">
               <div class="about">
-                {#if info?.photo}<img src={info.photo} alt="" />{:else}<span class="art"><PlaneArt look={looks.get(a.icao)!} /></span>{/if}
+                {#if info?.photo}<img src={info.photo} alt="" />{/if}
                 <div class="what">
                   {#if info?.known}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
@@ -749,19 +749,16 @@
     fill: currentColor;
   }
   .about {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    display: flex;
     gap: 10px;
     align-items: center;
-  }
-  .about .art {
-    width: 96px;
   }
   .about img {
     width: 96px;
     border-radius: var(--r-sm);
   }
   .about .what {
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
