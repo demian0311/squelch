@@ -96,7 +96,7 @@ export function mix(a: string, b: string, t: number): string {
 const GROUP_HUES: Record<string, keyof Theme> = { listen: 'blue', safety: 'red', ham: 'green', data: 'orange', space: 'magenta' };
 const SPARE_HUES: (keyof Theme)[] = ['cyan', 'yellow', 'blue', 'green', 'orange', 'magenta', 'red'];
 
-function luminance(hex: string): number {
+export function luminance(hex: string): number {
   const [r, g, b] = rgb(hex).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -155,12 +155,11 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   return { water: sea(), land, shore, pier, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
-/** The same chart for the maps with shaded hills (airplanes, repeaters, stations): flat ground is exactly the chart's land
- * at any height, and only slopes leave it. */
-export function terrainColours(t: Theme): { plain: string; peak: string; shadow: string; light: string; water: string; shore: string } {
-  const { water, land, shore } = chartColours(t);
+/** What the hills are shaded with over the chart's land: only slopes leave its colour. */
+export function terrainColours(t: Theme): { shadow: string; light: string } {
+  const { land, shore } = chartColours(t);
   const light = t.mode === 'light';
-  return { plain: land, peak: land, shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6), water, shore };
+  return { shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */

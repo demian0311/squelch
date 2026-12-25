@@ -1,20 +1,50 @@
-// Shaded terrain as a PNG, from elevation tiles: best effort, cached in memory and on disk. No tiles, no ground.
+// The hills of the local maps as a PNG to lay over the land: the coastline says where land is, the elevation tiles only
+// shade it. The tiles hold submerged reefs above 0 m, so land read from them had islands that do not exist (#118).
+// Pictures stand on one grid for every map, so the maps share them and a moving ship does not need a new one each km.
+// Best effort, cached in memory and on disk. No tiles, no hills.
 import * as api from './api';
-import { dropPuddles, fromKm, groundKey, mercator, shade, terrarium, tilesFor, TILE, type Frame, type Palette } from './terrain';
+import { coastPath } from './coast';
+import { fromKm, groundKey, mercator, shade, terrarium, tilesFor, TILE, toKm, type Box, type Frame, type Palette } from './terrain';
+import type { Land } from './world';
 
-// elevation tiles at zoom 8 are about 470 m a pixel at 40° N, so each wider ground takes tiles one zoom out and half the pixels a km
-export const GROUNDS = [
-  { halfHKm: 75, zoom: 8, pxPerKm: 2 },
-  { halfHKm: 150, zoom: 7, pxPerKm: 1 },
-  { halfHKm: 300, zoom: 6, pxPerKm: 0.5 },
+/** Each level is twice as wide as the one before, one tile zoom out, in the same number of pixels. */
+export const LEVELS = [
+  { halfHKm: 135, zoom: 9 },
+  { halfHKm: 270, zoom: 8 },
+  { halfHKm: 540, zoom: 7 },
+  { halfHKm: 1080, zoom: 6 },
 ];
+export type Level = (typeof LEVELS)[number];
+const WIDE = 2;
+const HEIGHT_PX = 800;
+/** the grid's cells are this share of a picture, so a view of up to 3/4 of it fits in one */
+const CELL = 0.25;
+/** tiles asked for at one time: a browser opens 6 connections to a served radio, and the feed needs one (seen starved at 8) */
+const AT_ONCE = 3;
 
-// two pixels for one keeps the shoreline from showing the tiles' squares, up to this many pixels in all
-const FINE_PX = 2_500_000;
-/** water smaller than this is an error in the heights, km² */
-const PUDDLE_KM2 = 3;
+/** The picture that holds the view: the closest level that can, on the grid. */
+export function hillsFor(b: Box): { frame: Frame; level: Level } {
+  const mid: [number, number] = [(b.west + b.east) / 2, (b.north + b.south) / 2];
+  let last!: { frame: Frame; level: Level };
+  for (const level of LEVELS) {
+    const { halfHKm } = level;
+    const halfWKm = halfHKm * WIDE;
+    const origin = { lat: 0, lon: 0 };
+    const [, dLat] = fromKm(origin, 0, -halfHKm * 2 * CELL);
+    const lat = Math.max(-80, Math.min(80, Math.round(mid[1] / dLat) * dLat));
+    const [dLon] = fromKm({ lat, lon: 0 }, halfWKm * 2 * CELL, 0);
+    const site = { lat, lon: Math.round(mid[0] / dLon) * dLon };
+    last = { frame: { site, halfWKm, halfHKm }, level };
+    const [x0, y0] = toKm(site, b.west, b.north);
+    const [x1, y1] = toKm(site, b.east, b.south);
+    if (x0 >= -halfWKm && x1 <= halfWKm && y0 >= -halfHKm && y1 <= halfHKm) break;
+  }
+  return last;
+}
 
-export const groundCache = new Map<string, string>();
+const memory = new Map<string, string>();
+/** The hills if they are in memory. */
+export const hillsNow = (f: Frame, p: Palette) => memory.get(groundKey(f, p)) ?? null;
 
 const loadImage = (src: string) =>
   new Promise<HTMLImageElement | null>((res) => {
@@ -24,63 +54,110 @@ const loadImage = (src: string) =>
     i.src = src;
   });
 
-/** The frame's shaded terrain as a PNG data URL, or null with no tiles at all. */
-export async function drawGround(f: Frame, palette: Palette, { zoom: ZOOM, pxPerKm }: (typeof GROUNDS)[number]): Promise<string | null> {
-  const PX_PER_KM = 16 * f.halfWKm * f.halfHKm * pxPerKm ** 2 <= FINE_PX ? 2 * pxPerKm : pxPerKm;
-  const tiles = tilesFor(f, ZOOM);
-  const urls = await Promise.all(tiles.map((t) => api.terrainTile(ZOOM, t.x, t.y).catch(() => null)));
-  if (urls.every((u) => !u)) return null;
+export interface Hills {
+  /** a PNG data URL; null with no land, or no tiles */
+  url: string | null;
+  /** no tile was missing */
+  whole: boolean;
+}
+
+async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land): Promise<Hills> {
+  const perKm = HEIGHT_PX / (2 * f.halfHKm);
+  const h = HEIGHT_PX;
+  const w = HEIGHT_PX * WIDE;
+  const canvas = (cw: number, ch: number) => {
+    const c = document.createElement('canvas');
+    c.width = cw;
+    c.height = ch;
+    return c.getContext('2d', { willReadFrequently: true })!;
+  };
+  const g = canvas(w, h);
+  const coast = new Path2D(coastPath(land, f.site, f.halfWKm));
+  g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
+  g.fill(coast, 'evenodd');
+  const isLand = g.getImageData(0, 0, w, h).data;
+
+  // where each row and column falls in the tiles; tiles with no land are not asked for
+  const tiles = tilesFor(f, zoom);
   const x0 = Math.min(...tiles.map((t) => t.x));
   const y0 = Math.min(...tiles.map((t) => t.y));
-  const mw = (Math.max(...tiles.map((t) => t.x)) - x0 + 1) * TILE;
-  const mh = (Math.max(...tiles.map((t) => t.y)) - y0 + 1) * TILE;
-  const mosaic = document.createElement('canvas');
-  mosaic.width = mw;
-  mosaic.height = mh;
-  const mc = mosaic.getContext('2d', { willReadFrequently: true })!;
-  const images = await Promise.all(urls.map((u) => (u ? loadImage(u) : null)));
-  images.forEach((img, i) => img && mc.drawImage(img, (tiles[i].x - x0) * TILE, (tiles[i].y - y0) * TILE));
-  const px = mc.getImageData(0, 0, mw, mh).data;
+  const cols = Math.max(...tiles.map((t) => t.x)) - x0 + 1;
+  const rows = Math.max(...tiles.map((t) => t.y)) - y0 + 1;
+  const mx = Float64Array.from({ length: w }, (_, x) => mercator(fromKm(f.site, (x + 0.5) / perKm - f.halfWKm, 0)[0], 0, zoom)[0] - x0 * TILE);
+  const my = Float64Array.from({ length: h }, (_, y) => mercator(0, fromKm(f.site, 0, (y + 0.5) / perKm - f.halfHKm)[1], zoom)[1] - y0 * TILE);
+  const wanted = new Set<number>();
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor(my[y] / TILE) * cols;
+    for (let x = 0; x < w; x++) if (isLand[(y * w + x) * 4 + 3]) wanted.add(row + Math.floor(mx[x] / TILE));
+  }
+  if (!wanted.size) return { url: null, whole: true };
 
-  const w = Math.round(2 * f.halfWKm * PX_PER_KM);
-  const h = Math.round(2 * f.halfHKm * PX_PER_KM);
+  const mw = cols * TILE;
+  const mh = rows * TILE;
+  const mosaic = canvas(mw, mh);
+  const queue = [...wanted];
+  const round = 2 ** zoom;
+  let came = 0;
+  let missed = 0;
+  const fetchSome = async () => {
+    for (let k = queue.pop(); k !== undefined; k = queue.pop()) {
+      // no network: do not try the rest
+      if (!came && missed >= AT_ONCE) return;
+      const [tx, ty] = [k % cols, Math.floor(k / cols)];
+      // past the date line the tiles start again
+      const url = await api.terrainTile(zoom, (((x0 + tx) % round) + round) % round, y0 + ty).catch(() => null);
+      const img = url && (await loadImage(url));
+      if (!img) {
+        missed++;
+        continue;
+      }
+      mosaic.drawImage(img, tx * TILE, ty * TILE);
+      came++;
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, fetchSome));
+  if (!came) return { url: null, whole: false };
+  const px = mosaic.getImageData(0, 0, mw, mh).data;
+  // the sea floor is flat here, else a coast would be shaded as a cliff
   const at = (x: number, y: number) => {
     const k = (y * mw + x) * 4;
-    return x < 0 || y < 0 || x >= mw || y >= mh || px[k + 3] === 0 ? NaN : terrarium(px[k], px[k + 1], px[k + 2]);
+    return x < 0 || y < 0 || x >= mw || y >= mh || px[k + 3] === 0 ? NaN : Math.max(0, terrarium(px[k], px[k + 1], px[k + 2]));
   };
   const heights = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
+    const fy = my[y] - 0.5;
+    const iy = Math.floor(fy);
+    const ty = fy - iy;
     for (let x = 0; x < w; x++) {
-      const [lon, lat] = fromKm(f.site, (x + 0.5) / PX_PER_KM - f.halfWKm, (y + 0.5) / PX_PER_KM - f.halfHKm);
-      const [mx, my] = mercator(lon, lat, ZOOM);
       // between the four nearest heights; beside a missing tile, the nearest alone
-      const fx = mx - x0 * TILE - 0.5;
-      const fy = my - y0 * TILE - 0.5;
+      const fx = mx[x] - 0.5;
       const ix = Math.floor(fx);
-      const iy = Math.floor(fy);
-      const [tx, ty] = [fx - ix, fy - iy];
+      const tx = fx - ix;
       const v = (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
       heights[y * w + x] = Number.isNaN(v) ? at(Math.round(fx), Math.round(fy)) : v;
     }
   }
-  dropPuddles(heights, w, h, PUDDLE_KM2 * PX_PER_KM ** 2);
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  out.getContext('2d')!.putImageData(new ImageData(shade(heights, w, h, 1 / PX_PER_KM, palette), w, h), 0, 0);
-  return out.toDataURL('image/png');
+  g.resetTransform();
+  g.putImageData(new ImageData(shade(heights, w, h, 1 / perKm, p), w, h), 0, 0);
+  // cut to the coast here, once: a clip path would cost on every redraw of the map
+  g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
+  g.globalCompositeOperation = 'destination-in';
+  g.fill(coast, 'evenodd');
+  return { url: g.canvas.toDataURL('image/png'), whole: came === wanted.size };
 }
 
-/** The frame's ground from memory, the disk cache, or drawn and saved. */
-export async function loadGround(f: Frame, p: Palette, level: (typeof GROUNDS)[number]): Promise<string | null> {
+/** The frame's hills from memory, the disk, or drawn and saved. One with a tile missing is not kept, so it is tried again. */
+export async function loadHills(f: Frame, p: Palette, level: Level, land: Land): Promise<Hills> {
   const key = groundKey(f, p);
-  const cached = groundCache.get(key);
-  if (cached) return cached;
-  let url = await api.ground(key).catch(() => null);
-  if (!url) {
-    url = await drawGround(f, p, level);
-    if (url) api.saveGround(key, url).catch(() => {});
+  const kept = memory.get(key) ?? (await api.ground(key).catch(() => null));
+  if (kept) {
+    memory.set(key, kept);
+    return { url: kept, whole: true };
   }
-  if (url) groundCache.set(key, url);
-  return url;
+  const drawn = await draw(f, p, level, land);
+  if (drawn.url && drawn.whole) {
+    memory.set(key, drawn.url);
+    api.saveGround(key, drawn.url).catch(() => {});
+  }
+  return drawn;
 }

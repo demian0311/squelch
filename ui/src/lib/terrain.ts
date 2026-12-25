@@ -1,9 +1,9 @@
-// The local map's ground: shaded terrain from elevation tiles, plus state lines and highways, in km around the listener.
+// The local maps' hills, from elevation tiles, plus state lines and highways, in km around the listener.
 // Same flat projection as repeaterPoints: x east, y south, km.
 
 export const TILE = 256;
 // bump when the shading changes, so saved maps are drawn again
-const SHADE_VERSION = 3;
+const SHADE_VERSION = 4;
 const EARTH_KM = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -27,6 +27,20 @@ export function fromKm(s: Site, x: number, y: number): [number, number] {
   return [s.lon + x / kmPerLon(s), s.lat - y / KM_PER_LAT];
 }
 
+/** Degrees at the edges. */
+export interface Box {
+  north: number;
+  west: number;
+  south: number;
+  east: number;
+}
+/** What a view `halfW` km to each side of its middle covers, on a map in km from `s`. */
+export function viewBox(s: Site, v: { x: number; y: number; halfKm: number }, halfW: number): Box {
+  const [west, north] = fromKm(s, v.x - halfW, v.y - v.halfKm);
+  const [east, south] = fromKm(s, v.x + halfW, v.y + v.halfKm);
+  return { north, west, south, east };
+}
+
 /** Web Mercator pixel at zoom `z` (tile size 256). */
 export function mercator(lon: number, lat: number, z: number): [number, number] {
   const n = TILE * 2 ** z;
@@ -47,7 +61,7 @@ export function tilesFor(f: Frame, z: number): { x: number; y: number }[] {
 
 /** A file-name-safe key for a shaded map: place (to ~100 m), frame and colours. */
 export function groundKey(f: Frame, p: Palette): string {
-  const text = [...(p.water ? [p.water] : []), SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.plain, p.peak, p.shadow, p.light, p.shore ?? ''].join('|');
+  const text = [SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.shadow, p.light].join('|');
   // two FNV-1a passes with different seeds: 64 bits, as hex
   const fnv = (seed: number) => {
     let h = seed;
@@ -61,38 +75,10 @@ export function groundKey(f: Frame, p: Palette): string {
 export const terrarium = (r: number, g: number, b: number) => r * 256 + g + b / 256 - 32768;
 
 export interface Palette {
-  /** low flat ground */
-  plain: string;
-  /** high ground */
-  peak: string;
   /** slopes facing away from the light */
   shadow: string;
   /** slopes facing the light */
   light: string;
-  /** sea and lakes, flat; without it they shade like land */
-  water?: string;
-  /** land that touches water */
-  shore?: string;
-}
-
-/** Turns water of fewer than `least` joined pixels into land, in place: a height or two of 0 m on a low coast is no lake. */
-export function dropPuddles(heights: Float32Array, w: number, h: number, least: number) {
-  const seen = new Uint8Array(w * h);
-  for (let start = 0; start < heights.length; start++) {
-    if (seen[start] || !(heights[start] <= 0)) continue;
-    const pool = [start];
-    seen[start] = 1;
-    for (let k = 0; k < pool.length; k++) {
-      const i = pool[k];
-      const x = i % w;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (j >= 0 && j < heights.length && !seen[j] && heights[j] <= 0) {
-          seen[j] = 1;
-          pool.push(j);
-        }
-    }
-    if (pool.length < least) for (const i of pool) heights[i] = 0.1;
-  }
 }
 
 function rgb(hex: string): [number, number, number] {
@@ -105,18 +91,13 @@ const AZIMUTH = rad(315);
 const ALTITUDE = rad(45);
 const EXAGGERATION = 2.2;
 const LIGHT = [Math.sin(AZIMUTH) * Math.cos(ALTITUDE), Math.cos(AZIMUTH) * Math.cos(ALTITUDE), Math.sin(ALTITUDE)];
-// heights that map to `plain` and `peak`
-const LOW_M = 1200;
-const HIGH_M = 4200;
 
 /**
- * Shaded relief for a `w` × `h` grid of heights in metres, `kmPerPx` apart. NaN heights (no tile) come out transparent.
- * Returns RGBA bytes.
+ * Shaded relief for a `w` × `h` grid of heights in metres, `kmPerPx` apart, to lay over land of one colour.
+ * Flat ground, and NaN heights (sea, no tile), come out transparent; the steeper the slope, the less so. Returns RGBA bytes.
  */
 export function shade(heights: Float32Array, w: number, h: number, kmPerPx: number, p: Palette): Uint8ClampedArray<ArrayBuffer> {
-  const [plain, peak, dark, lite] = [p.plain, p.peak, p.shadow, p.light].map(rgb);
-  const water = p.water ? rgb(p.water) : null;
-  const shore = water && p.shore ? rgb(p.shore) : null;
+  const [dark, lite] = [rgb(p.shadow), rgb(p.light)];
   const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
   const step = kmPerPx * 1000;
   const flat = Math.sin(ALTITUDE);
@@ -125,30 +106,17 @@ export function shade(heights: Float32Array, w: number, h: number, kmPerPx: numb
       const i = y * w + x;
       const e = heights[i];
       if (Number.isNaN(e)) continue;
-      if (water && e <= 0) {
-        out.set([water[0], water[1], water[2], 255], i * 4);
-        continue;
-      }
       const at = (xx: number, yy: number) => {
         const v = heights[Math.min(h - 1, Math.max(0, yy)) * w + Math.min(w - 1, Math.max(0, xx))];
         return Number.isNaN(v) ? e : v;
       };
-      if (shore && (at(x + 1, y) <= 0 || at(x - 1, y) <= 0 || at(x, y + 1) <= 0 || at(x, y - 1) <= 0)) {
-        out.set([shore[0], shore[1], shore[2], 255], i * 4);
-        continue;
-      }
       const dzdx = ((at(x + 1, y) - at(x - 1, y)) / (2 * step)) * EXAGGERATION;
       const dzdy = ((at(x, y + 1) - at(x, y - 1)) / (2 * step)) * EXAGGERATION;
       // surface normal (east, north, up) against the light; the grid's y runs south
       const lit = Math.max(0, (-dzdx * LIGHT[0] + dzdy * LIGHT[1] + LIGHT[2]) / Math.hypot(dzdx, dzdy, 1));
-      const t = Math.min(1, Math.max(0, (e - LOW_M) / (HIGH_M - LOW_M)));
-      // flat ground keeps the ground colour; lit slopes lighten, shaded ones darken
       const d = (lit - flat) / flat;
-      for (let j = 0; j < 3; j++) {
-        const g = plain[j] + (peak[j] - plain[j]) * t;
-        out[i * 4 + j] = d > 0 ? g + (lite[j] - g) * Math.min(1, d * 1.6) * 0.55 : g + (dark[j] - g) * Math.min(1, -d * 1.6) * 0.9;
-      }
-      out[i * 4 + 3] = 255;
+      const c = d > 0 ? lite : dark;
+      out.set([c[0], c[1], c[2], 255 * Math.min(1, Math.abs(d) * 1.6) * (d > 0 ? 0.55 : 0.9)], i * 4);
     }
   }
   return out;

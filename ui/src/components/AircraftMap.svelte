@@ -5,15 +5,13 @@
   import { untrack } from 'svelte';
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import MapGround from './MapGround.svelte';
   import MapZoom from './MapZoom.svelte';
-  import { type Land, loadLand, world } from '../lib/world';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
-  import { coastPath } from '../lib/coast';
-  import { GROUNDS, loadGround } from '../lib/ground';
-  import { linePaths, toKm, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
+  import { linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
     planes: MapPlane[];
@@ -131,30 +129,12 @@
       user = clampView({ x: user.x + x, y: user.y + y, halfKm: user.halfKm }, LIMITS);
     });
   });
-  // wider than tall, like the repeater map's, so a wide panel has ground to its edges; the smallest ground the view fits in
-  const GROUND_RATIO = 8 / 3;
-  let need = $derived(Math.max(Math.abs(view.y) + halfKm, (Math.abs(view.x) + halfW) / GROUND_RATIO));
-  let level = $derived(GROUNDS.find((l) => l.halfHKm >= need) ?? GROUNDS[GROUNDS.length - 1]);
-  let groundFrame = $derived<Frame>({ site: { lat, lon }, halfWKm: level.halfHKm * GROUND_RATIO, halfHKm: level.halfHKm });
-  let paths = $derived(lines ? linePaths(lines, groundFrame) : null);
-  // the world's coast, the same as the Ships map's
-  const LAND_PAST = 1.5;
-  let land = $state.raw<Land | null>(world.land);
-  $effect(() => {
-    if (!land) loadLand().then((l) => (land = l));
-  });
-  let landPath = $derived(land ? coastPath(land, { lat, lon }, LIMITS.widestKm * GROUND_RATIO * LAND_PAST) : '');
-  let ground = $state<{ url: string; frame: Frame } | null>(null);
-  let attrib = $derived(`${ground ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
-  $effect(() => {
-    if (!palette) return;
-    const f = groundFrame;
-    let stale = false;
-    loadGround(f, { ...palette }, level).then((url) => {
-      if (!stale && url) ground = { url, frame: f };
-    });
-    return () => (stale = true);
-  });
+  /** how far the state lines and roads go, and the land, whose edge must stay out of view */
+  const LINES_KM = 800;
+  const LAND_KM = 3200;
+  let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
+  let hills = $state(false);
+  let attrib = $derived(`${hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
 </script>
 
 <script lang="ts" module>
@@ -184,11 +164,7 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.plane')) onclear?.(); })}
 >
-  <!-- under the shaded ground: seen past its edge, and alone while there are no tiles -->
-  {#if landPath}<path d={landPath} class="land" />{/if}
-  {#if ground}
-    <image href={ground.url} x={-ground.frame.halfWKm} y={-ground.frame.halfHKm} width={2 * ground.frame.halfWKm} height={2 * ground.frame.halfHKm} preserveAspectRatio="none" />
-  {/if}
+  <MapGround {lat} {lon} reach={LAND_KM} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills />
   {#if paths}
     {#if palette}<path d={paths.minor} class="road minor" />{/if}
     <path d={paths.major} class="road" />
@@ -266,15 +242,6 @@
   }
   svg.dragging {
     cursor: grabbing;
-  }
-  .land {
-    fill: var(--map-land);
-    fill-rule: evenodd;
-    stroke: var(--map-shore);
-    stroke-width: 1.2;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
   }
   /* a dark edge, so a coloured line reads on land and on water */
   .casing {

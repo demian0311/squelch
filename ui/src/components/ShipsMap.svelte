@@ -9,19 +9,17 @@
   import { untrack } from 'svelte';
   import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
-  import { coastPath } from '../lib/coast';
-  import { CLOSE_HALF_KM, Harbours, holds, RETRY_MS, type Box, type Piece } from '../lib/harbour';
+  import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Piece } from '../lib/harbour';
   import type { Taken } from '../lib/places';
   import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
-  import { kmBetween } from '../lib/repeaters';
   import { ports } from '../lib/ports.svelte';
-  import { fromKm, toKm, type Site } from '../lib/terrain';
+  import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
   import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
-  import { type Land, loadLand, world } from '../lib/world';
   import MapCredit from './MapCredit.svelte';
+  import MapGround from './MapGround.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
 
@@ -30,13 +28,15 @@
     /** the ship you are on: the map centres on it and draws rings round it */
     own: Ship | null;
     site: Site | null;
+    /** shades the hills */
+    palette: Palette;
     /** MMSI of the picked ship */
     picked: number | null;
     onPick: (mmsi: number) => void;
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, own, site, picked, onPick, onClear }: Props = $props();
+  let { ships, own, site, palette, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
@@ -45,9 +45,7 @@
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
   const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 800 };
-  /** land is drawn again only once the centre has moved this far from where it was projected */
-  const LAND_DRIFT_KM = 25;
-  const LAND_CLIP_KM = LIMITS.widestKm * 2 + LAND_DRIFT_KM * 2;
+  const LAND_KM = LIMITS.widestKm * 2;
   let box = $state<DOMRectReadOnly | undefined>();
 
   // ---- the centre: your ship, else your site when ships are near it, else the middle of the ships ----
@@ -163,7 +161,8 @@
   let middle = $derived({ lat: (viewBox.north + viewBox.south) / 2, lon: (viewBox.west + viewBox.east) / 2 });
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
-  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : 'Natural Earth');
+  let hills = $state(false);
+  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : `${hills ? 'Terrain: USGS · ' : ''}Natural Earth`);
   let creditPx = $state(0);
   // the note's own button: it saves the ports where the map lacks one
   let saving = $state<'' | 'busy' | 'failed'>('');
@@ -176,23 +175,6 @@
     const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
     return `translate(${x} ${y}) scale(${(x2 - x) / p.units} ${(y2 - y) / p.units})`;
   }
-
-  // ---- land farther out: Natural Earth 10 m, the finest there is; loaded on first use ----
-  let landShape = $state.raw<Land | null>(world.land);
-  $effect(() => {
-    if (!landShape) loadLand().then((l) => (landShape = l));
-  });
-  let anchor = $state.raw<Site | null>(null);
-  $effect(() => {
-    const c = { lat, lon };
-    const a = anchor;
-    if (!a || kmBetween(a, c) > LAND_DRIFT_KM) anchor = c;
-  });
-  let landPath = $derived.by(() => {
-    if (!landShape || !anchor) return '';
-    return coastPath(landShape, anchor, LAND_CLIP_KM);
-  });
-  let landAt = $derived(anchor ? toKm({ lat, lon }, anchor.lon, anchor.lat) : [0, 0]);
 
   // ---- names of seas, nations and islands: ships and their names have the room first ----
   let taken = $derived.by(() => {
@@ -266,7 +248,8 @@
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.ship')) onClear?.(); })}
 >
   <g transform="rotate({-up})">
-    {#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
+    <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
+    <MapGround {lat} {lon} reach={LAND_KM} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills />
     {@render ground(tiles)}
     {@render ground(saved)}
   </g>
@@ -338,19 +321,6 @@
   }
   svg.dragging {
     cursor: grabbing;
-  }
-  .land {
-    fill: var(--map-land);
-    fill-rule: evenodd;
-    stroke: var(--map-shore);
-    stroke-width: 1.2;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-  }
-  /* close in without a harbour map: too coarse to trust, so it stays faint */
-  .land.rough {
-    fill-opacity: 0.35;
-    stroke-dasharray: 3 4;
   }
   .earth {
     fill: var(--map-land);

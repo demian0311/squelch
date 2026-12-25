@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaName, terrainColours, waterfallStops } from './theme';
+import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaName, terrainColours, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -75,10 +75,12 @@ describe('chartColours', () => {
 });
 
 describe('terrainColours', () => {
-  it('has the land, water and shore of the other maps, at any height', () => {
+  it('darkens the slopes away from the light and lightens the others', () => {
     for (const x of [t, LIGHT]) {
-      const { land, water, shore } = chartColours(x);
-      expect(terrainColours(x)).toMatchObject({ plain: land, peak: land, water, shore });
+      const { land } = chartColours(x);
+      const { shadow, light } = terrainColours(x);
+      expect(luminance(shadow)).toBeLessThan(luminance(land));
+      expect(luminance(light)).toBeGreaterThan(luminance(land));
     }
   });
 });

@@ -1,14 +1,8 @@
 // The detailed ground of the Ships map: shoreline, piers and main roads, as SVG paths in boxes placed by latitude and
 // longitude. Two sources give the same `Piece`: the ports a user downloads in Settings
 // (`data/harbours.json`, written by `ui/scripts/harbours.py`) and OpenFreeMap vector tiles that the app fetches once and keeps.
-import { mercator, TILE, type Site } from './terrain';
+import { mercator, TILE, type Box, type Site } from './terrain';
 
-export interface Box {
-  north: number;
-  west: number;
-  south: number;
-  east: number;
-}
 /** Paths run 0..`units` from the box's north-west corner, y down. Water lies over land. */
 export interface Piece extends Box {
   id: string;

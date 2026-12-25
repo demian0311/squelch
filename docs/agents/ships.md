@@ -102,6 +102,7 @@
 - OpenFreeMap's terms (read 2026-12-22): no bulk collecting, 4 requests at once, own User-Agent. So its tiles are never bundled.
 - After a failed connection no tile is asked for during `QUIET_FOR`; a wifi login page is refused (`is_tile`, `address_in`).
 - Close in with neither port nor tile, the coastline is faint and dashed and the map says so (`rough`).
+- Hills since 2026-12-25 (#118): the shared ground in `ui.md`.
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
 - `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
 - The line ahead is 2 minutes close in (`aheadMinutes`), else 10.

@@ -2726,7 +2726,7 @@
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />

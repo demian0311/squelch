@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import file from '../../../data/harbours.json?raw';
-import { decodeTile, Harbours, holds, portsIn, readPorts, RETRY_MS, tileBox, tilesIn, tileZoom, type Box } from './harbour';
+import { decodeTile, Harbours, holds, portsIn, readPorts, RETRY_MS, tileBox, tilesIn, tileZoom } from './harbour';
+import type { Box } from './terrain';
 
 const box = (lat: number, lon: number, half = 0.01): Box => ({ north: lat + half, south: lat - half, west: lon - half, east: lon + half });
 const PORTS = readPorts(file);

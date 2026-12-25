@@ -8,7 +8,7 @@
   import { shortAgo } from '../lib/repscreen';
   import { flagOf, infoFacts, isStation, kindWord, MIN_MOVING_KN, ownShip, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
-  import type { Site } from '../lib/terrain';
+  import type { Palette, Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
   import MapSplit from './MapSplit.svelte';
   import MiniWaterfall from './MiniWaterfall.svelte';
@@ -28,6 +28,7 @@
     onLand: boolean;
     onOnLand: (on: boolean) => void;
     site: Site | null;
+    palette: Palette;
     /** Unix seconds */
     now: number;
     /** the rows' share of the width, App's own panel share: the map is the waterfall's place */
@@ -40,7 +41,7 @@
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, palette, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -246,7 +247,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap {ships} {own} {site} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}

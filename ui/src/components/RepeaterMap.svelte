@@ -7,11 +7,10 @@
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
   import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
-  import { coastPath } from '../lib/coast';
-  import { type Land, loadLand } from '../lib/world';
+  import MapGround from './MapGround.svelte';
   import MapZoom from './MapZoom.svelte';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
-  import { groundKey, linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
+  import { linePaths, viewBox, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
     points: RepeaterPoint[];
@@ -54,7 +53,7 @@
   const RIM_ATTRIB_PX = 200;
   const RIM_ZOOM_PX = [48, 84];
 
-  // the ground is drawn once for the widest view, wider than tall so a wide panel has ground to its edges
+  // lines and land are drawn once for the widest view, wider than tall so a wide panel has them to its edges
   const WIDTH_RATIO = 8 / 3;
   const DISTANCES_KM = [2, 5, 10, 25, 50, 100];
   // dots and words keep their size on screen whatever the panel's
@@ -70,7 +69,6 @@
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let distanceKm = $derived(DISTANCES_KM.filter((d) => d <= halfKm * 0.9).at(-1) ?? DISTANCES_KM[0]);
   let nearest = $derived(halfKm <= limits.nearestKm * 1.01);
-  const level = GROUNDS[0];
   let frame = $derived<Frame>({ site: { lat: site.lat, lon: site.lon }, halfWKm: limits.widestKm * WIDTH_RATIO, halfHKm: limits.widestKm });
 
   // state lines and highways ship with the app; loaded on first use, then kept
@@ -80,33 +78,7 @@
     if (!lines) loadLines().then((l) => (lines = l));
   });
 
-  // shaded terrain: best effort. Memory, then the disk cache, then drawn from tiles and saved; without tiles the lines draw alone
-  // until there is terrain, the world's coast as the Ships map draws it
-  let land = $state.raw<Land | null>(null);
-  let landPath = $derived(land ? coastPath(land, frame.site, frame.halfWKm) : '');
-  let ground = $state<{ url: string; frame: Frame } | null>(null);
-  $effect(() => {
-    const f = frame;
-    const p = { ...palette };
-    const key = groundKey(f, p);
-    let stale = false;
-    const cached = groundCache.get(key);
-    const old = untrack(() => ground);
-    if (cached) ground = { url: cached, frame: f };
-    else if (old && (old.frame.site.lat !== f.site.lat || old.frame.site.lon !== f.site.lon)) ground = null;
-    if (!cached)
-      (async () => {
-        let url = await api.ground(key).catch(() => null);
-        if (!url) {
-          loadLand().then((l) => (land = l));
-          url = await drawGround(f, p, level);
-          if (url) api.saveGround(key, url).catch(() => {});
-        }
-        if (url) groundCache.set(key, url);
-        if (!stale && url) ground = { url, frame: f };
-      })();
-    return () => (stale = true);
-  });
+  let hills = $state(false);
 
   // what the view leaves on screen, with a margin so a badge near the edge still forms
   let inView = $derived.by(() => {
@@ -215,9 +187,7 @@
 </script>
 
 <script lang="ts" module>
-  import * as api from '../lib/api';
   import type { Lines as L } from '../lib/terrain';
-  import { GROUNDS, drawGround, groundCache } from '../lib/ground';
 
   let cachedLines: L | null = null;
   async function loadLines(): Promise<L> {
@@ -244,10 +214,7 @@
   ondblclick={g.ondblclick}
   onclick={fold}
 >
-  {#if landPath && !ground}<path d={landPath} class="land" />{/if}
-  {#if ground}
-    <image href={ground.url} x={-ground.frame.halfWKm} y={-ground.frame.halfHKm} width={2 * ground.frame.halfWKm} height={2 * ground.frame.halfHKm} preserveAspectRatio="none" />
-  {/if}
+  <MapGround lat={site.lat} lon={site.lon} reach={frame.halfWKm} box={viewBox(site, view, halfW)} {palette} bind:hills />
   {#if paths}
     <path d={paths.minor} class="road minor" />
     <path d={paths.major} class="road major" />
@@ -325,7 +292,7 @@
 {/if}
 <MapZoom {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
-<span class="attrib">{ground ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>
+<span class="attrib">{hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>
 
 <style>
   svg {
@@ -339,15 +306,6 @@
   }
   svg.dragging {
     cursor: grabbing;
-  }
-  .land {
-    fill: var(--map-land);
-    fill-rule: evenodd;
-    stroke: var(--map-shore);
-    stroke-width: 1.2;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
   }
   /* a dark edge, so a coloured line reads on land and on water */
   .casing {

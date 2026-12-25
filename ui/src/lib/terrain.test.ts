@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { dropPuddles, fromKm, groundKey, linePaths, mercator, shade, terrarium, tilesFor, toKm } from './terrain';
+import { fromKm, groundKey, linePaths, mercator, shade, terrarium, tilesFor, toKm } from './terrain';
 
 const boulder = { lat: 40.015, lon: -105.27 };
-const palette = { plain: '#202833', peak: '#404850', shadow: '#0c1014', light: '#9aa5b1' };
+const palette = { shadow: '#0c1014', light: '#9aa5b1' };
 
 describe('terrain', () => {
   it('decodes terrarium heights', () => {
@@ -30,37 +30,20 @@ describe('terrain', () => {
     expect(tiles.length).toBeLessThanOrEqual(12);
   });
 
-  it('leaves flat ground the plain colour and missing ground transparent', () => {
-    const h = new Float32Array([1000, 1000, 1000, 1000, 1000, 1000, NaN, 1000, 1000]);
-    const px = shade(h, 3, 3, 0.5, palette);
-    expect(Array.from(shade(new Float32Array(9).fill(-5), 3, 3, 0.5, { ...palette, water: '#102030' }).slice(16, 20))).toEqual([16, 32, 48, 255]);
-    expect([...px.slice(16, 20)]).toEqual([0x20, 0x28, 0x33, 255]);
-    expect(px[6 * 4 + 3]).toBe(0);
-  });
-
-  it('draws a shoreline on the land side only', () => {
-    const h = new Float32Array([-5, 100, 100, -5, 100, 100, -5, 100, 100]);
-    const px = shade(h, 3, 3, 0.5, { ...palette, water: '#102030', shore: '#405060' });
-    expect([...px.slice(12, 15)]).toEqual([16, 32, 48]);
-    expect([...px.slice(16, 19)]).toEqual([64, 80, 96]);
-    expect([...px.slice(20, 23)]).toEqual([0x20, 0x28, 0x33]);
-  });
-
-  it('drops puddles and keeps lakes', () => {
-    const h = new Float32Array([0, 5, 5, 5, 5, -1, NaN, 5, -1]);
-    dropPuddles(h, 3, 3, 2);
-    expect(h[0]).toBeGreaterThan(0);
-    expect([h[5], h[8]]).toEqual([-1, -1]);
-    expect(h[6]).toBeNaN();
+  it('leaves flat ground, sea and missing ground clear', () => {
+    const px = shade(new Float32Array([1000, 1000, 1000, 1000, 1000, 1000, NaN, 1000, 1000]), 3, 3, 0.5, palette);
+    expect(px.filter((_, i) => i % 4 === 3 && px[i] > 0).length).toBe(0);
   });
 
   it('lights slopes facing north-west and darkens the others', () => {
     // rises to the south-east, so the slope faces north-west, into the light
     const h = new Float32Array(9).map((_, i) => 1000 + ((i % 3) + Math.floor(i / 3)) * 40);
-    const facing = shade(h, 3, 3, 0.5, palette)[16];
-    const away = shade(h.map((v) => 2000 - v), 3, 3, 0.5, palette)[16];
-    expect(facing).toBeGreaterThan(0x20);
-    expect(away).toBeLessThan(0x20);
+    const facing = shade(h, 3, 3, 0.5, palette).slice(16, 20);
+    const away = shade(h.map((v) => 2000 - v), 3, 3, 0.5, palette).slice(16, 20);
+    expect([...facing.slice(0, 3)]).toEqual([0x9a, 0xa5, 0xb1]);
+    expect([...away.slice(0, 3)]).toEqual([0x0c, 0x10, 0x14]);
+    expect(facing[3]).toBeGreaterThan(0);
+    expect(away[3]).toBeGreaterThan(0);
   });
 
   it('keeps only lines that cross the frame', () => {
@@ -83,6 +66,6 @@ describe('terrain', () => {
     expect(k).toMatch(/^[0-9a-f]{16}$/);
     expect(groundKey({ ...f }, { ...palette })).toBe(k);
     expect(groundKey({ ...f, site: { lat: 40.1, lon: -105.27 } }, palette)).not.toBe(k);
-    expect(groundKey(f, { ...palette, plain: '#000000' })).not.toBe(k);
+    expect(groundKey(f, { ...palette, shadow: '#000000' })).not.toBe(k);
   });
 });

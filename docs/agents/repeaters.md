@@ -35,7 +35,7 @@
   - Mockup: https://claude.ai/artifact/Bmog3a1zUaTi4hgwNPTaBX.
   - It reads `repeaters_map` (`within` `MAP_KM`, every repeater on a shared frequency; fetched the first time a band with a map opens, kept until the location or file changes), not the channel plan's nearest-per-frequency `repeaters`, so far repeaters have no channel name.
   - Only imported states draw; a band with none near says so in the panel.
-  - The map's ground: `crates/radio/src/terrain.rs` fetches AWS Terrain Tiles (terrarium PNG, zoom 8, no key) with curl into `~/.cache/squelch/terrain/` (`terrain_tile` command);
-  - `lib/terrain.ts` shades them in the chart colours of `ui.md` (`GROUNDS`: one image per stop, zoom 8/7/6) and the result is saved in `~/.cache/squelch/ground/` under `groundKey` (`ground` / `save_ground`). Until it is there the world coast shows instead.
+  - Every local map's hills: `crates/radio/src/terrain.rs` fetches AWS Terrain Tiles (terrarium PNG, no key) with curl into `~/.cache/squelch/terrain/` (`terrain_tile` command);
+  - `lib/ground.ts` shades them over the coastline (`ui.md`) and the result is saved in `~/.cache/squelch/ground/` under `groundKey` (`ground` / `save_ground`). Until it is there the land is flat.
   - Both caches prune least-recently-used past `MAX_TILES` / `MAX_GROUNDS` and anything unused for `MAX_AGE`. Best effort: no tiles, no shading.
   - State lines and highways are bundled in `lib/maplines.json`, written by `python3 -I ui/scripts/maplines.py` (us-atlas states + Natural Earth roads).

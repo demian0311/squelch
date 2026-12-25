@@ -33,6 +33,7 @@
   {#if open}
     <div class="panel" role="group" aria-label="Map sources">
       <div class="from">Zoomed out<small>Natural Earth and Wikidata, inside the app</small></div>
+      <div class="from">Hills<small>USGS and others, fetched as you look, then kept</small></div>
       <div class="from">Close in<small>OpenStreetMap, fetched as you look, then kept</small></div>
       <HarbourPorts />
     </div>
