@@ -185,7 +185,7 @@
       {/each}
     </g>
   {/each}
-  {#each pins as p (`${p.x},${p.y}`)}
+  {#each pins as p}
     <circle cx={p.x} cy={p.y} r={4 * kmPerPx} class="pin" />
   {/each}
   {#each airports as a (a.id)}

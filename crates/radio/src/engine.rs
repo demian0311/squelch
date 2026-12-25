@@ -20,7 +20,9 @@ use crate::spectrum::{Floor, Spectrum};
 use crate::sonde::{all_decoders, Scanner, Sonde};
 use crate::squelch::Squelch;
 use serde::Serialize;
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -167,6 +169,8 @@ pub struct Status {
 pub struct Engine {
     tx: Sender<Command>,
     handle: Option<JoinHandle<()>>,
+    /// See `remember`.
+    told: Arc<Mutex<Vec<Command>>>,
 }
 
 /// Stands in between a dongle that died and the next one that opens.
@@ -215,28 +219,79 @@ impl Engine {
         on_row: impl Fn(Row) + Send + 'static,
         on_status: impl Fn(Status) + Send + 'static,
     ) -> Self {
-        Self::start_into(None, source, simulated_because, on_row, on_status)
+        Self::start_with(None, move || (source, simulated_because), on_row, on_status)
     }
 
-    /// As `start`, with the sound handed to `sound` in place of this computer's speaker.
-    pub fn start_into(
+    /// `open` runs on the radio thread, so a slow dongle or an earlier engine still closing its files holds up nobody
+    /// else. If the receiver fails on an internal error it is started again with `open_source` and what it was last told.
+    pub fn start_with(
         sound: Option<Sound>,
-        source: Box<dyn IqSource>,
-        simulated_because: Option<String>,
+        open: impl FnOnce() -> (Box<dyn IqSource>, Option<String>) + Send + 'static,
         on_row: impl Fn(Row) + Send + 'static,
         on_status: impl Fn(Status) + Send + 'static,
     ) -> Self {
         let (tx, rx) = channel();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let again = told.clone();
         let handle = std::thread::Builder::new()
             .name("radio".into())
-            .spawn(move || run(sound, source, simulated_because, rx, on_row, on_status))
+            .spawn(move || {
+                let mut open = Some(open);
+                let mut fails = 0u32;
+                loop {
+                    let began = Instant::now();
+                    let failed = catch_unwind(AssertUnwindSafe(|| {
+                        let (src, why) = match open.take() {
+                            Some(open) => open(),
+                            None => Self::open_source(),
+                        };
+                        let first = if fails == 0 { Vec::new() } else { locked(&again).clone() };
+                        run(&sound, src, why, first, fails > 0, &rx, &on_row, &on_status)
+                    }));
+                    if failed.is_ok() {
+                        return;
+                    }
+                    fails = if began.elapsed() > STEADY { 1 } else { fails + 1 };
+                    let wait = Duration::from_secs(1 << fails.min(5));
+                    eprintln!("the receiver failed; starting it again in {} s", wait.as_secs());
+                    let until = Instant::now() + wait;
+                    // what is asked for meanwhile is in `told`
+                    loop {
+                        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                            Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                            Ok(_) => {}
+                            Err(RecvTimeoutError::Timeout) => break,
+                        }
+                    }
+                }
+            })
             .expect("spawn radio thread");
-        Engine { tx, handle: Some(handle) }
+        Engine { tx, handle: Some(handle), told }
     }
 
     pub fn send(&self, cmd: Command) {
+        remember(&mut locked(&self.told), &cmd);
         let _ = self.tx.send(cmd);
     }
+}
+
+/// A receiver that ran this long was working, so its next failure is a new one.
+const STEADY: Duration = Duration::from_secs(60);
+/// How long the page shows that the receiver was started again.
+const TELL_RESTART: Duration = Duration::from_secs(30);
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Keeps the last of each kind of command, in the order they came, to say again to a receiver that is started again.
+/// One-time actions are left out: a recording cut off by a failure does not begin again by itself.
+fn remember(told: &mut Vec<Command>, cmd: &Command) {
+    if matches!(cmd, Command::Stop | Command::Record(_) | Command::Play(_) | Command::PlayPause(_) | Command::PlaySeek(_)) {
+        return;
+    }
+    told.retain(|c| std::mem::discriminant(c) != std::mem::discriminant(cmd));
+    told.push(cmd.clone());
 }
 
 impl Drop for Engine {
@@ -244,6 +299,60 @@ impl Drop for Engine {
         let _ = self.tx.send(Command::Stop);
         if let Some(h) = self.handle.take() {
             let _ = h.join();
+        }
+    }
+}
+
+/// Where the sound goes: a tap the caller gave, or this computer's speaker, opened again when its device goes away.
+struct Output<'a> {
+    tap: Option<&'a Sound>,
+    speaker: Option<AudioOut>,
+    tried: Instant,
+    error: Option<String>,
+}
+
+/// Between tries to open a speaker.
+const SPEAKER_RETRY: Duration = Duration::from_secs(5);
+
+impl<'a> Output<'a> {
+    fn new(tap: Option<&'a Sound>) -> Self {
+        let mut o = Output { tap, speaker: None, tried: Instant::now(), error: None };
+        o.open();
+        o
+    }
+
+    fn open(&mut self) {
+        if self.tap.is_some() {
+            return;
+        }
+        self.tried = Instant::now();
+        // the old one lets go of its device first
+        self.speaker = None;
+        (self.speaker, self.error) = match AudioOut::open() {
+            Ok(a) => (Some(a), None),
+            Err(e) => (None, Some(format!("no audio: {e}"))),
+        };
+    }
+
+    fn check(&mut self) {
+        if self.speaker.as_ref().is_none_or(AudioOut::lost) && self.tried.elapsed() > SPEAKER_RETRY {
+            self.open();
+        }
+    }
+
+    fn push(&self, samples: &[f32], volume: f32) {
+        match (self.tap, &self.speaker) {
+            (Some(t), _) => t.push(samples, volume),
+            (None, Some(a)) => a.push(samples, volume),
+            _ => {}
+        }
+    }
+
+    fn clear(&self) {
+        match (self.tap, &self.speaker) {
+            (Some(t), _) => t.clear(),
+            (None, Some(a)) => a.clear(),
+            _ => {}
         }
     }
 }
@@ -298,11 +407,14 @@ impl Turns {
     }
 }
 
+/// `first` is carried out before anything from `rx`; `restarted` says an earlier run failed.
 fn run(
-    sound: Option<Sound>,
+    sound: &Option<Sound>,
     mut src: Box<dyn IqSource>,
     simulated_because: Option<String>,
-    rx: Receiver<Command>,
+    first: Vec<Command>,
+    restarted: bool,
+    rx: &Receiver<Command>,
     on_row: impl Fn(Row),
     on_status: impl Fn(Status),
 ) {
@@ -323,15 +435,13 @@ fn run(
     let mut gain: Option<Gain> = None;
     let _ = src.set_center(center as u32);
 
-    let audio = match sound {
-        Some(tap) => Some(tap),
-        None => match AudioOut::open() {
-            Ok(a) => Some(Sound::Speaker(a)),
-            Err(e) => {
-                error = Some(format!("no audio: {e}"));
-                None
-            }
-        },
+    let mut audio = Output::new(sound.as_ref());
+    let mut first = first.into_iter();
+    let began = Instant::now();
+    // what the page is told is wrong
+    let wrong = |error: &Option<String>, audio: &Output| {
+        let again = || (restarted && began.elapsed() < TELL_RESTART).then(|| "the receiver failed and was started again".to_string());
+        error.clone().or_else(again).or_else(|| audio.error.clone())
     };
     let mut demod = Demodulator::new(mode, rate);
     let mut mixer = Mixer::new(tuned - center, rate as f64);
@@ -397,7 +507,7 @@ fn run(
 
     loop {
         loop {
-            match rx.try_recv() {
+            match first.next().map_or_else(|| rx.try_recv(), Ok) {
                 Ok(Command::Stop) | Err(TryRecvError::Disconnected) => return,
                 Ok(Command::Tune { center_hz, tuned_hz }) => {
                     // while the two aircraft jobs take turns, the turns say where the dongle sits
@@ -441,9 +551,7 @@ fn run(
                             h.set_offset(tuned - center);
                         }
                     } else {
-                        if let Some(a) = &audio {
-                            a.clear();
-                        }
+                        audio.clear();
                         snr = 0.0;
                         squelch.reset();
                         if let Some(r) = &mut demod.rds {
@@ -555,6 +663,7 @@ fn run(
                     }
                 }
                 Ok(Command::BandLook(ranges)) => {
+                    let ranges = ranges.and_then(crate::look::tidy);
                     if look.as_ref().map(BandLook::ranges) != ranges.as_deref() {
                         if look.as_mut().is_some_and(BandLook::abort) {
                             if let Err(e) = src.set_center(center as u32) {
@@ -633,9 +742,7 @@ fn run(
                     player = None;
                     opening = path.map(Opening::start);
                     play_frac = 0.0;
-                    if let Some(a) = &audio {
-                        a.clear();
-                    }
+                    audio.clear();
                 }
                 Ok(Command::PlayPause(paused)) => {
                     if let Some(o) = &mut opening {
@@ -644,8 +751,8 @@ fn run(
                     if let Some(p) = &mut player {
                         p.paused = paused;
                     }
-                    if let (true, Some(a)) = (paused, &audio) {
-                        a.clear();
+                    if paused {
+                        audio.clear();
                     }
                 }
                 Ok(Command::PlaySeek(secs)) => {
@@ -656,15 +763,13 @@ fn run(
                         if let Err(e) = p.seek(secs) {
                             error = Some(format!("seeking: {e:#}"));
                         }
-                        if let Some(a) = &audio {
-                            a.clear();
-                        }
+                        audio.clear();
                     }
                 }
                 Ok(Command::SetPlaying(p)) => {
                     playing = p;
-                    if let (false, Some(a)) = (p, &audio) {
-                        a.clear();
+                    if !p {
+                        audio.clear();
                     }
                 }
                 Err(TryRecvError::Empty) => break,
@@ -686,7 +791,7 @@ fn run(
                 if let Some(l) = &mut look {
                     l.abort();
                 }
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &wrong(&error, &audio), rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, 0.0, squelch_db, squelch.is_open(), &scanner, None, &adsb, &[], hd_sidebands, None, None, None, None, None, None, None, None, None, None, None, ppm, crystal, player.as_ref().map(Player::info));
                 std::thread::sleep(Duration::from_millis(500));
                 // a sleep or a replug kills the USB handle: close it and open the dongle again
                 if !simulated {
@@ -743,7 +848,7 @@ fn run(
             }
             if last_status.elapsed() >= Duration::from_millis(200) {
                 last_status = Instant::now();
-                send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+                send_status(&on_status, &device, simulated, &wrong(&error, &audio), rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, None, &adsb, &signals, hd_sidebands, None, None, p25.as_ref().map(P25::info), dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
             }
             prof.report();
             continue;
@@ -869,9 +974,7 @@ fn run(
                 mixer.set(tuned - center, rate as f64);
                 squelch.reset();
                 snr = 0.0;
-                if let Some(a) = &audio {
-                    a.clear();
-                }
+                audio.clear();
             }
             match play {
                 Play::Dmr(hz) => scan.take_pcm(hz, &mut pcm),
@@ -934,11 +1037,9 @@ fn run(
             let n = want.floor() as usize;
             play_frac = want - n as f64;
             p.fill(&mut play_buf, n);
-            if let Some(a) = &audio {
-                a.push(&play_buf, volume);
-            }
-        } else if let (true, Some(a)) = (playing, &audio) {
-            a.push(&pcm, volume);
+            audio.push(&play_buf, volume);
+        } else if playing {
+            audio.push(&pcm, volume);
         }
         if let Some(r) = &recorder {
             r.push(&pcm);
@@ -959,6 +1060,7 @@ fn run(
 
         if last_status.elapsed() >= Duration::from_millis(200) {
             last_status = Instant::now();
+            audio.check();
             let p25_info = p25.as_ref().map(P25::info);
             // P25's ppm is where the control channel was heard against where it says it is, so already this sign's residual
             if let Some(i) = &p25_info {
@@ -966,7 +1068,7 @@ fn run(
                     crystal = Some(Crystal { ppm: ppm as f64 - p, hz });
                 }
             }
-            send_status(&on_status, &device, simulated, &error, rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
+            send_status(&on_status, &device, simulated, &wrong(&error, &audio), rate, center, tuned, mode, playing, src.gains(), src.direct(), floor.db, snr, squelch_db, squelch.is_open(), &scanner, demod.rds.as_ref().map(|r| r.info().clone()), &adsb, &signals, hd_sidebands, hd.as_ref().map(Hd::info), hd.as_mut().and_then(Hd::new_images), p25_info, dmr.as_ref().map(Dmr::info), repscan.as_ref().map(|r| r.info(center)), look.as_ref().map(BandLook::info), acars.as_ref().map(Acars::info), meters.as_ref().map(Meters::info), ships.as_ref().filter(|a| a.listening()).map(crate::ais::Ais::info), ft8.as_ref().map(crate::ft8::Dials::info), cw.as_ref().map(crate::cw::Cw::info), ppm, crystal, player.as_ref().map(Player::info));
         }
         prof.lap("status");
         prof.report();
@@ -1200,6 +1302,67 @@ pub fn demo_signals() -> Vec<SimSignal> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    /// Fails once, on its third block, as a bug in a decoder would.
+    struct Failing(SimSource, u32);
+
+    impl IqSource for Failing {
+        fn name(&self) -> String {
+            self.0.name()
+        }
+        fn sample_rate(&self) -> u32 {
+            self.0.sample_rate()
+        }
+        fn set_center(&mut self, hz: u32) -> Result<()> {
+            self.0.set_center(hz)
+        }
+        fn set_gain(&mut self, gain: Gain) -> Result<()> {
+            self.0.set_gain(gain)
+        }
+        fn set_ppm(&mut self, ppm: i32) -> Result<()> {
+            self.0.set_ppm(ppm)
+        }
+        fn gains(&self) -> Vec<i32> {
+            vec![]
+        }
+        fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
+            self.1 += 1;
+            assert!(self.1 < 30, "a decoder's bug");
+            self.0.read(buf)
+        }
+    }
+
+    #[test]
+    fn a_receiver_that_fails_starts_again_with_what_it_was_told() {
+        // the second source comes from `open_source`; no test may open a real dongle
+        std::env::set_var("SQUELCH_SIM", "1");
+        let seen = Arc::new(Mutex::new(Vec::<Status>::new()));
+        let log = seen.clone();
+        let source = Box::new(Failing(SimSource::new(SAMPLE_RATE, vec![], true), 0));
+        let engine = Engine::start(source, None, |_| {}, move |s| log.lock().unwrap().push(s));
+        engine.send(Command::SetMode(Mode::Nfm));
+        engine.send(Command::Tune { center_hz: 162.5e6, tuned_hz: 162.55e6 });
+        engine.send(Command::Record(false));
+        let until = Instant::now() + Duration::from_secs(20);
+        let back = loop {
+            std::thread::sleep(Duration::from_millis(50));
+            let found = seen.lock().unwrap().iter().find(|s| s.error.as_deref().is_some_and(|e| e.contains("started again"))).cloned();
+            if let Some(s) = found {
+                break s;
+            }
+            assert!(Instant::now() < until, "it did not come back");
+        };
+        assert_eq!((back.mode, back.tuned_hz, back.center_hz), (Mode::Nfm, 162.55e6, 162.5e6));
+    }
+
+    #[test]
+    fn the_last_of_each_command_is_remembered_and_actions_are_not() {
+        let mut told = Vec::new();
+        for c in [Command::SetVolume(0.1), Command::SetMode(Mode::Am), Command::Record(true), Command::SetVolume(0.2)] {
+            remember(&mut told, &c);
+        }
+        assert!(matches!(told[..], [Command::SetMode(Mode::Am), Command::SetVolume(v)] if v == 0.2), "{told:?}");
+    }
 
     #[test]
     fn a_p25_band_with_no_control_channel_in_the_capture_is_scanned_hop_by_hop() {

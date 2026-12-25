@@ -58,7 +58,7 @@
   let grid = $derived(path(geoGraticule10()) ?? '');
   let land = $derived(path(landShape) ?? '');
   let borders = $derived(path(borderShape) ?? '');
-  let lines = $state<{ states: [number, number][][] } | null>(null);
+  let lines = $state.raw<{ states: [number, number][][] } | null>(null);
   import('../lib/maplines.json').then((m) => (lines = m.default as unknown as { states: [number, number][][] }));
   let states = $derived(lines ? (path({ type: 'MultiLineString', coordinates: lines.states }) ?? '') : '');
 
@@ -235,7 +235,7 @@
   <div class="tip" style:left="{Math.min(tip.x + 14, innerWidth - 340)}px" style:top="{Math.min(tip.y + 14, innerHeight - 140)}px">
     {#if m}
       <b class="fig">{m.s.call}</b> <span class="dim">{m.s.grid} · {where(m.s.grid)}</span>
-      {#each messagesOf(messages, m.s.call, 3) as said (said.slot_ms + said.text)}
+      {#each messagesOf(messages, m.s.call, 3) as said (said.slot_ms + ':' + said.hz + ':' + said.text)}
         <span class="said"><span class="dim fig">{ft8Time(said.slot_ms)}</span><span class="fig" style:color={familyColour(familyOf(readMessage(said.text).kind))}>{said.text}</span></span>
       {/each}
       {#if m.to && byCall.has(m.to)}<span class="dim">Talking to {m.to}: the dashed line</span>{/if}

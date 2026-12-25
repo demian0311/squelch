@@ -1,10 +1,12 @@
 fn main() {
-    println!("cargo:rustc-link-lib=rtlsdr");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        // Homebrew's librtlsdr: /opt/homebrew on Apple silicon, /usr/local on Intel
+        // Homebrew: /opt/homebrew on Apple silicon, /usr/local on Intel
         for dir in ["/opt/homebrew/lib", "/usr/local/lib"] {
             println!("cargo:rustc-link-search=native={dir}");
         }
+        dongle();
+    } else {
+        println!("cargo:rustc-link-lib=rtlsdr");
     }
     // ft8_lib (MIT, kgoba/ft8_lib at 9fec6ca) plus Squelch's slot entry point
     let dir = std::path::Path::new("ft8_lib");
@@ -35,6 +37,19 @@ fn main() {
         .compile("ggmorse");
     println!("cargo:rerun-if-changed=ggmorse");
     hd_radio();
+}
+
+/// librtlsdr with one change that keeps a dongle dropping off USB from crashing the app (see librtlsdr/README.squelch).
+fn dongle() {
+    let dir = std::path::Path::new("librtlsdr");
+    let mut b = cc::Build::new();
+    b.include(dir.join("include")).include("/opt/homebrew/include/libusb-1.0").include("/usr/local/include/libusb-1.0").opt_level(3).warnings(false);
+    for f in ["librtlsdr", "tuner_e4k", "tuner_fc0012", "tuner_fc0013", "tuner_fc2580", "tuner_r82xx"] {
+        b.file(dir.join("src").join(format!("{f}.c")));
+    }
+    b.compile("rtlsdr_squelch");
+    println!("cargo:rerun-if-changed=librtlsdr");
+    println!("cargo:rustc-link-lib=usb-1.0");
 }
 
 /// nrsc5 and its patched faad2 (see nrsc5/README.squelch), linked in so HD Radio needs no separate install.

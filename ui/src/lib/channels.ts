@@ -127,7 +127,8 @@ export function channelTicks(bandId: string | undefined, vs: number, ve: number,
   const plan = planFor(bandId);
   if (!plan || widthPx <= 0) return [];
   const span = ve - vs;
-  const inView = plan.filter((c) => c.hz > vs && c.hz < ve).sort((a, b) => a.hz - b.hz);
+  // two repeaters can share a frequency, and the marks are keyed by where they stand
+  const inView = plan.filter((c) => c.hz > vs && c.hz < ve).sort((a, b) => a.hz - b.hz).filter((c, i, all) => c.hz !== all[i - 1]?.hz);
   let lastPx = -Infinity;
   return inView.map((c) => {
     const px = ((c.hz - vs) / span) * widthPx;

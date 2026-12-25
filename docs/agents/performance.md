@@ -27,3 +27,12 @@
 - Audio: `audio.rs` uses a lock-free ring (`rtrb`), so the callback never waits on the radio thread, and asks for `DEVICE_FRAMES` per callback.
   - Errors print one dated line per `REPORT_EVERY` with a count.
   - The burst of underruns reported 2026-11-03 was not reproduced: a trivial cpal callback under 6 busy threads got 0, and none in test runs before or after these changes, so the cause is unproven (issue "Audio underruns, fans and an unresponsive window while running").
+- Failures that must not end the app (#121, 2026-12-25).
+  - Engine: `Engine::start_with` catches a failure on the radio thread, waits (1 s doubling to 32 s) and starts again with the last of each command (`remember`); recording and playback do not resume by themselves. The page shows it as `error` for `TELL_RESTART`.
+  - The source opens on the radio thread, after the old engine has closed, so neither the window nor `serve`'s `control` lock waits for USB or the disk.
+  - Speaker: `Output` in `engine.rs` opens a new one every `SPEAKER_RETRY` when there is none or its device went away. Not tested by unplugging a device.
+  - Page: `guarded` (`lib/feed.ts`) wraps each step of the pull loop. A duplicate key in a keyed `{#each}` throws in production Svelte and stops the page updating.
+- Waterfall under a full screen (`covered`) or in a hidden window: rows are held, up to the renderer's `depth`, and replayed on return.
+  - Near you open, simulator, M-series Mac, release, two alternating 9 s runs, % of one core, 2026-12-25: page 9.0-15.2 -> 5.6, WebKit's GPU process 5.4 -> 1.0-1.1. Not measured on eagle.
+  - Views whose waterfall is the small strip rebuild it when a screen opens, so the strip starts empty on return, as before.
+- `airlog::flights` keeps the finished days folded (`PAST`) and reads only the newest file again: 5.5 ms -> 0.8 ms on a 0.5 MB log, 2026-12-25.

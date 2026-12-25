@@ -23,6 +23,10 @@ export class CpuWaterfall implements Renderer {
     this.rowCtx = this.rowCanvas.getContext('2d')!;
   }
 
+  get depth() {
+    return Math.ceil(this.canvas.height / this.rowPx);
+  }
+
   resize(w: number, h: number, rowPx: number) {
     this.rowPx = rowPx;
     const { canvas, ctx } = this;

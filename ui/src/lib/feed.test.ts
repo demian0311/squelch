@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { bytesFromBase64, decodeFeed } from './feed';
+import { describe, expect, it, vi } from 'vitest';
+import { bytesFromBase64, decodeFeed, guarded } from './feed';
 
 function encode(status: string, rows: { centerHz: number; bins: number[] }[]): ArrayBuffer {
   const json = new TextEncoder().encode(status);
@@ -46,5 +46,20 @@ describe('decodeFeed', () => {
 
   it('answers an empty wait with nothing', () => {
     expect(decodeFeed(encode('', []))).toEqual({ status: null, rows: [] });
+  });
+});
+
+describe('guarded', () => {
+  it('keeps going past a throw, and logs a repeating one once in a while', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fail = () => {
+      throw new Error('bad');
+    };
+    expect(guarded('t', () => 1, 0)).toBe(1);
+    for (const now of [0, 33, 66]) expect(guarded('t', fail, now)).toBeUndefined();
+    expect(log).toHaveBeenCalledTimes(1);
+    guarded('t', fail, 10_000);
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
   });
 });

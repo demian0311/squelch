@@ -28,7 +28,7 @@
 
 <div class="mini" bind:clientWidth={w}>
   {@render waterfall()}
-  {#each shown as m (m.title)}
+  {#each shown as m}
     <span class="mark" style:left="{m.at * 100}%">{m.title}</span>
   {/each}
   <button type="button" class="open" onclick={onOpen} title="Open the waterfall and the whole band" aria-label="Open the waterfall">

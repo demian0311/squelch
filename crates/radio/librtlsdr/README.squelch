@@ -1,0 +1,5 @@
+librtlsdr (GPL-2+, osmocom/rtl-sdr v2.0.3 at 797f814): the library half of src/ and include/ (no command line tools).
+Built by build.rs on macOS only; Linux links the system's librtlsdr, which brings the udev rules.
+One change, marked "Squelch:" in rtlsdr_open: a failed first write returns an error instead of resetting the device.
+The reset crashed the app when the dongle had dropped off USB (libusb 1.0.30, 2026-12-25, issue #121).
+To upgrade: replace these files and make that change again.

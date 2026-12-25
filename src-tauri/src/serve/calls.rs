@@ -157,7 +157,7 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "read_state" => Ok(Value::Object(read_state())),
         "save_state" => save_state(get(a, "changes")?).and_then(out),
         "recording" => out(crate::recording()),
-        "recordings" => out(crate::recordings()),
+        "recordings" => out(radio::playback::list(&radio::record::dir())),
         "delete_recording" => crate::delete_recording(get(a, "file")?).and_then(out),
         "repeaters" => out(block_on(crate::repeaters(get(a, "location")?))),
         "repeaters_map" => out(block_on(crate::repeaters_map(get(a, "location")?))),

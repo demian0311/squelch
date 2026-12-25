@@ -65,7 +65,7 @@
     {/if}
   </div>
   <div class="line">
-    {#each slot.times as t (t)}
+    {#each [...new Set(slot.times)] as t (t)}
       <button class="chip on fig" disabled={slot.times.length === 1 && !!onDelete} onclick={() => setTimes(slot.times.filter((x) => x !== t))} title="Take this time off">{t}{#if slot.times.length > 1 || !onDelete} ×{/if}</button>
     {/each}
     <input class="in fig" type="time" aria-label="Add a time" title="Add a time" onchange={addTime} />

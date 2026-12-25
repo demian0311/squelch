@@ -23,3 +23,8 @@
   - Same day the NESDR v5 dropped off USB about every 1–3 min on both ports with the random wire off too ("Cannot enable. Maybe the USB cable is bad?"): hardware, cause not found.
 - eagle is a MacBookPro14,1; logind's lid action is hibernate (`/etc/systemd/logind.conf.d/30-lid.conf`), `/sys/power/disk` mode shutdown, `mem_sleep` deep.
   - Whether the RTC alarm wakes it from either, and whether the engine's dongle reopen (a read error closes and reopens `RtlSdr`) works after resume, is unverified as of 2026-11-01: testing means putting the machine to sleep.
+- macOS crash when the dongle dropped off USB, twice on 2026-12-25 (#121): librtlsdr's `rtlsdr_open` answers a failed first write with `libusb_reset_device` and ignores the result.
+  - On macOS that re-enumerates; a dongle that does not come back leaves libusb 1.0.30 with a NULL device, and the next register write calls through it. libusb master has the same unguarded line.
+  - So macOS builds its own librtlsdr with that reset taken out: a failed first write is an error, and the engine tries again every 500 ms. A wedged dongle may need a replug.
+  - Checked 2026-12-25 against a stand-in libusb that refuses the first write: the original writes to the gone device, ours returns -4. Not yet seen with a real dongle dropping off.
+- `rtlsdr_cancel_async` does nothing until `rtlsdr_read_async` is running, so `RtlSdr::drop` asks until the USB thread ends, at most `USB_STUCK`, then leaves the handle to the thread.

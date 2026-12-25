@@ -160,6 +160,8 @@ struct Tuned {
 
 struct Control {
     engine: Option<Engine>,
+    /// The last engine finishing its files; the next one waits for it.
+    closing: Option<std::thread::JoinHandle<()>>,
     /// When the dongle went off or on.
     since: SystemTime,
     tune: Command,
@@ -181,6 +183,9 @@ struct Control {
     /// The radio's state as the pages know it, numbered.
     told: (u64, Value),
 }
+
+/// How long closing waits for a recording to be written out.
+const CLOSE_WAIT: Duration = Duration::from_secs(15);
 
 pub struct Radio {
     pub name: String,
@@ -206,6 +211,7 @@ impl Radio {
             keep_on,
             control: Mutex::new(Control {
                 engine: None,
+                closing: None,
                 since: SystemTime::now(),
                 tune: Command::Tune { center_hz: 101_100_000.0 + DC_OFFSET_HZ, tuned_hz: 101_100_000.0 },
                 tuned_hz: 101_100_000.0,
@@ -232,10 +238,10 @@ impl Radio {
 
     // ── the engine ──────────────────────────────────────
 
-    /// Opens the dongle and puts it back as it was. The engine's thread only touches `viewers` and `heard`, so
-    /// stopping it (which waits for that thread) is safe while `control` is held.
+    /// Opens the dongle and puts it back as it was. The engine's own thread opens it, once an earlier engine has let go,
+    /// so a stuck disk or dongle never holds `control`.
     fn start(&self, c: &mut Control) {
-        let (source, why) = Engine::open_source();
+        let closing = c.closing.take();
         let (rows, statuses, heard) = (self.viewers.clone(), self.viewers.clone(), self.heard.clone());
         let sound = Sound::Tap(Box::new(self.cast.tap()));
         let on_row = move |row: radio::engine::Row| {
@@ -273,7 +279,17 @@ impl Radio {
                 v.feed.set_status(body.clone());
             }
         };
-        let engine = Engine::start_into(Some(sound), source, why, on_row, on_status);
+        let engine = Engine::start_with(
+            Some(sound),
+            move || {
+                if let Some(t) = closing {
+                    let _ = t.join();
+                }
+                Engine::open_source()
+            },
+            on_row,
+            on_status,
+        );
         engine.send(c.mode.clone());
         engine.send(c.tune.clone());
         for cmd in c.kept.values() {
@@ -286,9 +302,14 @@ impl Radio {
     }
 
     fn stop(&self, c: &mut Control) {
-        c.engine = None;
         c.since = SystemTime::now();
-        *locked(&self.heard) = Heard::default();
+        let Some(engine) = c.engine.take() else { return };
+        // dropping it waits for the files being written
+        let heard = self.heard.clone();
+        c.closing = Some(std::thread::spawn(move || {
+            drop(engine);
+            *locked(&heard) = Heard::default();
+        }));
     }
 
     fn send(&self, c: &Control, cmd: Command) {
@@ -630,8 +651,20 @@ impl Radio {
 
     /// Stops the dongle, so a recording in progress ends as a whole file.
     pub fn close(&self) {
-        self.stop(&mut locked(&self.control));
+        let closing = {
+            let mut c = locked(&self.control);
+            self.stop(&mut c);
+            c.closing.take()
+        };
         let _ = radio::wake::hold(0);
+        let since = Instant::now();
+        while closing.as_ref().is_some_and(|t| !t.is_finished()) {
+            if since.elapsed() > CLOSE_WAIT {
+                eprintln!("the radio does not stop; leaving it");
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 

@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_HEAD: u64 = 16 * 1024;
 /// The largest body a paired page sends is a map's shading.
@@ -13,6 +13,27 @@ pub const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_CONNECTIONS: usize = 64;
 /// A connection with nothing to say for this long is closed. The page's feed asks several times a second.
 const IDLE: Duration = Duration::from_secs(30);
+
+/// A whole request has to arrive within these, or one that trickles in holds one of `MAX_CONNECTIONS` for good.
+const HEAD_WITHIN: Duration = Duration::from_secs(10);
+const BODY_WITHIN: Duration = Duration::from_secs(120);
+
+/// A connection whose reads end at `by`, however little comes at a time. With no `by` it may wait `IDLE`.
+struct Timed {
+    stream: TcpStream,
+    by: Option<Instant>,
+}
+
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.by.map_or(IDLE, |by| by.saturating_duration_since(Instant::now()).min(IDLE));
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buf)
+    }
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Request {
@@ -50,7 +71,7 @@ impl Request {
 
 /// The request's body, read only when the handler asks for it.
 pub struct Body<'a> {
-    from: &'a mut BufReader<TcpStream>,
+    from: &'a mut BufReader<Timed>,
     left: usize,
 }
 
@@ -211,11 +232,17 @@ fn head(from: &mut impl BufRead) -> Option<Request> {
 
 fn serve_one(stream: TcpStream, local: bool, answer: &impl Fn(&Request, &mut Body) -> Response) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(IDLE))?;
     stream.set_write_timeout(Some(IDLE))?;
     let mut out = stream.try_clone()?;
-    let mut from = BufReader::new(stream);
-    while let Some(mut req) = head(&mut from) {
+    let mut from = BufReader::new(Timed { stream, by: None });
+    loop {
+        from.get_mut().by = None;
+        if from.fill_buf()?.is_empty() {
+            break;
+        }
+        from.get_mut().by = Some(Instant::now() + HEAD_WITHIN);
+        let Some(mut req) = head(&mut from) else { break };
+        from.get_mut().by = Some(Instant::now() + BODY_WITHIN);
         req.peer_is_this_computer = local;
         let mut body = Body { from: &mut from, left: req.length };
         let mut res = answer(&req, &mut body);
@@ -362,6 +389,20 @@ mod tests {
         assert_eq!((r.param("v"), r.param("sound"), r.param("no")), (Some("a b"), Some("1"), None));
         assert_eq!(r.cookie("squelch"), Some("abc"));
         assert!(r.same_origin());
+    }
+
+    #[test]
+    fn a_request_that_trickles_in_is_cut_off() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut there = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        std::thread::spawn(move || while there.write_all(b"a").is_ok() {
+            std::thread::sleep(Duration::from_millis(20));
+        });
+        let began = Instant::now();
+        let mut from = BufReader::new(Timed { stream, by: Some(began + Duration::from_millis(200)) });
+        assert_eq!(head(&mut from), None);
+        assert!((150..2_000).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
     }
 
     #[test]

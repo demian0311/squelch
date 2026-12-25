@@ -13,6 +13,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -237,44 +238,52 @@ pub(crate) fn prune(dir: &Path, keep_days: u64, max_bytes: u64, now: u64) {
     drop(last);
 }
 
-/// Each line since `since_ms`, oldest first; lines that do not parse (a torn last write) are skipped.
+/// Each line since `since_ms`, oldest first.
 fn read_lines(dir: &Path, since_ms: u64, mut each: impl FnMut(Line)) {
     let first = day_name(since_ms);
     for (day, path, _) in days(dir) {
-        if day < first {
-            continue;
+        if day >= first {
+            read_day(&path, since_ms, &mut each);
         }
-        let Ok(f) = File::open(&path) else { continue };
-        for l in BufReader::new(f).lines().map_while(Result::ok) {
-            if let Ok(line) = serde_json::from_str::<Line>(&l) {
-                if line.at_ms() >= since_ms {
-                    each(line);
-                }
+    }
+}
+
+/// One day's lines since `since_ms`; those that do not parse (a torn last write) are skipped.
+fn read_day(path: &Path, since_ms: u64, each: &mut impl FnMut(Line)) {
+    let Ok(f) = File::open(path) else { return };
+    for l in BufReader::new(f).lines().map_while(Result::ok) {
+        if let Ok(line) = serde_json::from_str::<Line>(&l) {
+            if line.at_ms() >= since_ms {
+                each(line);
             }
         }
     }
 }
 
-/// Flights with any line since `since_ms`, newest first.
-pub fn flights(dir: &Path, since_ms: u64) -> Vec<Flight> {
-    let mut done: Vec<Flight> = Vec::new();
-    let mut open: HashMap<String, Flight> = HashMap::new();
-    let mut messages: Vec<(u64, String)> = Vec::new();
-    read_lines(dir, since_ms, |line| {
+/// Log lines being folded into flights.
+#[derive(Clone, Default)]
+struct Fold {
+    done: Vec<Flight>,
+    open: HashMap<String, Flight>,
+    messages: Vec<(u64, String)>,
+}
+
+impl Fold {
+    fn add(&mut self, line: Line) {
         let (icao, at) = match &line {
             Line::Attrs { icao, at_ms, .. } => (icao.clone(), *at_ms),
             Line::Point { icao, point } => (icao.clone(), point.at_ms),
             Line::Message(m) => {
                 if !m.registration.is_empty() {
-                    messages.push((m.at_ms, m.registration.clone()));
+                    self.messages.push((m.at_ms, m.registration.clone()));
                 }
                 return;
             }
         };
-        let f = open.entry(icao.clone()).or_insert_with(|| new_flight(&icao, at));
+        let f = self.open.entry(icao.clone()).or_insert_with(|| new_flight(&icao, at));
         if at.saturating_sub(f.last_ms) > FLIGHT_GAP_MS {
             let old = std::mem::replace(f, new_flight(&icao, at));
-            done.push(old);
+            self.done.push(old);
         }
         f.last_ms = f.last_ms.max(at);
         match line {
@@ -292,15 +301,58 @@ pub fn flights(dir: &Path, since_ms: u64) -> Vec<Flight> {
             }
             Line::Message(_) => {}
         }
-    });
-    done.extend(open.into_values());
-    for (at, reg) in messages {
-        if let Some(f) = done.iter_mut().find(|f| f.registration.as_deref() == Some(reg.as_str()) && at + FLIGHT_GAP_MS >= f.first_ms && at <= f.last_ms + FLIGHT_GAP_MS) {
-            f.messages += 1;
-        }
     }
-    done.sort_by_key(|f| std::cmp::Reverse(f.last_ms));
-    done
+
+    fn finish(self) -> Vec<Flight> {
+        let mut done = self.done;
+        done.extend(self.open.into_values());
+        let mut by_reg: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, f) in done.iter().enumerate() {
+            if let Some(r) = &f.registration {
+                by_reg.entry(r.clone()).or_default().push(i);
+            }
+        }
+        for (at, reg) in self.messages {
+            let during = |f: &Flight| at + FLIGHT_GAP_MS >= f.first_ms && at <= f.last_ms + FLIGHT_GAP_MS;
+            if let Some(&i) = by_reg.get(&reg).and_then(|all| all.iter().find(|&&i| during(&done[i]))) {
+                done[i].messages += 1;
+            }
+        }
+        done.sort_by_key(|f| std::cmp::Reverse(f.last_ms));
+        done
+    }
+}
+
+/// The days before the newest, folded, and the files (with sizes) they came from: only the newest file still grows, and
+/// the page asks once a minute.
+static PAST: Mutex<Option<(Vec<(String, PathBuf, u64)>, Fold)>> = Mutex::new(None);
+
+/// Flights with any line since `since_ms`, newest first.
+pub fn flights(dir: &Path, since_ms: u64) -> Vec<Flight> {
+    let first = day_name(since_ms);
+    let mut files: Vec<_> = days(dir).into_iter().filter(|(day, ..)| *day >= first).collect();
+    let newest = files.pop();
+    let mut fold = {
+        let mut past = PAST.lock().unwrap_or_else(|e| e.into_inner());
+        match &*past {
+            Some((from, fold)) if *from == files => fold.clone(),
+            _ => {
+                let mut fold = Fold::default();
+                for (_, path, _) in &files {
+                    read_day(path, 0, &mut |l| fold.add(l));
+                }
+                *past = Some((files, fold.clone()));
+                fold
+            }
+        }
+    };
+    if let Some((_, path, _)) = newest {
+        read_day(&path, 0, &mut |l| fold.add(l));
+    }
+    let mut out = fold.finish();
+    // whole days were read, so the first one may hold flights from before
+    out.retain(|f| f.last_ms >= since_ms);
+    out
 }
 
 fn new_flight(icao: &str, at: u64) -> Flight {

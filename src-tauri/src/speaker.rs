@@ -108,6 +108,10 @@ impl Inner {
 
     /// Fills the speaker's queue. Without a speaker the sound passes unheard, a step at a time.
     fn feed(&mut self) {
+        // a device that went away never empties its queue
+        if self.out.as_ref().is_some_and(AudioOut::lost) {
+            self.out = None;
+        }
         let Some(mut queued) = self.queued() else { return };
         let mut out = Vec::new();
         while queued < QUEUED {

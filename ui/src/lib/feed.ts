@@ -9,6 +9,22 @@ export interface FeedRow {
 
 const text = new TextDecoder();
 
+const SAY_AGAIN_MS = 10_000;
+const saidAt = new Map<string, number>();
+
+/** One step of a pull loop. A throw must not end the loop: it is logged, not again for a while, and the answer is undefined. */
+export function guarded<T>(step: string, f: () => T, now = Date.now()): T | undefined {
+  try {
+    return f();
+  } catch (e) {
+    if (now - (saidAt.get(step) ?? -Infinity) >= SAY_AGAIN_MS) {
+      saidAt.set(step, now);
+      console.error(`feed: ${step}`, e);
+    }
+    return undefined;
+  }
+}
+
 /** The bytes behind a base64 string. */
 export function bytesFromBase64(b64: string): ArrayBuffer {
   const bin = atob(b64);

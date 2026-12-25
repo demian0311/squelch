@@ -59,6 +59,9 @@ const USB_BUFFER_BYTES: u32 = 262_144;
 /// Buffers held between the USB thread and the reader: about 1.6 s at 2.4 Msps.
 const QUEUE: usize = 16;
 
+/// A USB thread that has not ended this long after a cancel never will.
+const USB_STUCK: std::time::Duration = std::time::Duration::from_secs(5);
+
 struct Stream {
     tx: std::sync::mpsc::SyncSender<Vec<u8>>,
     dropped: std::sync::atomic::AtomicU64,
@@ -214,8 +217,19 @@ impl RtlSdr {
 
 impl Drop for RtlSdr {
     fn drop(&mut self) {
-        unsafe {
-            rtlsdr_cancel_async(self.dev);
+        // a cancel before the USB thread has begun streaming does nothing, so ask until the thread ends
+        let since = std::time::Instant::now();
+        while self.usb.as_ref().is_some_and(|t| !t.is_finished()) {
+            unsafe {
+                rtlsdr_cancel_async(self.dev);
+            }
+            if since.elapsed() > USB_STUCK {
+                // the thread still uses the handle and the stream: leave both to it rather than hang the receiver
+                eprintln!("the dongle does not let go");
+                std::mem::forget(self.stream.take());
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
         }
         if let Some(t) = self.usb.take() {
             let _ = t.join();

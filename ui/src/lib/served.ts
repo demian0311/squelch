@@ -4,7 +4,7 @@
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
 import { invoke } from '@tauri-apps/api/core';
 import { ask, away, inApp } from './away';
-import { decodeFeed, type FeedRow } from './feed';
+import { decodeFeed, guarded, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
 import { Speaker, type SoundNow } from './sound';
 
@@ -250,7 +250,10 @@ let audio: HTMLAudioElement | null = null;
 let played: { file: string; url: string } | null = null;
 export const recordingUrl = (file: string) => `/recordings/${encodeURIComponent(file.split(/[/\\]/).pop()!)}`;
 
+/** Which call is the latest: an earlier one still fetching gives up, or it would leak its blob and play beside it. */
+let playAsked = 0;
 async function playRecording(file: string | null) {
+  const turn = ++playAsked;
   audio?.pause();
   if (played) URL.revokeObjectURL(played.url);
   audio = played = null;
@@ -258,13 +261,19 @@ async function playRecording(file: string | null) {
   const a = new Audio();
   if (!a.canPlayType('audio/ogg; codecs=opus')) return tellLink({ notice: 'This browser cannot play Ogg Opus recordings. Download the file, or use Firefox or Chrome.' });
   const r = await ask(recordingUrl(file));
+  if (turn !== playAsked) return;
   if (!r.ok) return tellLink({ notice: 'That recording is not on the radio any more.' });
   // whole, so a seek needs nothing from the radio
-  played = { file, url: URL.createObjectURL(await r.blob()) };
+  const blob = await r.blob();
+  if (turn !== playAsked) return;
+  played = { file, url: URL.createObjectURL(blob) };
   a.src = played.url;
   a.volume = Math.min(1, volume);
   audio = a;
-  await a.play().catch((e) => tellLink({ notice: `The recording does not play: ${e instanceof Error ? e.message : e}` }));
+  await a.play().catch((e) => {
+    // a later call pausing this one rejects its play()
+    if (turn === playAsked) tellLink({ notice: `The recording does not play: ${e instanceof Error ? e.message : e}` });
+  });
 }
 let volume = 0.7;
 
@@ -401,11 +410,12 @@ async function pull(onRow: (r: FeedRow) => void, onStatus: (s: Status) => void, 
     }
     okAt = Date.now();
     if (link.lostAt !== null) tellLink({ lostAt: null });
-    for (const e of got.extra.events ?? []) events.get(e.name)?.forEach((f) => f(e.payload as never));
+    for (const e of got.extra.events ?? []) events.get(e.name)?.forEach((f) => guarded(e.name, () => f(e.payload as never)));
     await askShell();
-    tellSound();
-    if (got.status && !commands.moving) onStatus({ ...got.status, playing, play: recordingPlayed() });
-    got.rows.forEach(onRow);
+    guarded('sound', tellSound);
+    const { status, rows } = got;
+    if (status && !commands.moving) guarded('status', () => onStatus({ ...status, playing, play: recordingPlayed() }));
+    for (const r of rows) guarded('row', () => onRow(r));
   }
 }
 

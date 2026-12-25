@@ -146,7 +146,7 @@
       {:else if analog}
         <h2 class="sect" title={GLOSS.plain}>Named channels on this band</h2>
         <div class="voices">
-          {#each named.filter((n) => n.mhz * 1e6 >= analog.lo && n.mhz * 1e6 <= analog.hi) as n (n.mhz)}
+          {#each named.filter((n) => n.mhz * 1e6 >= analog.lo && n.mhz * 1e6 <= analog.hi) as n}
             <button class="voice" class:sel={Math.abs(analog.tuned - n.mhz * 1e6) < 7_000} onclick={() => onListen(n.mhz * 1e6)} title="Listen here as plain FM">
               <span class="ic"><Icon name="play" size={13} /></span>
               <span class="f">{fmtMHz(n.mhz * 1e6)} MHz</span>

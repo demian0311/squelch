@@ -56,6 +56,7 @@ Working safely:
 Page cost (why: `performance.md`):
 - No endless animation, not even `opacity`; show a state with a steady style. The one exception is the Repeaters map's on-air circles. One-shot transitions only on `transform`/`opacity` of HTML elements, and no `animate:flip` on a list rebuilt per status.
 - Data replaced whole is `$state.raw`. A number read from a per-status object goes in its own `$derived`. Nothing per status searches a list per row.
+- A keyed `{#each}` over data from the radio, a file or the network needs a key that cannot repeat: a duplicate throws and the page stops updating.
 - Never push rows over a Tauri `Channel`; the page pulls them with `feed`.
 - Judge engine cost by the offline benches, never by a live "% of a core".
 

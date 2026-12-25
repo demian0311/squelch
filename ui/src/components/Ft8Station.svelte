@@ -54,7 +54,7 @@
   {#if said.length}
     <div class="said">
       <span class="lab">What it said</span>
-      {#each said.slice(0, MAX_SAID) as m (m.slot_ms + ':' + m.text)}
+      {#each said.slice(0, MAX_SAID) as m (m.slot_ms + ':' + m.hz + ':' + m.text)}
         {@const r = readMessage(m.text)}
         <span class="line"><span class="fig dim">{ft8Time(m.slot_ms)}</span> <span class="fig">{m.text}</span> <span class="dim">· {r.from === call ? r.words : `from ${r.from ?? 'someone'}`}{r.report !== null ? `, ${dbText(r.report)}` : ''}</span></span>
       {/each}

@@ -290,6 +290,9 @@ struct Channel {
     ft8: Ft8,
 }
 
+/// Each dial has its own thread; a capture holds at most a few.
+const MAX_DIALS: usize = 16;
+
 /// Every dial asked for that lies inside the capture, decoded at once.
 pub struct Dials {
     rate: u32,
@@ -304,6 +307,7 @@ impl Dials {
 
     /// The dials to decode; a dial already decoding keeps its decoder (and its callsign table).
     pub fn set(&mut self, dials: &[Dial]) {
+        let dials = &dials[..dials.len().min(MAX_DIALS)];
         self.chans.retain(|c| dials.contains(&c.dial));
         for d in dials {
             if !self.chans.iter().any(|c| c.dial == *d) {

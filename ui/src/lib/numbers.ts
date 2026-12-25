@@ -121,7 +121,8 @@ export const onAirAt = (e: NumberEvent, now: number) => e.start <= now && now < 
 
 /** On air now (newest first) and the next ones within `NEXT_HOURS`, at most `NEXT_MAX`. Only what this radio can tune: searches without a frequency and 14.4–24 MHz are left out. */
 export function numberRows(events: NumberEvent[], now: number): { onAir: NumberEvent[]; next: NumberEvent[] } {
-  const known = events.filter((e) => inReach(e.khz));
+  // the calendar can hold an event twice, and the rows are keyed by these three
+  const known = [...new Map(events.filter((e) => inReach(e.khz)).map((e) => [`${e.station} ${e.start} ${e.khz}`, e])).values()];
   return {
     onAir: known.filter((e) => onAirAt(e, now)).sort((a, b) => b.start - a.start),
     next: known.filter((e) => e.start > now && e.start <= now + NEXT_HOURS * 3600).slice(0, NEXT_MAX),

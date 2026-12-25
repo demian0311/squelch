@@ -10,6 +10,8 @@ export interface Renderer {
   setPalette(lut: Uint8ClampedArray): void;
   /** One spectrum row: a byte per FFT bin over a capture `rate` Hz wide around `centerHz`. The view is where it lands on a 2D canvas. */
   push(bins: Uint8Array, centerHz: number, rate: number, vs: number, ve: number): void;
+  /** How many rows of history it can show. */
+  readonly depth: number;
   /** Show the history for this view. */
   draw(vs: number, ve: number): void;
 }

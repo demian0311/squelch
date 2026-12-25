@@ -111,12 +111,17 @@ export function liveOutputs(points: RepeaterPoint[], signals: { hz: number; snr_
 /** Output frequencies heard lately: a pause between words or a dropped detection must not end the rings. */
 export function heldOutputs(prev: Map<number, HeardOutput>, live: Map<number, number>, now: number): Map<number, HeardOutput> {
   const held = new Map([...prev].filter(([, h]) => now - h.at < HOLD_MS));
+  // nothing heard and nothing dropped: the same map, so what reads it does not run again
+  if (!live.size && held.size === prev.size) return prev;
   for (const [hz, snr] of live) {
     const was = prev.get(hz);
     held.set(hz, { snr: was ? Math.max(snr, was.snr - (FALL_DB_PER_SEC * (now - was.at)) / 1000) : snr, at: now });
   }
   return held;
 }
+
+/** The same outputs at the same levels. */
+export const sameLevels = (a: Map<number, number>, b: Map<number, number>) => a.size === b.size && [...a].every(([hz, snr]) => b.get(hz) === snr);
 
 /** The Repeaters map's limits: never closer than `NEAREST_KM`, never wider than `WIDEST_KM`. */
 export const REP_LIMITS: MapLimits = { nearestKm: NEAREST_KM, widestKm: WIDEST_KM };

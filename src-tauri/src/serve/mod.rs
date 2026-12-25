@@ -281,7 +281,10 @@ fn announce(name: &str, id: &str, port: u16) -> Result<mdns_sd::ServiceDaemon> {
 }
 
 extern "C" fn on_signal(_: libc::c_int) {
-    STOP.store(true, Ordering::Relaxed);
+    // asked twice: do not wait for the radio
+    if STOP.swap(true, Ordering::Relaxed) {
+        unsafe { libc::_exit(1) };
+    }
 }
 
 pub fn main(args: &[String]) -> Result<()> {

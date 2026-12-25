@@ -98,3 +98,10 @@ describe('number stations', () => {
     expect(toggleNumberBooking(booked, e, 'y')).toEqual([]);
   });
 });
+
+describe('a calendar with an event twice', () => {
+  it('rows it once', () => {
+    const e = { station: 'E11', start: 1000, khz: 5000 } as unknown as Parameters<typeof numberRows>[0][number];
+    expect(numberRows([e, { ...e }], 1000).onAir).toHaveLength(1);
+  });
+});

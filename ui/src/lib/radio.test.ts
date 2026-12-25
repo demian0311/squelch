@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Band, BandPlan } from './api';
-import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, sayMHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters, antennaMissing, bandNeeds } from './radio';
+import { compassWord, binAt, allBookmarks, bandAt, captureCenter, bookmarksByBand, namedFrequencies, notOnAir, bandEntryHz, outOfBand, fmtHz, sayMHz, readFrequency, label, modeAt, anchor, Persistence, placeCards, rdsNow, snapTune, sondeDrift, sondeSummary, withRds, withSondes, withoutDeadAir, compassLetters, antennaMissing, bandNeeds, onePerFrequency, keepNewest } from './radio';
 import type { Rds, Sonde } from './api';
 import { channelAt, channelList, channelTicks, quietChannels, setRepeaters } from './channels';
 
@@ -416,5 +416,39 @@ describe('antenna', () => {
     expect(antennaMissing(b(7, 7.3), 'both')).toBeNull();
     expect(antennaMissing(b(7, 7.3), null)).toBeNull();
     expect(antennaMissing(b(20, 30), 'hf')).toBeNull();
+  });
+});
+
+describe('keyed lists', () => {
+  const card = (at: number, snrDb: number, selected = false, hidden: string[] = []) => ({ at, selected, item: { snrDb }, hidden });
+
+  it('keeps one card per frequency: the selected one, else the stronger', () => {
+    expect(onePerFrequency([card(1, 5, false, ['a']), card(1, 9, false, ['b']), card(2, 1)])).toEqual([card(1, 9, false, ['b', 'a']), card(2, 1)]);
+    expect(onePerFrequency([card(1, 2, true), card(1, 9)])).toEqual([card(1, 2, true)]);
+  });
+
+  it('takes a frequency a bands file lists twice once per band', () => {
+    const band = (id: string) => ({ id, bookmarks: [{ mhz: 1, name: 'first' }, { mhz: 1, name: 'again' }] });
+    const got = allBookmarks({ bands: [band('a'), band('b')] } as unknown as Parameters<typeof allBookmarks>[0]);
+    expect(got.map((s) => `${s.band.id} ${s.name}`)).toEqual(['a first', 'b first']);
+  });
+
+  it('drops the oldest past the cap', () => {
+    const cache = new Map<string, number>();
+    keepNewest(cache, 'a', 1, 2);
+    keepNewest(cache, 'b', 2, 2);
+    keepNewest(cache, 'a', 1, 2);
+    keepNewest(cache, 'c', 3, 2);
+    expect([...cache.keys()]).toEqual(['a', 'c']);
+  });
+});
+
+describe('channel marks', () => {
+  it('marks a frequency two repeaters share once', () => {
+    const r = { mhz: 146.94, call: 'A', city: 'X', shift: '', tone: '', modes: [] };
+    const band = { id: '2m', low_mhz: 144, high_mhz: 148 };
+    setRepeaters([r, { ...r, call: 'B' }] as unknown as Parameters<typeof setRepeaters>[0], [band] as unknown as Parameters<typeof setRepeaters>[1]);
+    expect(channelTicks('2m', 146e6, 148e6, 800)).toHaveLength(1);
+    setRepeaters([], []);
   });
 });

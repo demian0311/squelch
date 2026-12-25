@@ -4,7 +4,7 @@
   import { binAt, fmtMHz, outOfBand } from '../lib/radio';
   // Spectrum line on top, scrolling waterfall below. Rows arrive through push();
   // the visible frequency range (view) is owned by the parent.
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { lut as makeLut } from '../lib/theme';
   import { makeRenderer, type Renderer } from '../lib/waterfall/renderer';
   import type { Row } from '../lib/api';
@@ -26,8 +26,10 @@
     band?: { lo: number; hi: number; name: string };
     /** false on a screen's mini strip: too narrow for readable labels, and a click there opens the full waterfall (#88) */
     axis?: boolean;
+    /** a full screen lies over it: rows are kept, nothing is drawn */
+    covered?: boolean;
   }
-  let { vs, ve, rate, stops, tuned, bandwidth, specH, colors, onTune, onView, bandId, band, axis = true }: Props = $props();
+  let { vs, ve, rate, stops, tuned, bandwidth, specH, colors, onTune, onView, bandId, band, axis = true, covered = false }: Props = $props();
 
   let wrap: HTMLDivElement;
   let specCanvas: HTMLCanvasElement;
@@ -56,7 +58,7 @@
     // read before the renderer exists, or the effect never hears that the colours changed
     const lut = makeLut(stops);
     renderer?.setPalette(lut);
-    renderer?.draw(vs, ve);
+    paint();
     fillGrad = null;
     drawSpectrum();
   });
@@ -95,13 +97,25 @@
       rangeKey = '';
     }
     drawSpectrum();
-    renderer?.draw(vs, ve);
+    paint();
+  }
+
+  /** Nothing of it can be seen. */
+  const away = () => covered || document.hidden;
+  function paint() {
+    if (!away()) renderer?.draw(vs, ve);
   }
 
   onMount(() => {
     renderer = makeRenderer(wfCanvas);
     renderer.setPalette(makeLut(stops));
     resize();
+    document.addEventListener('visibilitychange', catchUp);
+    return () => document.removeEventListener('visibilitychange', catchUp);
+  });
+
+  $effect(() => {
+    if (!covered) untrack(catchUp);
   });
 
   $effect(() => {
@@ -130,7 +144,7 @@
     lastVs = nvs;
     lastVe = nve;
     rangeKey = '';
-    renderer?.draw(nvs, nve);
+    paint();
     drawSpectrum();
   });
 
@@ -166,6 +180,33 @@
   let frame: number | undefined;
   export function push(row: Row) {
     if (!renderer) return;
+    if (away()) {
+      // copied: `bins` is a window on the whole batch it came in
+      held.push({ centerHz: row.centerHz, bins: row.bins.slice() });
+      if (held.length > renderer.depth) held.shift();
+      return;
+    }
+    if (held.length) catchUp();
+    take(row, renderer);
+    // rows come in batches: one picture per batch
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      paint();
+      drawSpectrum();
+    });
+  }
+
+  /** Rows that came while it could not be seen. */
+  let held: Row[] = [];
+  function catchUp() {
+    if (!renderer || away()) return;
+    for (const row of held) take(row, renderer);
+    held = [];
+    paint();
+    drawSpectrum();
+  }
+
+  function take(row: Row, to: Renderer) {
     const bins = row.bins;
     binRanges(row.centerHz - rate / 2, bins.length);
     for (let i = 0; i < avg.length; i++) {
@@ -174,17 +215,11 @@
       if (b1 >= 0) for (let b = b0s[i]; b <= b1; b++) if (bins[b] > v) v = bins[b];
       avg[i] = avg[i] * 0.6 + v * 0.4;
     }
-    renderer.push(bins, row.centerHz, rate, vs, ve);
-    // rows come in batches: one picture per batch, and none while the window is hidden
-    frame ??= requestAnimationFrame(() => {
-      frame = undefined;
-      renderer?.draw(vs, ve);
-      drawSpectrum();
-    });
+    to.push(bins, row.centerHz, rate, vs, ve);
   }
 
   function drawSpectrum() {
-    if (!ctx) return;
+    if (!ctx || away()) return;
     ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, W, S);
     ctx.strokeStyle = colors.grid;

@@ -96,7 +96,7 @@ Squelch then opens normally from now on. Each new version you download asks once
 Install [Homebrew](https://brew.sh) if you don't have it, then paste this in Terminal:
 
 ```sh
-brew install librtlsdr opus fftw rust pnpm
+brew install libusb opus fftw rust pnpm
 git clone https://github.com/demian0311/squelch.git && cd squelch
 ./run.sh
 ```

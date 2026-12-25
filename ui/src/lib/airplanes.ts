@@ -42,9 +42,25 @@ export function messageSender(m: { flight: string; registration: string }): stri
   return m.flight || m.registration;
 }
 
+const plainReg = (r: string) => r.replace(/[.-]/g, '');
+
+/** For each message the first plane in `list` with a place that `isFrom` matches, looked up rather than searched per row. */
+export function placedSenders(list: Aircraft[]): (m: AcarsMessage) => Aircraft | undefined {
+  const byReg = new Map<string, number>();
+  const byFlight = new Map<string, number>();
+  const first = (map: Map<string, number>, key: string, i: number) => map.has(key) || map.set(key, i);
+  list.forEach((a, i) => {
+    if (a.lat === null) return;
+    if (a.registration) first(byReg, plainReg(a.registration), i);
+    const f = flightOf(a.callsign);
+    if (f) first(byFlight, flightKey(f), i);
+  });
+  return (m) => list[Math.min(byReg.get(plainReg(m.registration)) ?? Infinity, (m.flight ? byFlight.get(flightKey(m.flight)) : undefined) ?? Infinity)];
+}
+
 /** Same airframe by tail number, or same flight number from the airline's codes. */
 export function isFrom(m: AcarsMessage, a: Aircraft): boolean {
-  if (a.registration && m.registration.replace(/[.-]/g, '') === a.registration.replace(/[.-]/g, '')) return true;
+  if (a.registration && plainReg(m.registration) === plainReg(a.registration)) return true;
   const f = flightOf(a.callsign);
   return !!f && !!m.flight && flightKey(m.flight) === flightKey(f);
 }

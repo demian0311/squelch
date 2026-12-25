@@ -24,6 +24,7 @@ pub struct AudioOut {
     /// Only `push` locks this, so the callback is never waiting on it.
     tx: Mutex<Producer<f32>>,
     clear: Arc<AtomicBool>,
+    lost: Arc<AtomicBool>,
 }
 
 /// Where the engine's sound goes: this computer's speaker, or whoever asked for it.
@@ -92,6 +93,7 @@ impl AudioOut {
         let device = host.default_output_device().ok_or_else(|| anyhow!("no audio output device"))?;
         let supported = device.default_output_config()?;
         let clear = Arc::new(AtomicBool::new(false));
+        let lost = Arc::new(AtomicBool::new(false));
         let build = |size: cpal::BufferSize| {
             let mut config = supported.config();
             config.buffer_size = size;
@@ -99,14 +101,19 @@ impl AudioOut {
             // read the 48 kHz ring at the device's own rate
             let step = AUDIO_RATE as f64 / config.sample_rate as f64;
             let (tx, mut rx) = RingBuffer::<f32>::new(RING);
-            let flag = clear.clone();
+            let (flag, gone) = (clear.clone(), lost.clone());
             let (mut frac, mut prev) = (0.0f64, 0.0f32);
             let mut errors = ErrorLog { last: None, unreported: 0 };
             device
                 .build_output_stream::<f32, _, _>(
                     config,
                     move |data: &mut [f32], _| fill(data, channels, step, &mut frac, &mut prev, &mut rx, &flag),
-                    move |e| errors.note(&e),
+                    move |e| {
+                        if matches!(e.kind(), cpal::ErrorKind::DeviceNotAvailable | cpal::ErrorKind::StreamInvalidated) {
+                            gone.store(true, Ordering::Release);
+                        }
+                        errors.note(&e)
+                    },
                     None,
                 )
                 .map(|stream| (stream, tx))
@@ -114,7 +121,12 @@ impl AudioOut {
         // not every device takes a fixed size
         let (stream, tx) = build(cpal::BufferSize::Fixed(DEVICE_FRAMES)).or_else(|_| build(cpal::BufferSize::Default))?;
         stream.play()?;
-        Ok(AudioOut { _stream: stream, tx: Mutex::new(tx), clear })
+        Ok(AudioOut { _stream: stream, tx: Mutex::new(tx), clear, lost })
+    }
+
+    /// The device went away: this one stays silent, and a new one has to be opened.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
     }
 
     pub fn push(&self, samples: &[f32], volume: f32) {

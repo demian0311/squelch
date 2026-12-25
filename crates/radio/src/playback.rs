@@ -68,7 +68,8 @@ pub fn list(dir: &Path) -> Vec<Recording> {
 
 /// `2026-11-01T153012Z 101.100MHz wfm.opus` → (Unix seconds, Hz, mode).
 pub fn parse_name(name: &str) -> Option<(i64, f64, Mode)> {
-    let stem = name.strip_suffix(".opus")?;
+    // the time is cut by byte below
+    let stem = name.strip_suffix(".opus").filter(|s| s.is_ascii())?;
     let mut parts = stem.split(' ');
     let (time, mhz, mode) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || time.len() != 18 || !time.ends_with('Z') || time.as_bytes()[10] != b'T' {

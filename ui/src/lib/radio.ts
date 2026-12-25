@@ -118,7 +118,11 @@ export function withoutDeadAir(plan: BandPlan): BandPlan {
 
 export function allBookmarks(plan: BandPlan): Saved[] {
   const out: Saved[] = [];
-  for (const band of plan.bands) for (const b of band.bookmarks) out.push({ ...b, band });
+  for (const band of plan.bands) {
+    // a hand-edited file can list a frequency twice, and the lists are keyed by it: the first one counts, as when saving
+    const seen = new Set<number>();
+    for (const b of band.bookmarks) if (!seen.has(b.mhz) && seen.add(b.mhz)) out.push({ ...b, band });
+  }
   return out.sort((a, b) => a.mhz - b.mhz);
 }
 
@@ -369,6 +373,29 @@ export function placeCards<T extends { hz: number; snrDb: number }>(items: T[], 
     else placed.push({ item: it, hidden: [] });
   }
   return placed.sort((a, b) => a.item.hz - b.item.hz);
+}
+
+/** Cards are keyed by frequency and two detections can snap to one: the selected card stays, else the stronger, and keeps both's hidden. */
+export function onePerFrequency<T extends { at: number; selected: boolean; item: { snrDb: number }; hidden: unknown[] }>(cards: T[]): T[] {
+  const byAt = new Map<number, T>();
+  for (const c of cards) {
+    const was = byAt.get(c.at);
+    if (!was) {
+      byAt.set(c.at, c);
+      continue;
+    }
+    const wins = c.selected !== was.selected ? c.selected : c.item.snrDb > was.item.snrDb;
+    const [keep, drop] = wins ? [c, was] : [was, c];
+    byAt.set(c.at, { ...keep, hidden: [...keep.hidden, ...drop.hidden] });
+  }
+  return [...byAt.values()];
+}
+
+/** Puts `key` in a cache as its newest entry and drops the oldest past `max`. */
+export function keepNewest<K, V>(cache: Map<K, V>, key: K, value: V, max: number) {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > max) cache.delete(cache.keys().next().value!);
 }
 
 /**

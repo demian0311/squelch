@@ -4,6 +4,7 @@
 // Best effort, cached in memory and on disk. No tiles, no hills.
 import * as api from './api';
 import { coastPath } from './coast';
+import { keepNewest } from './radio';
 import { fromKm, groundKey, mercator, shade, terrarium, tilesFor, TILE, toKm, type Box, type Frame, type Palette } from './terrain';
 import type { Land } from './world';
 
@@ -59,8 +60,14 @@ export function coastFor({ site, halfWKm, halfHKm }: Frame, land: Land): string 
 }
 
 const memory = new Map<string, string>();
-/** The hills if they are in memory. */
-export const hillsNow = (f: Frame, p: Palette) => memory.get(groundKey(f, p)) ?? null;
+const HILLS = 12;
+/** The hills if they are in memory. Asking makes them the newest, so a picture on a map is not the one dropped. */
+export function hillsNow(f: Frame, p: Palette) {
+  const key = groundKey(f, p);
+  const url = memory.get(key);
+  if (url) keepNewest(memory, key, url, HILLS);
+  return url ?? null;
+}
 
 const loadImage = (src: string) =>
   new Promise<HTMLImageElement | null>((res) => {
@@ -167,12 +174,12 @@ export async function loadHills(f: Frame, p: Palette, level: Level, land: Land):
   const key = groundKey(f, p);
   const kept = memory.get(key) ?? (await api.ground(key).catch(() => null));
   if (kept) {
-    memory.set(key, kept);
+    keepNewest(memory, key, kept, HILLS);
     return { url: kept, whole: true };
   }
   const drawn = await draw(f, p, level, land);
   if (drawn.url && drawn.whole) {
-    memory.set(key, drawn.url);
+    keepNewest(memory, key, drawn.url, HILLS);
     api.saveGround(key, drawn.url).catch(() => {});
   }
   return drawn;

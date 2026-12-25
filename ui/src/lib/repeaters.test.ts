@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Band, Repeater } from './api';
-import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, oneSite, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint } from './repeaters';
+import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, oneSite, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint, sameLevels } from './repeaters';
 
 const twoM: Band = { id: '2m', group: 'ham', name: '2 m', icon: 'tower', mode: 'nfm', low_mhz: 144, high_mhz: 148, start_mhz: 146.52, bookmarks: [] };
 const rep = (call: string, city: string, mhz: number, lat: number, lon: number, modes: string[] = []): Repeater => ({ id: `${call}-${mhz}`, call, city, mhz, lat, lon, shift: '-', tone: '100.0', modes });
@@ -152,5 +152,23 @@ describe('marks', () => {
     const fanned = marks.filter((m) => m.kind === 'one' && m.from);
     expect(fanned.map((m) => (m as { p: RepeaterPoint }).p.id)).toEqual(['a', 'b']);
     expect(fanned.map((m) => m.x)).not.toEqual([0, 0]);
+  });
+});
+
+describe('a still held set', () => {
+  it('is the same map while nothing is heard and nothing drops', () => {
+    const none = new Map();
+    expect(heldOutputs(none, new Map(), 1000)).toBe(none);
+    const held = heldOutputs(none, new Map([[1, 10]]), 1000);
+    expect(heldOutputs(held, new Map(), 1001)).toBe(held);
+    const later = heldOutputs(held, new Map(), 1_000_000);
+    expect(later).not.toBe(held);
+    expect(later.size).toBe(0);
+  });
+
+  it('compares levels', () => {
+    expect(sameLevels(new Map([[1, 2]]), new Map([[1, 2]]))).toBe(true);
+    expect(sameLevels(new Map([[1, 2]]), new Map([[1, 3]]))).toBe(false);
+    expect(sameLevels(new Map(), new Map([[1, 3]]))).toBe(false);
   });
 });

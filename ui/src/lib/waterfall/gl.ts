@@ -60,6 +60,7 @@ export function encodeOffset(bins: number): [number, number] {
 }
 
 export class GlWaterfall implements Renderer {
+  readonly depth = ROWS;
   private gl: WebGLRenderingContext;
   private prog!: WebGLProgram;
   private hist: WebGLTexture | null = null;

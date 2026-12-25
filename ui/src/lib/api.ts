@@ -1,5 +1,5 @@
 // Calls into the Rust side, and the shapes it sends back.
-import { bytesFromBase64, decodeFeed } from './feed';
+import { bytesFromBase64, decodeFeed, guarded } from './feed';
 import { invoke, listen, served } from './link';
 import * as remote from './served';
 import type { ReadSlot, Slot } from './schedule';
@@ -837,9 +837,14 @@ async function pull() {
       await new Promise((r) => setTimeout(r, 500));
       continue;
     }
-    const { status, rows } = decodeFeed<Status>(bytesFromBase64(b64));
-    if (status) handlers?.onStatus(status);
-    for (const r of rows) handlers?.onRow(r);
+    const got = guarded('decode', () => decodeFeed<Status>(bytesFromBase64(b64)));
+    if (!got) {
+      await new Promise((r) => setTimeout(r, 500));
+      continue;
+    }
+    const { status, rows } = got;
+    if (status) guarded('status', () => handlers?.onStatus(status));
+    for (const r of rows) guarded('row', () => handlers?.onRow(r));
   }
 }
 

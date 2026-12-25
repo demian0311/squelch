@@ -271,12 +271,15 @@ fn theme() -> BTreeMap<String, String> {
 #[tauri::command]
 fn start(app: State<App>) {
     let mut slot = app.engine.lock().unwrap();
-    *slot = None; // stop any earlier engine first so the dongle is free
-    let (src, why) = Engine::open_source();
+    let old = slot.take();
     let (rows, status) = (app.feed.clone(), app.feed.clone());
-    let engine = Engine::start(
-        src,
-        why,
+    // this runs on the window's thread: the old engine closing its files and the dongle opening are left to the radio's
+    let engine = Engine::start_with(
+        None,
+        move || {
+            drop(old); // first, so the dongle is free
+            Engine::open_source()
+        },
         move |row| {
             rows.push_row(feed::row_bytes(&row));
         },
@@ -621,8 +624,8 @@ fn recording() -> radio::record::Info {
 
 /// Every recording saved, newest first.
 #[tauri::command]
-fn recordings() -> Vec<radio::playback::Recording> {
-    radio::playback::list(&radio::record::dir())
+async fn recordings() -> Vec<radio::playback::Recording> {
+    tauri::async_runtime::spawn_blocking(|| radio::playback::list(&radio::record::dir())).await.unwrap_or_default()
 }
 
 #[tauri::command]

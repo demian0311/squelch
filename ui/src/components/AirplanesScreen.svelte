@@ -15,7 +15,7 @@
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
-  import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
+  import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -60,13 +60,13 @@
   let msgsOpen = $state(false);
   let moreOpen = $state(false);
   // while listening the map is what it was when the radio left: nothing here is passed off as live
-  let frozen = $state<Aircraft[]>([]);
+  let frozen = $state.raw<Aircraft[]>([]);
   let frozenAt = $state(0);
   const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const agoShort = (at: number, now: number) => (now - at < 60_000 ? 'just now' : `${Math.round((now - at) / 60_000)} min`);
   // after listening, the planes from before stay until heard again or `CARRY_MS` passes, so the screen is as it was
   const CARRY_MS = 120_000;
-  let carried = $state<Aircraft[]>([]);
+  let carried = $state.raw<Aircraft[]>([]);
   let wasListening = false;
   $effect(() => {
     const on = !!listening;
@@ -111,7 +111,7 @@
   let picked = $derived(rows.find((r) => r.a.icao === pickId) ?? null);
 
   // ── airports ────────────────────────────────────
-  let airports = $state<Airport[]>([]);
+  let airports = $state.raw<Airport[]>([]);
   let airportsAt = '';
   // where the airports are looked up from: the user, else the first plane placed
   let at = $derived.by(() => {
@@ -129,10 +129,10 @@
   // ── the picked plane, from each source ──────────
   let itsMessages = $derived(picked ? messages.filter((m) => isFrom(m, picked!.a)).slice(0, MY_MESSAGES) : []);
   let route = $derived(routeOf(itsMessages));
-  let routeAirports = $state<Airport[]>([]);
+  let routeAirports = $state.raw<Airport[]>([]);
   let knownAirports = $derived([...airports, ...routeAirports]);
   // calls per channel while the radio sits on the air band: a channel going busy is one call
-  let callLog = $state<Record<string, CallLog>>({});
+  let callLog = $state.raw<Record<string, CallLog>>({});
   let wasBusy = new Set<string>();
   $effect(() => {
     const busy = [...airports, EVERY_AIRFIELD].flatMap((a) => channelRows(a, capture, signals, {}).filter((r) => r.busy).map((r) => channelKey(r.channel)));
@@ -183,7 +183,7 @@
   let query = $state('');
   let shownMessages = $derived(filterMessages(messages.filter((m) => m.text), query));
   let openMessage = $state<number | null>(null);
-  const planeOf = (m: AcarsMessage) => list.find((a) => a.lat !== null && isFrom(m, a));
+  let planeOf = $derived(placedSenders(list));
   function pickRow(m: AcarsMessage, key: number) {
     const p = planeOf(m);
     if (p) {
@@ -196,10 +196,10 @@
   }
 
   // ── earlier flights ─────────────────────────────
-  let flights = $state<Flight[]>([]);
+  let flights = $state.raw<Flight[]>([]);
   let flightQuery = $state('');
-  let flight = $state<Flight | null>(null);
-  let track = $state<TrackPoint[]>([]);
+  let flight = $state.raw<Flight | null>(null);
+  let track = $state.raw<TrackPoint[]>([]);
   let shownFlights = $derived(flightDays(filterFlights(flights, flightQuery), Date.now()));
   $effect(() => {
     if (tab !== 'earlier') return;
@@ -300,7 +300,7 @@
         <div class="said"><b>{a.size === 'C' ? 'Hear the centre site' : 'Hear the airport'}</b></div>
       </div>
     {/if}
-    {#each rs as r (r.channel.mhz)}
+    {#each rs as r (r.channel)}
       <button class="chan" class:busy={r.busy} class:on={mine?.channel.mhz === r.channel.mhz && (!mine.follow || hearing.talking)} class:far={!r.inReach} onclick={() => onListen({ airport: a, channel: r.channel, name: `${r.word === 'traffic channel' ? r.word : `${a.name} ${r.word}`}`, why: 'You picked it' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : r.calls ? `${r.calls} ${r.calls === 1 ? 'call' : 'calls'} heard` : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
         <i></i><span>{r.word}</span><span class="fig">{r.channel.mhz.toFixed(3)}</span><span class="fig dim ago">{r.busy ? 'now' : r.lastAt ? agoShort(r.lastAt, nowMs) : ''}</span>
       </button>
@@ -390,7 +390,7 @@
                 <div class="what">
                   {#if info?.known}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
-                    {#each [info?.owner, a.callsign, a.registration, planeKind(a.category)].filter((x) => x && x !== planeName(a)) as bit (bit)}<li>{bit}</li>{/each}
+                    {#each [info?.owner, a.callsign, a.registration, planeKind(a.category)].filter((x, i, all) => x && x !== planeName(a) && all.indexOf(x) === i) as bit (bit)}<li>{bit}</li>{/each}
                   </ul>
                 </div>
                 <div class="links">
@@ -472,7 +472,7 @@
               {#each COMMON_CHANNELS as s (s.name)}
                 <p class="sect">{s.name}</p>
                 <div class="tiles">
-                  {#each channelRows({ ...EVERY_AIRFIELD, channels: s.channels }, capture, signals, callLog) as r (r.channel.mhz)}
+                  {#each channelRows({ ...EVERY_AIRFIELD, channels: s.channels }, capture, signals, callLog) as r (r.channel)}
                     <button class="tile" class:busy={r.busy} class:on={listening?.channel.mhz === r.channel.mhz} class:far={!r.inReach} onclick={() => onListen({ airport: EVERY_AIRFIELD, channel: r.channel, name: r.channel.name, why: 'A channel every airfield shares' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
                       <span class="fig">{r.channel.mhz.toFixed(3)}</span><i></i>
                       <small>{r.channel.name}{r.calls ? ` · ${r.calls}` : ''}</small>

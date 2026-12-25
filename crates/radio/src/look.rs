@@ -8,6 +8,9 @@ use crate::spectrum::noise_floor;
 
 /// Most of the capture, away from its edges, like the page's view limit.
 const HOP_HZ: f64 = 1_920_000.0;
+/// Above every tuner's reach, and the most width one look covers.
+const TOP_HZ: f64 = 2e9;
+const MAX_WIDTH_HZ: f64 = 2e9;
 /// One cell of a line: a P25 channel.
 pub const CELL_HZ: f64 = 12_500.0;
 pub const EVERY_SECS: f64 = 30.0;
@@ -75,6 +78,23 @@ pub struct BandLook {
     line: Option<Line>,
     seq: u32,
     send_for: i64,
+}
+
+/// Ranges asked for that a receiver can visit: a page or a hand-edited file may ask for anything, and the hops and
+/// cells made for a range grow with its width.
+pub(crate) fn tidy(ranges: Vec<(f64, f64)>) -> Option<Vec<(f64, f64)>> {
+    let mut left = MAX_WIDTH_HZ;
+    let ok: Vec<_> = ranges
+        .into_iter()
+        .filter(|&(lo, hi)| {
+            let fits = lo >= 0.0 && hi > lo && hi <= TOP_HZ && hi - lo <= left;
+            if fits {
+                left -= hi - lo;
+            }
+            fits
+        })
+        .collect();
+    (!ok.is_empty()).then_some(ok)
 }
 
 pub(crate) fn slices_of(ranges: &[(f64, f64)]) -> Vec<Slice> {
@@ -239,6 +259,13 @@ mod tests {
             }
         }
         panic!("the look never ended");
+    }
+
+    #[test]
+    fn only_ranges_a_receiver_can_visit_are_looked_at() {
+        assert_eq!(tidy(vec![(769e6, 775e6), (0.0, 1e18), (5e6, 1e6), (f64::NAN, 1e6)]), Some(vec![(769e6, 775e6)]));
+        assert_eq!(tidy(vec![]), None);
+        assert!(tidy(vec![(0.0, 1.9e9); 1000]).unwrap().len() == 1);
     }
 
     #[test]

@@ -7,7 +7,7 @@
   import { dismissNotice, recordingUrl, wakeSound, watchLink, watchShared, type Link, type Shared } from './lib/served';
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
-  import { MODE_NAMES, allBookmarks, bandAt, bandShort, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
+  import { MODE_NAMES, allBookmarks, bandAt, bandShort, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal, keepNewest, onePerFrequency } from './lib/radio';
   import { apply as applyTheme, fromOmarchy, groupHue, type Colours, lut, mix, rampGradient, resolve, terrainColours, waterfallStops } from './lib/theme';
   import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
@@ -66,7 +66,7 @@
   import AircraftMap from './components/AircraftMap.svelte';
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
-  import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
+  import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
@@ -460,6 +460,7 @@
 
   // placing cards must not depend on laying them out, so a title is measured on a canvas; the ttl style's font
   const titleWidths = new Map<string, number>();
+  const TITLE_WIDTHS = 500;
   let titlePen: CanvasRenderingContext2D | null = null;
   function titleWidth(title: string) {
     let w = titleWidths.get(title);
@@ -467,7 +468,8 @@
       titlePen ??= document.createElement('canvas').getContext('2d')!;
       titlePen.font = `600 12px ${getComputedStyle(document.body).fontFamily}`;
       w = Math.ceil(titlePen.measureText(title).width);
-      titleWidths.set(title, w);
+      // RDS and ship or balloon names keep coming for as long as the app runs
+      keepNewest(titleWidths, title, w, TITLE_WIDTHS);
     }
     return w;
   }
@@ -515,7 +517,7 @@
       };
     });
     anchors = placed.map((c) => c.at);
-    return placed;
+    return onePerFrequency(placed);
   });
 
   const cardLeft = (x: number, w: number) => Math.min(Math.max(x - w / 2, 6), boxW - w - 6);
@@ -711,12 +713,15 @@
   /** the repeater pointed at, on the map or in the list: both light it */
   let repHover = $state<string | null>(null);
   let repTuned = $derived(repPoints.find((p) => Math.abs(p.hz - tuned) < 2_500) ?? null);
-  let repHeard = $state(new Map<number, HeardOutput>());
+  let repHeard = new Map<number, HeardOutput>();
+  // replaced only when a level changes, so the map does not regroup and relabel on every status
+  let repLive = $state.raw(new Map<number, number>());
   $effect(() => {
     const live = liveOutputs(repPoints, status?.signals ?? [], squelch);
-    repHeard = heldOutputs(untrack(() => repHeard), live, Date.now());
+    repHeard = heldOutputs(repHeard, live, Date.now());
+    const levels = new Map([...repHeard].map(([hz, h]) => [hz, h.snr]));
+    if (!sameLevels(untrack(() => repLive), levels)) repLive = levels;
   });
-  let repLive = $derived(new Map([...repHeard].map(([hz, h]) => [hz, h.snr])));
   // where the map looks: every run opens fully zoomed out
   let repView = $state<MapView>(DEFAULT_VIEW);
   const setRepView = (v: MapView) => (repView = v);
@@ -968,7 +973,7 @@
   let repCentre = $state<number | null>(null);
   let repHold = $state<number | null>(null);
   /** Per output frequency, when it last carried something; kept across runs. */
-  let repMemory = $state<Record<string, number>>(store.getState('repeaters.heard', {}));
+  let repMemory = $state.raw<Record<string, number>>(store.getState('repeaters.heard', {}));
   /** Every detected carrier on a repeater's output, no squelch: the rows show a carrier under the mark too. */
   let repLevels = $derived(liveOutputs(repShown, status?.signals ?? []));
   let repRowList = $derived(repRows(repShown, status?.repeaters ?? null, repMemory, nowS * 1000, repLevels));
@@ -2621,6 +2626,7 @@
         bandId={band?.id}
         band={band ? { lo: band.low_mhz * 1e6, hi: band.high_mhz * 1e6, name: band.name } : undefined}
         axis={!wfMini}
+        covered={bookmarksOpen || recordingsOpen || homeOpen || guideOpen || settingsOpen}
       />
     {/snippet}
     <main bind:this={mainEl} bind:clientWidth={null, (w) => (stacked = (w ?? 0) < 1000)} class:stacked class:has-panel={panel} class:max-wf={maxPane === 'wf'} class:max-panel={maxPane === 'panel'} style:--share="{panelShare}%">
