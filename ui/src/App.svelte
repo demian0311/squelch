@@ -1852,6 +1852,7 @@
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
   const panelHue = (id: PanelId) => (id === 'iss' ? issHue : hue);
   let panelSummary = $derived(
+  const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
     panel === 'numbers' ? numbersSummary(numRows, nowS, numLoaded) : panel === 'cw' ? (cw?.tone ? cwSummary(cw.wpm, cw.pitch_hz) : cwSummary(0, 0)) : panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
   );
 
@@ -2678,7 +2679,7 @@
             </div>
           {:else if panel === 'repeaters'}
             {#if iss?.site && !repInBand.length}
-              <p class="empty pbody">No repeaters on this band near your location in ~/.config/squelch/repeaters.toml.</p>
+              <p class="empty pbody">No repeaters are listed near you on this band. <button class="getlist" onclick={() => api.openLink(REPEATER_HELP)}>Add a repeater list</button></p>
             {:else if iss?.site}
 
               <div class="mapbox only">
@@ -3739,6 +3740,15 @@
     color: var(--fg-dim);
   }
   .item.quiet {
+  .getlist {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+  }
+  .getlist:hover {
+    text-decoration: underline;
+  }
     opacity: 0.55;
     padding: 6px 12px;
   }

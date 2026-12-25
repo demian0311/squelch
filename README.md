@@ -49,7 +49,7 @@ On Linux it is made for [Omarchy](https://omarchy.org) on Hyprland and follows i
 
 ![The Repeaters screen: every repeater in reach, who is on the air now, and a map](docs/img/repeaters.webp)
 
-- **The repeaters near you**, from RepeaterBook's lists, on a map and in a list ordered by distance. The ones on the air light up. Click one to listen.
+- **The repeaters near you**, on a map and in a list ordered by distance. The ones on the air light up. Click one to listen. The list comes from your own RepeaterBook export: [how to add it](docs/repeaters.md).
 - **DMR**: plays digital DMR repeaters as well as FM ones, with both time slots and talkgroups shown.
 - **FT8** on 80, 40, 20, 10 and 6 m: the weak-signal mode that fills the bottom of every ham band. Squelch decodes each 15-second slot and maps every station that gives its grid square, with an arc back to you. Each message is read out: who is calling whom, the signal report in dB, and "done, best regards". Click a station for its card: distance, direction, everything it said, and for US stations the name and city on their FCC licence, with links to QRZ and the FCC record.
 - **CW (Morse)**: tune a CW signal on the HF bands and its text scrolls under the frequency, with the sender's speed and tone. Machine-sent Morse reads best.
@@ -174,7 +174,7 @@ Everything you would want to edit, keep or share is plain text in one folder: `~
 - `bands.toml`: the band list. Written from the defaults on first start. After that, Squelch only adds bands that newer versions bring, and your edits and deletions are kept. [docs/bands.md](docs/bands.md) describes every field, so you or an AI agent can add your own bands and local repeaters.
 - `settings.toml`: your location, the waterfall, the crystal correction.
 - `schedule.toml`: your plans.
-- `repeaters.toml`: the repeater list, made from RepeaterBook's export (see `crates/radio/examples/repeaters.rs`).
+- `repeaters.toml`: the repeater list, made from your own RepeaterBook export. [docs/repeaters.md](docs/repeaters.md) has the steps.
 
 Recordings go to `~/Music/squelch/`.
 

@@ -204,6 +204,17 @@ mod tests {
         )
     }
 
+    /// The example in docs/repeaters.md is a file the app reads.
+    #[test]
+    fn docs_example_parses() {
+        let doc = include_str!("../../../docs/repeaters.md");
+        let toml = between(doc, "```toml\n", "```").unwrap();
+        let r = &toml::from_str::<Repeaters>(toml).unwrap().list[0];
+        assert_eq!((r.call.as_str(), r.mhz, r.shift.as_str()), ("W0ABC", 146.94, "-"));
+        let short: String = toml.lines().filter(|l| !l.starts_with("tone") && !l.starts_with("modes")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(toml::from_str::<Repeaters>(&short).unwrap().list.len(), 1);
+    }
+
     #[test]
     fn parses_tones_shifts_and_air() {
         let kml = [

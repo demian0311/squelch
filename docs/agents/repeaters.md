@@ -9,6 +9,9 @@
   - the playing and held rows are open by themselves, a chevron opens one more (`openId`): a big bar whose mark drags the one squelch (`onSquelch` sets App's `squelch`, so the top bar follows), the level in dB, and the facts as glyph + number (`shortAgo` for last heard, talkgroup, call length).
   - The sentences live on in `say`/`detail` for tooltips and the sub-line;
   - `Command::RepeaterScan { channels, hold }` runs a `Dmr` per DMR output in the capture and reads FM carriers off `signals` (`RepeaterScan`: the held one plays, else whoever talks first, kept until `FM_HANG_SECS` quiet; a DMR row needs a clear call; the engine's `tuned` follows what plays, and a Tune is ignored while something plays);
+  - A `Dmr` runs only from a detected signal on its channel until `DMR_HANG_SECS` after the last one, or while held or in a call; else `Dmr::skip` moves its clock on. When it starts it reads the last `BACK_SECS` of samples first (`catch_up`, sound dropped), so the call's header is not missed.
+  - Cost of 24 DMR channels, ms per second of capture, Apple M4, 2026-12-25, `bench`: none on air 1, two on air 14, all on air 169 (209 for any number before). Not measured on the i7-3720QM, where 24 took 1293-1568 before (issue "Repeaters screen: many DMR repeaters in view overload a slow computer" (#71)).
+  - The gate rests on `DETECT_DB`: a DMR repeater too weak to be listed as a signal is not decoded unless held. Not checked on a real weak repeater.
   - the capture sits where it hears the most (`bestCentre`: DMR before FM, in reach before far, off every channel's own frequency);
   - a click holds a row (again lets go), a row outside the capture moves the capture onto it and holds it, arrows step the hold;
   - `repeaters.heard` in `state.json` remembers each output's last activity for `REMEMBER_MS`;
@@ -40,3 +43,4 @@
   - Both caches prune least-recently-used past `MAX_TILES` / `MAX_GROUNDS` and anything unused for `MAX_AGE`. Best effort: no tiles, no shading.
   - State lines and highways are bundled in `lib/maplines.json`, written by `python3 -I ui/scripts/maplines.py` (us-atlas states + Natural Earth roads).
   - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). The same for the shores of the lakes in `lakes.json`. The borders with Canada and Mexico are in it. `--states` redoes them without the slow road download.
+- User steps for making `repeaters.toml` from a CHIRP export, with an AI prompt: `docs/repeaters.md` (issue "Tell users how to get repeater data without the Drive mirror" (#50)). The export buttons were taken from RepeaterBook's own pages, not tried with an account.
