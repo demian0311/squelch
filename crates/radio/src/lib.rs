@@ -23,6 +23,7 @@ pub mod fm_list;
 pub mod ft8;
 pub mod harbour;
 pub mod hd;
+pub mod hearham;
 pub mod iss;
 pub mod look;
 pub mod native;

@@ -211,8 +211,13 @@
     }),
   );
 
-  // ---- rings round your ship; a ring names itself under the pointer ----
+  // ---- rings round your ship; a ring names itself under the pointer. None once your ship can have left the place they are round ----
   let ringAt = $state<number | null>(null);
+  let ringed = $derived(ownRound === 0);
+  $effect(() => {
+    // a ring taken away under the pointer gets no pointerleave
+    if (!ringed) ringAt = null;
+  });
 
   // the picked ship's name first, then the nearest: what has no room goes without
   let labels = $derived.by(() => {
@@ -277,7 +282,7 @@
     {@render ground(saved)}
   </g>
   {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {up} {taken} />{/if}
-  {#if ownDot}
+  {#if ownDot && ringed}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}
       <g class="ring" class:on={ringAt === nm}>

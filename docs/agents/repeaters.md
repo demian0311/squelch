@@ -44,3 +44,10 @@
   - State lines and highways are bundled in `lib/maplines.json`, written by `python3 -I ui/scripts/maplines.py` (us-atlas states + Natural Earth roads).
   - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). The same for the shores of the lakes in `lakes.json`. The borders with Canada and Mexico are in it. `--states` redoes them without the slow road download.
 - User steps for making `repeaters.toml` from a CHIRP export, with an AI prompt: `docs/repeaters.md` (issue "Tell users how to get repeater data without the Drive mirror" (#50)). The export buttons were taken from RepeaterBook's own pages, not tried with an account.
+- Hearham's list (`crates/radio/src/hearham.rs`, issue "Repeaters: a list without an account" (#120)): downloaded by each computer, no account; never commit or bundle it (its page says "free to use in your application", but no data licence is stated, read 2026-12-25).
+  - The `repeaters` command starts `refresh` (weekly, `REFRESH`) once a location is set; the file is `~/.cache/squelch/repeaters-hearham.json` (macOS `~/Library/Caches/squelch/`), and `watch_files` emits `repeaters` when it lands.
+  - Dropped: entries not operational, without an offset (AllStar and IRLP nodes at home), packet and TV. An entry that also does FM gets no digital mode, or the screens would take it for digital only.
+  - `combine`: the user's entry wins over a Hearham one on the same output within `SAME_KM`.
+  - Ids are `<state FIPS>-h<id>`, so a state location works; one whose town names no US state is `hearham-h<id>` and shows only around a ZIP code or position.
+  - Coverage is uneven, against a 2023 RepeaterBook export (2 m and 70 cm within 80 km, 2026-12-25, before the drops above): Miami 248 to 131, Chicago 42 to 180.
+  - Seen 2026-12-25 through `squelch serve` with the simulator and an empty home, headless Chromium: 18,070 kept, about 25 s to arrive (their server is slow and sends 10 MB uncompressed), the open 2 m screen in Seattle filled by itself. Until it lands the screen says none is listed. Not seen in the app window or on the dongle.

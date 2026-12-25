@@ -1,9 +1,9 @@
-//! Ham repeaters from RepeaterBook's Google Earth (KML) exports, kept in a user file.
+//! Ham repeaters: the user's own file, made from RepeaterBook's Google Earth (KML) exports, plus Hearham's list (`hearham`).
 //! The `repeaters` example converts the KML; the UI names repeater outputs from the file.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -24,7 +24,7 @@ pub struct Repeater {
     /// Digital modes and links, from the per-mode files it also appears in.
     #[serde(default)]
     pub modes: Vec<String>,
-    /// RepeaterBook's "state_id-ID", unique across files.
+    /// RepeaterBook's "state_id-ID", or the state and Hearham's id ("08-h123"); unique across files.
     pub id: String,
     #[serde(skip)]
     pub on_air: bool,
@@ -160,8 +160,23 @@ pub fn in_state<'a>(list: &'a [Repeater], state_id: &'a str) -> impl Iterator<It
     list.iter().filter(move |r| r.id.split('-').next() == Some(state_id))
 }
 
-/// The parsed file and the modification time it was read at.
-static SHARED: Mutex<Option<(SystemTime, Arc<Vec<Repeater>>)>> = Mutex::new(None);
+/// Two entries on one output frequency within this many km are taken to be one repeater: lists place them loosely.
+pub const SAME_KM: f64 = 40.0;
+
+/// The user's own list, plus what only `extra` has.
+pub fn combine(mut own: Vec<Repeater>, extra: Vec<Repeater>) -> Vec<Repeater> {
+    let khz = |r: &Repeater| (r.mhz * 1e3).round() as u64;
+    let mut at: HashMap<u64, Vec<(f64, f64)>> = HashMap::new();
+    for r in &own {
+        at.entry(khz(r)).or_default().push((r.lat, r.lon));
+    }
+    own.extend(extra.into_iter().filter(|r| !at.get(&khz(r)).is_some_and(|l| l.iter().any(|&p| km_between(p, (r.lat, r.lon)) <= SAME_KM))));
+    own
+}
+
+pub type Stamps = [Option<SystemTime>; 2];
+/// The combined list and the modification times of the two files it was read from.
+static SHARED: Mutex<Option<(Stamps, Arc<Vec<Repeater>>)>> = Mutex::new(None);
 
 impl Repeaters {
     pub fn path() -> Option<PathBuf> {
@@ -176,18 +191,28 @@ impl Repeaters {
         Ok(r.list)
     }
 
-    /// `load`, parsed once and again only after the file changes: the whole US takes a moment.
-    pub fn shared() -> Result<Arc<Vec<Repeater>>> {
-        let stamp = Self::path().and_then(|p| p.metadata().ok()?.modified().ok());
+    /// When the user's file and Hearham's list last changed.
+    pub fn stamps() -> Stamps {
+        [Self::path(), crate::hearham::path()].map(|p| p?.metadata().ok()?.modified().ok())
+    }
+
+    /// The user's file and Hearham's list as one, read once and again only after either changes: the whole US takes a moment.
+    /// A user's file that does not parse leaves Hearham's.
+    pub fn shared() -> Arc<Vec<Repeater>> {
+        let stamps = Self::stamps();
         let mut shared = SHARED.lock().unwrap();
-        if let (Some(stamp), Some((at, list))) = (stamp, shared.as_ref()) {
-            if stamp == *at {
-                return Ok(list.clone());
+        if let Some((at, list)) = shared.as_ref() {
+            if *at == stamps {
+                return list.clone();
             }
         }
-        let list = Arc::new(Self::load()?);
-        *shared = stamp.map(|s| (s, list.clone()));
-        Ok(list)
+        let own = Self::load().unwrap_or_else(|e| {
+            eprintln!("repeaters: {e:#}");
+            vec![]
+        });
+        let list = Arc::new(combine(own, crate::hearham::load()));
+        *shared = Some((stamps, list.clone()));
+        list
     }
 }
 
@@ -317,6 +342,22 @@ mod tests {
         assert_eq!(calls(nearby(&both, Some(denver), 400.0)).len(), 3, "one per output frequency");
         assert_eq!(calls(within(&both, denver, 400.0)).len(), both.len(), "the map keeps every one");
         assert!(calls(within(&both, denver, 50.0)).len() < both.len());
+    }
+
+    #[test]
+    fn the_users_own_entry_wins() {
+        let own = parse_kml(&placemark("K0ML", "Northglenn", "147.04500+ 123.0", "Yes", 185, -104.987, 39.8856));
+        let extra = parse_kml(
+            &[
+                placemark("K0ML", "Denver", "147.04500+", "Yes", 1, -104.99, 39.74),
+                placemark("W0X", "Pueblo", "147.04500+", "Yes", 2, -104.7, 38.2),
+                placemark("W0Y", "Denver", "146.94000-", "Yes", 3, -104.99, 39.74),
+            ]
+            .concat(),
+        );
+        let r = combine(own, extra.clone());
+        assert_eq!(r.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["08-185", "08-2", "08-3"]);
+        assert_eq!(combine(vec![], extra).len(), 3);
     }
 
     #[test]

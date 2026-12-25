@@ -42,9 +42,9 @@ export interface Bands {
   error: string | null;
 }
 
-/** One line of the user's repeaters file, from RepeaterBook's KML export. */
+/** One repeater, from the user's own file or Hearham's list. */
 export interface Repeater {
-  /** RepeaterBook's own, unique even when two share a frequency */
+  /** Unique even when two share a frequency */
   id: string;
   call: string;
   city: string;

@@ -61,6 +61,7 @@
 - Old means silent longer than `ownSilenceMs`: the hull fades, the map label gets the age, and the row turns orange and adds "within n nm".
 - "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
 - A solid circle of that size is drawn round your own ship and the picked one only, once larger than the hull. No fill: it tinted the whole sea close in.
+- The 5, 10 and 20 nm rings are gone while your ship's position is old and it was moving (owner, 2026-12-25): they would measure from the wrong place. A moored ship keeps them.
 - The map's own framing widens in its steps so your ship's circle fits once its position is old (`roundKm`), north up or turned; a view the user zoomed stays.
 - Seen 2026-12-25 through `squelch serve` in headless Chromium, the owner's log of that day replayed, page clock moved on: guess, own ship, picked ship, light and dark. Not seen: WKWebView, a busy harbour.
 

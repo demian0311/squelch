@@ -206,15 +206,13 @@ fn notify(title: String, body: String) {
 }
 
 /// Repeaters near `location` (ZIP code, state or "lat, lon"), none without one; a state keeps its own.
-/// A broken repeaters file just means no repeater names, not a broken receiver.
+/// Asking also brings Hearham's list up to date in the background; `watch_files` tells the page when it lands.
 #[tauri::command]
 async fn repeaters(location: String) -> Vec<Repeater> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(s) = radio::iss::parse_site(&location) else { return vec![] };
-        let list = Repeaters::shared().unwrap_or_else(|e| {
-            eprintln!("repeaters: {e:#}");
-            Default::default()
-        });
+        std::thread::spawn(radio::hearham::refresh);
+        let list = Repeaters::shared();
         match radio::iss::place::state_id(&location) {
             Some(id) => nearby(in_state(&list, id), Some((s.lat, s.lon)), f64::INFINITY),
             None => nearby(list.iter(), Some((s.lat, s.lon)), NEARBY_KM),
@@ -229,7 +227,7 @@ async fn repeaters(location: String) -> Vec<Repeater> {
 async fn repeaters_map(location: String) -> Vec<Repeater> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(s) = radio::iss::parse_site(&location) else { return vec![] };
-        let list = Repeaters::shared().unwrap_or_default();
+        let list = Repeaters::shared();
         match radio::iss::place::state_id(&location) {
             Some(id) => within(in_state(&list, id), (s.lat, s.lon), f64::INFINITY),
             None => within(list.iter(), (s.lat, s.lon), MAP_KM),
@@ -664,7 +662,7 @@ fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
     let json = |v: serde_json::Result<serde_json::Value>| v.unwrap_or_default();
     let mut theme = radio::theme::stamp();
     let mut bands = mtime(BandPlan::path());
-    let mut reps = mtime(Repeaters::path());
+    let mut reps = Repeaters::stamps();
     let mut sched = mtime(prefs::schedule_path());
     let mut sets = mtime(prefs::settings_path());
     loop {
@@ -679,7 +677,7 @@ fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
             bands = b;
             emit("bands", json(serde_json::to_value(load_bands())));
         }
-        let r = mtime(Repeaters::path());
+        let r = Repeaters::stamps();
         if r != reps {
             reps = r;
             emit("repeaters", serde_json::Value::Null);
