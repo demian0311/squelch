@@ -409,3 +409,20 @@ describe('withMine', () => {
     expect(shipRows([last, other], last, null, 1001 + MEASURE_MS)[0].nm).toBeNull();
   });
 });
+
+describe('room round your ship', () => {
+  const lim = { nearestKm: 0.2, widestKm: 800 };
+  const own = { x: 3, y: -2 };
+  const fits = (v: { x: number; y: number; halfKm: number }, aspect: number, r: number) =>
+    Math.abs(own.x - v.x) + r <= v.halfKm * aspect && Math.abs(own.y - v.y) + r <= v.halfKm;
+  it('fits the circle, in a wide view and a tall one, north up and turned', () => {
+    for (const aspect of [0.5, 1, 2.5])
+      for (const r of [1.5, 17, 104]) {
+        expect(fits(frameShips([own], aspect, lim, own, r), aspect, r)).toBe(true);
+        expect(fits(frameAhead([own], aspect, lim, own, r), aspect, r)).toBe(true);
+      }
+  });
+  it('changes nothing with no circle', () => {
+    expect(frameShips([own], 1, lim, own, 0)).toEqual(frameShips([own], 1, lim, own));
+  });
+});

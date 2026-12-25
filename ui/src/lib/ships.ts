@@ -305,9 +305,9 @@ const FRAME_STEP = 1.3;
 
 /**
  * The view that frames the ships by itself: the group round the middle ship, so that one ship far out does not press a
- * harbour full of them into one spot. `keep` (your own ship) is always in it. Points in km; `aspect` is width over height.
+ * harbour full of them into one spot. `keep` (your own ship) is always in it, with `roundKm` on every side of it. Points in km; `aspect` is width over height.
  */
-export function frameShips(points: { x: number; y: number }[], aspect: number, lim: MapLimits, keep: { x: number; y: number } | null = null): MapView {
+export function frameShips(points: { x: number; y: number }[], aspect: number, lim: MapLimits, keep: { x: number; y: number } | null = null, roundKm = 0): MapView {
   if (!points.length) return { x: 0, y: 0, halfKm: 8 };
   const mid = (v: number[]) => v.sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)];
   const mx = mid(points.map((p) => p.x));
@@ -315,7 +315,7 @@ export function frameShips(points: { x: number; y: number }[], aspect: number, l
   const far = (p: { x: number; y: number }) => Math.hypot(p.x - mx, p.y - my);
   const reach = Math.max(FRAME_NEAR_KM, FRAME_FAR * mid(points.map(far)));
   const group = points.filter((p) => far(p) <= reach);
-  if (keep) group.push(keep);
+  if (keep) group.push({ x: keep.x - roundKm, y: keep.y - roundKm }, { x: keep.x + roundKm, y: keep.y + roundKm });
   const xs = group.map((p) => p.x);
   const ys = group.map((p) => p.y);
   const [w, e, n, s] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -345,10 +345,11 @@ export function turned(p: Km, up: number): Km {
 
 /** On a turned map your ship sits this share of the half-height under the middle, so more shows ahead. */
 export const SHIP_LOW = 0.4;
-/** `frameShips` on a turned map: your ship low, and every ship that one shows still in view. */
-export function frameAhead(points: Km[], aspect: number, lim: MapLimits, own: Km): MapView {
-  const base = frameShips(points, aspect, lim, own);
+/** `frameShips` on a turned map: your ship low, and every ship that one shows, and `roundKm` round yours, still in view. */
+export function frameAhead(points: Km[], aspect: number, lim: MapLimits, own: Km, roundKm = 0): MapView {
+  const base = frameShips(points, aspect, lim, own, roundKm);
   const shown = points.filter((p) => Math.abs(p.y - base.y) <= base.halfKm && Math.abs(p.x - base.x) <= base.halfKm * aspect);
+  if (roundKm) shown.push({ x: own.x, y: own.y - roundKm }, { x: own.x, y: own.y + roundKm });
   const at = (halfKm: number): MapView => ({ x: base.x, y: own.y - SHIP_LOW * halfKm, halfKm });
   let v = at(base.halfKm);
   while (v.halfKm < lim.widestKm && !shown.every((p) => Math.abs(p.y - v.y) <= v.halfKm * 0.95)) v = at(Math.min(lim.widestKm, v.halfKm * FRAME_STEP));

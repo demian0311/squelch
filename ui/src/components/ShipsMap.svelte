@@ -93,7 +93,12 @@
   let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
   let ownDot = $derived(own ? dots.find((d) => d.s.mmsi === own.mmsi) : undefined);
   let user = $state<MapView | null>(null);
-  let view = $derived(user ?? (isTurned && ownDot ? frameAhead(dots, aspect, LIMITS, ownDot) : frameShips(dots, aspect, LIMITS, ownDot ?? null)));
+  // an old position of your ship: the circle it can be in by now fits the view
+  let ownRound = $derived.by(() => {
+    const a = own && placeAge(own, nowMs);
+    return a?.old ? a.driftKm : 0;
+  });
+  let view = $derived(user ?? (isTurned && ownDot ? frameAhead(dots, aspect, LIMITS, ownDot, ownRound) : frameShips(dots, aspect, LIMITS, ownDot ?? null, ownRound)));
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
