@@ -26,9 +26,8 @@
     onSeek: (secs: number) => void;
     onDelete: (file: string) => void;
     onLive: (hz: number, mode: Mode) => void;
-    onClose: () => void;
   }
-  let { recordings, playing, now, focus, hues, nameOf, bandOf, onPlay, onPause, onSeek, onDelete, onLive, onClose }: Props = $props();
+  let { recordings, playing, now, focus, hues, nameOf, bandOf, onPlay, onPause, onSeek, onDelete, onLive }: Props = $props();
 
   let query = $state('');
   // rows deleted but not yet gone: the file, and the timer that removes it
@@ -95,13 +94,11 @@
 
 <section class="screen" aria-label="Recordings">
   <div class="head">
-    <h1><Icon name="tape" size={18} /> Recordings</h1>
     <input class="in find" bind:value={query} placeholder="Find a recording" title="Find by name, frequency, band or time" aria-label="Find a recording" />
     {#if total.n}
       <span class="tot fig">{total.n} · {clockLength(total.secs)} · {sizeLabel(total.bytes)}</span>
       <button class="ico wide" class:on={copied === folder} onclick={() => copyPath(folder)} aria-label="Copy the folder's path" title={copied === folder ? `Copied ${folder}` : `Copy the folder's path: ${folder}`}><Icon name="folder" size={16} /></button>
     {/if}
-    <button class="close" onclick={onClose} aria-label="Back to the waterfall" title="Back to the waterfall (Esc)"><Icon name="close" size={16} /></button>
   </div>
 
   {#each days as d (d.label)}
@@ -171,19 +168,6 @@
     align-items: center;
     gap: 12px;
   }
-  h1 {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--fg-bright);
-  }
-  h1 :global(svg) {
-    color: var(--hue);
-  }
   .in {
     min-height: 28px;
     padding: 2px 8px;
@@ -207,26 +191,6 @@
     font-size: 11px;
     color: var(--fg-dim);
     white-space: nowrap;
-  }
-  .close {
-    flex: none;
-    margin-left: auto;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 1px solid var(--muted);
-    border-radius: var(--r);
-    background: transparent;
-    color: var(--fg-dim);
-    cursor: pointer;
-  }
-  .tot + .ico + .close {
-    margin-left: 0;
-  }
-  .head .close:first-of-type {
-    margin-left: auto;
   }
   .day {
     display: flex;

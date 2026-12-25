@@ -10,6 +10,8 @@
   - Seen 2026-12-13 in the simulator on macOS with antenna `vhf`: fold, show, hide and the Settings choice; the narrow rail not yet seen.
   - Band bar under the top bar: icon, name, purpose, and tabs for the band's views (`bandViews`: Map on air, Towers on EMS, Repeaters with a reach, FT8 map when the band names a dial, always Radio, About when it has a guide), remembered per rail entry in `state.json` `view`; a view needing a location opens Settings; FT8 map tunes the first dial.
   - No screen opens by itself and the corner "See the radio"/"Back to …" chips are gone.
+  - Bookmarks, Recordings and Settings belong to no band (owner, 2026-12-25: Settings "is like nested under whatever the current screen is"). On them the bar names the screen and one button, "Back to <band>", takes the tabs' place; the screens draw no title or close button of their own (`YOURS` in `App.svelte`).
+    - The top bar still shows the band: it is what the radio is doing. The way back is not a click on the band in the rail, because `pickBand` resets the view and an airport being listened to.
   - `v` steps the views; Esc steps back (closes Yours screens, then Radio → the band's home view).
   - Settings is a page over `main`, not a drawer. Since 2026-12-25 (issue "Settings page: group the settings and lay them out as rows" (#112), mockup https://claude.ai/artifact/3UUJUT4q1gC534ZvHXQPnv, option 1):
     - Two columns, one when narrow. Left, what you set up once: Location, Radio and antenna. Right: Band list, Look, Downloads for offline use. Under both, full width: Keys, Files you can edit.

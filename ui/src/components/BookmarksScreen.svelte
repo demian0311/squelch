@@ -22,11 +22,10 @@
     onSave: (bandId: string, b: Bookmark) => void;
     onDelete: (bandId: string, mhz: number) => void;
     onSlots: (slots: Slot[]) => void;
-    onClose: () => void;
     /** Why the computer can't be woken, if it can't. */
     wakeError: string | null;
   }
-  let { plan, saved, hues, tuned, slots, now, wakeError, onTune, onTuneAt, onBand, onSave, onDelete, onSlots, onClose }: Props = $props();
+  let { plan, saved, hues, tuned, slots, now, wakeError, onTune, onTuneAt, onBand, onSave, onDelete, onSlots }: Props = $props();
 
   let query = $state('');
   let inRail = $derived(saved.filter((s) => plan.bands.some((b) => b.id === s.band.id)));
@@ -74,9 +73,7 @@
 
 <section class="screen" aria-label="Bookmarks">
   <div class="head">
-    <h1><Icon name="bookmark" size={18} filled /> Bookmarks</h1>
     <input class="in find" bind:value={query} placeholder="Find a bookmark" title="Find by name, frequency or note" aria-label="Find a bookmark" />
-    <button class="close" onclick={onClose} aria-label="Back to the waterfall" title="Back to the waterfall (Esc)"><Icon name="close" size={16} /></button>
   </div>
 
 
@@ -150,37 +147,10 @@
     align-items: center;
     gap: 12px;
   }
-  h1 {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--fg-bright);
-  }
-  h1 :global(svg) {
-    color: var(--hue);
-  }
   .in.find {
     flex: 0 1 280px;
     border-color: var(--muted);
     background: var(--raise);
-  }
-  .close {
-    flex: none;
-    margin-left: auto;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 1px solid var(--muted);
-    border-radius: var(--r);
-    background: transparent;
-    color: var(--fg-dim);
-    cursor: pointer;
   }
   .group {
     display: flex;

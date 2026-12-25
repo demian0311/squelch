@@ -1477,6 +1477,12 @@
   let guideOpen = $state(false);
   // Your own screens, at the foot of the band list: one at a time, over the band's view, which stays as it was.
   type Yours = 'recordings' | 'bookmarks' | 'settings';
+  // These belong to no band: their name takes the band's place in the bar, and the band's tabs go
+  const YOURS: Record<Yours, [string, string]> = {
+    bookmarks: ['Bookmarks', 'Every saved frequency, and times to tune in'],
+    recordings: ['Recordings', 'Everything saved with the record button'],
+    settings: ['Settings', 'Saved as you change them'],
+  };
   let yours = $derived<Yours | null>(bookmarksOpen ? 'bookmarks' : recordingsOpen ? 'recordings' : settingsOpen ? 'settings' : null);
   function closeYours() {
     bookmarksOpen = false;
@@ -2228,9 +2234,12 @@
       </div>
     </header>
 
-    <!-- the band bar: which band, what it is for, and the same row of views on every band -->
+    <!-- the band bar: which band, what it is for, and the same row of views on every band; or which of your own screens -->
       <div class="bandbar" style:--c={hue}>
-        {#if railBand}
+        {#if yours}
+        <h1 class="bname">{YOURS[yours][0]}</h1>
+        <span class="bblurb">{YOURS[yours][1]}</span>
+        {:else if railBand}
         <span class="bname">{railBand.name}</span>
         <span class="bblurb">{bandBlurb(railBand)}</span>
         {/if}
@@ -2257,18 +2266,20 @@
           {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
           {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
         </div>
-        {#if railBand}
+        {#if yours}
+          <button class="back" onclick={closeYours} title="Esc"><Icon name="arrowRight" size={14} />Back to {railBand?.name ?? 'the radio'}</button>
+        {:else if railBand}
         <div class="views" role="tablist" aria-label="Views of {railBand.name}">
           {#each bandViews as v (v)}
-            {@const on = !yours && !guideOpen && view === v}
+            {@const on = !guideOpen && view === v}
             <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
               <Icon name={VIEW_TAB[v].icon} size={14} />{VIEW_TAB[v].name}
               {#if v === 'ft8' && ft8List.length}<span class="n fig">{ft8List.length}</span>{/if}
-              {#if v === homeView && view === 'radio' && homeView !== 'radio' && !yours && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
+              {#if v === homeView && view === 'radio' && homeView !== 'radio' && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
             </button>
           {/each}
           {#if guideDoc}
-            <button role="tab" aria-selected={guideOpen && !yours} class:on={guideOpen && !yours} onclick={() => { if (!guideOpen || yours) { closeYours(); guideOpen = true; } }} title="What this band is for, what you hear, the rules, what to try first (?)">
+            <button role="tab" aria-selected={guideOpen} class:on={guideOpen} onclick={() => (guideOpen = true)} title="What this band is for, what you hear, the rules, what to try first (?)">
               <Icon name="book" size={14} />About
             </button>
           {/if}
@@ -2675,24 +2686,19 @@
         <EmsScreen {p25} {picks} {lockSecs} rows={tgRows} {fold} otherBand={otherEmsBand?.name ?? null} onHold={holdGroup} onSkip={skipGroup} onOtherBand={goOtherEmsBand} onSeeRadio={() => showView('radio')} waterfall={wfView} lines={emsLines} {named} analog={emsAnalog} onListen={listenPlain} onTowers={backToTowers} />
       {/if}
       {#if recordingsOpen}
-        <RecordingsScreen recordings={recordingsList} playing={play} now={nowS} focus={recFocus} {hues} nameOf={recordingName} bandOf={(hz) => bandAt(plan, hz)} onPlay={(f) => api.playRecording(f)} onPause={(p) => api.playPause(p)} onSeek={(s) => api.playSeek(s)} onDelete={removeRecording} onLive={hearLive} onClose={() => (leaveRecordings())} />
+        <RecordingsScreen recordings={recordingsList} playing={play} now={nowS} focus={recFocus} {hues} nameOf={recordingName} bandOf={(hz) => bandAt(plan, hz)} onPlay={(f) => api.playRecording(f)} onPause={(p) => api.playPause(p)} onSeek={(s) => api.playSeek(s)} onDelete={removeRecording} onLive={hearLive} />
       {/if}
       {#if guideOpen && guideDoc}
         <GuideScreen guide={guideDoc} {hue} onTune={(hz, m) => { tuneSaved(hz, m); guideOpen = false; }} onBand={(id) => { const b = plan.bands.find((x) => x.id === id); if (b) pickBand(b); }} onOpen={(u) => api.openLink(u)} onClose={() => (guideOpen = false)} />
       {/if}
       {#if bookmarksOpen}
-        <BookmarksScreen plan={bookmarkPlan} {saved} {hues} {tuned} {slots} now={nowS} {wakeError} onTune={tuneBookmark} onTuneAt={(t) => tuneSaved(Math.round(t.mhz * 1e6), t.mode)} onBand={pickBand} onSave={saveBookmark} onDelete={deleteBookmark} onSlots={setSlots} onClose={() => (bookmarksOpen = false)} />
+        <BookmarksScreen plan={bookmarkPlan} {saved} {hues} {tuned} {slots} now={nowS} {wakeError} onTune={tuneBookmark} onTuneAt={(t) => tuneSaved(Math.round(t.mhz * 1e6), t.mode)} onBand={pickBand} onSave={saveBookmark} onDelete={deleteBookmark} onSlots={setSlots} />
       {/if}
       {#if noDongle && !yours && !guideOpen}
         <div class="setscreen"><RadioScreen device={status?.device} /></div>
       {/if}
       {#if settingsOpen}
         <section class="setscreen" aria-label="Settings">
-          <div class="sethead">
-            <h1><Icon name="gear" size={16} />Settings</h1>
-            <span class="setnote">Saved as you change them</span>
-            <button class="close" onclick={() => (settingsOpen = false)} title="Back to {railBand?.name ?? 'the radio'} (Esc)"><Icon name="close" size={14} />Close</button>
-          </div>
           {#if status?.error || bandsError || fileError}
             <div class="setcard problems">
               <h2 class="sect"><Icon name="zap" size={14} />Something needs a look</h2>
@@ -3128,7 +3134,29 @@
     justify-content: flex-end;
     gap: 6px;
   }
+  .back {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--muted);
+    border-radius: var(--r);
+    background: transparent;
+    color: var(--fg-dim);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .back:hover {
+    color: var(--fg);
+    background: var(--raise);
+  }
+  .back :global(svg) {
+    transform: scaleX(-1);
+  }
   .bname {
+    margin: 0;
     font-size: 18px;
     font-weight: 800;
     color: var(--fg-bright);
@@ -3229,46 +3257,12 @@
     height: 24px;
     border-radius: 50%;
   }
-  .sethead {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .sethead h1 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--fg-bright);
-  }
-  .setnote {
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
-  .sethead .close {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-    min-height: 30px;
-    padding: 0 12px;
-    border: 1px solid var(--muted);
-    border-radius: var(--r);
-    background: transparent;
-    color: var(--fg-dim);
-  }
-  .sethead .close:hover {
-    color: var(--fg);
-    background: var(--raise);
-  }
   /* two columns, one when the window is narrow; both end together */
   .setgrid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
     gap: 12px;
-    max-width: 1200px;
+    max-width: 1600px;
   }
   .setcol {
     display: flex;
@@ -3315,7 +3309,7 @@
     color: var(--yellow);
   }
   .setcard.problems {
-    max-width: 1200px;
+    max-width: 1600px;
     box-shadow: 0 0 0 2px var(--red);
   }
   .setcard .err {
