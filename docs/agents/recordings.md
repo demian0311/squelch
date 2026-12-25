@@ -1,8 +1,11 @@
 # Recording and playback
 
 - `crates/radio/src/record.rs` — records what is heard (the engine's `pcm` after squelch, before volume; HD and P25 audio included) to Ogg Opus.
-  - `Command::Record(bool)` makes a `Recorder`: the radio thread only sends chunks down a channel; a `record` thread encodes 20 ms packets with libopus (dlopened, `pacman -S opus`; mono, 32 kbit/s) and muxes with the `ogg` crate.
-  - Dropping the recorder (stop or engine exit) joins the thread and ends the stream, granule trimmed to the real length.
+  - `Command::Record(bool)` makes a `Recorder`: the radio thread only sends chunks down a channel; a `record` thread makes the folder, loads libopus, opens the file and encodes 20 ms packets with libopus (dlopened, `pacman -S opus`; mono, 32 kbit/s) and muxes with the `ogg` crate.
+  - Before 2026-12-25 the folder, library and file were opened on the radio thread: a stalled disk froze the receiver and cut 13 s off a recording's start (issue "A busy disk freezes the receiver and cuts the start off a recording" (#74), seen on anchor 2026-12-16).
+  - Stopping (`Recorder::stop`) does not wait: the engine keeps it in `ending` until the file is closed. Dropping one (engine exit) joins the thread. `recording` stays true, its seconds held, until the file is closed.
+  - A file that cannot be opened is said through `info().error`, not by `start`; the page re-reads the state each `RECORDING_CHECK_MS` while recording.
+  - A late-opening file is tested with a held-back writer (`a_slow_disk_holds_nothing_up_and_loses_nothing`); not seen on a real busy disk.
   - Files: `<XDG music>/squelch/` (else `~/Music/squelch`), `2026-11-01T153012Z 101.100MHz wfm.opus` (UTC).
   - State is a static read by the `recording` command;
   - the top bar's record button (next to play, blinks red once a second off the page's clock while on, `recLit`, no animation) says `Rec`, and `m:ss` while recording;
@@ -10,6 +13,7 @@
   - Test records a tone and checks length with the `ogg` reader and `ffprobe`.
   - The recorder ends with one silent frame so the encoder's lookahead flushes (before 2026-11-05 the last 6.5 ms were lost); the granule still trims it.
 - `crates/radio/src/playback.rs` — plays a recording in place of the live sound.
+  - The file is read whole into memory on its own thread (`Opening` in `engine.rs`, a pause or seek meanwhile is kept), so playing and seeking never wait for the disk; about 14 MB an hour.
   - `Player` reads the Ogg Opus file (libopus dlopened for decode too): `Command::Play(Some(path))` starts, `Play(None)` stops, `PlayPause`, `PlaySeek` (packets skipped unread, `PREROLL` decoded and dropped); the engine fills the speaker from it per block while the recorder still gets the live sound; status `play` (`Playing`: secs, len, paused, done).
   - `list` reads the recorder's names back (`parse_name`), length from the last page's granule; `delete` only inside the folder.
   - UI: `RecordingsScreen.svelte`, rail entry above Bookmarks (tape icon, `r`, Esc closes; the top bar's "Saved m:ss" opens it on that row), rows by local day (`lib/recordings.ts`), names from bookmarks and `names`, then the FM station list (`recordingName`);

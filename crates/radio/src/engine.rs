@@ -385,8 +385,12 @@ fn run(
     let mut p25_picks: (Option<u16>, Vec<u16>) = (None, Vec::new());
     let mut last_status = Instant::now() - Duration::from_secs(1);
     let mut recorder: Option<Recorder> = None;
+    // stopped recordings whose file is still being written; dropping one at the end waits for it
+    let mut ending: Vec<Recorder> = Vec::new();
     // a recording plays in place of the live sound: its audio per block, and the fraction of a sample carried over
     let mut player: Option<Player> = None;
+    // one being read from the disk on its own thread, and what was asked of it meanwhile
+    let mut opening: Option<Opening> = None;
     let mut play_buf: Vec<f32> = Vec::new();
     let mut play_frac = 0.0f64;
     let mut prof = Prof::new();
@@ -616,28 +620,27 @@ fn run(
                 }
                 Ok(Command::SetVolume(v)) => volume = v.clamp(0.0, 1.5),
                 Ok(Command::Record(on)) => {
-                    recorder = None;
+                    if let Some(mut r) = recorder.take() {
+                        r.stop();
+                        ending.push(r);
+                    }
+                    ending.retain(|r| !r.done());
                     if on {
-                        match Recorder::start(crate::record::dir(), tuned, mode) {
-                            Ok(r) => recorder = Some(r),
-                            Err(e) => crate::record::fail(&e),
-                        }
+                        recorder = Some(Recorder::start(crate::record::dir(), tuned, mode));
                     }
                 }
                 Ok(Command::Play(path)) => {
-                    player = path.and_then(|p| match Player::open(&p) {
-                        Ok(p) => Some(p),
-                        Err(e) => {
-                            error = Some(format!("playing {}: {e:#}", p.display()));
-                            None
-                        }
-                    });
+                    player = None;
+                    opening = path.map(Opening::start);
                     play_frac = 0.0;
                     if let Some(a) = &audio {
                         a.clear();
                     }
                 }
                 Ok(Command::PlayPause(paused)) => {
+                    if let Some(o) = &mut opening {
+                        o.paused = paused;
+                    }
                     if let Some(p) = &mut player {
                         p.paused = paused;
                     }
@@ -646,6 +649,9 @@ fn run(
                     }
                 }
                 Ok(Command::PlaySeek(secs)) => {
+                    if let Some(o) = &mut opening {
+                        o.seek = Some(secs);
+                    }
                     if let Some(p) = &mut player {
                         if let Err(e) = p.seek(secs) {
                             error = Some(format!("seeking: {e:#}"));
@@ -662,6 +668,13 @@ fn run(
                     }
                 }
                 Err(TryRecvError::Empty) => break,
+            }
+        }
+        if let Some(done) = opening.as_ref().and_then(Opening::ready) {
+            let o = opening.take().unwrap();
+            match done.and_then(|p| o.apply(p)) {
+                Ok(p) => player = Some(p),
+                Err(e) => error = Some(format!("playing {}: {e:#}", o.path.display())),
             }
         }
 
@@ -957,6 +970,41 @@ fn run(
         }
         prof.lap("status");
         prof.report();
+    }
+}
+
+/// A recording being read from the disk away from the radio thread.
+struct Opening {
+    path: std::path::PathBuf,
+    rx: Receiver<anyhow::Result<Player>>,
+    paused: bool,
+    seek: Option<f64>,
+}
+
+impl Opening {
+    fn start(path: std::path::PathBuf) -> Self {
+        let (tx, rx) = channel();
+        let at = path.clone();
+        // if no thread can start, `ready` sees the closed channel
+        let _ = std::thread::Builder::new().name("open recording".into()).spawn(move || tx.send(Player::open(&at)));
+        Opening { path, rx, paused: false, seek: None }
+    }
+
+    /// The outcome, once there is one.
+    fn ready(&self) -> Option<anyhow::Result<Player>> {
+        match self.rx.try_recv() {
+            Ok(r) => Some(r),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err(anyhow::anyhow!("the file could not be read"))),
+        }
+    }
+
+    fn apply(&self, mut p: Player) -> anyhow::Result<Player> {
+        p.paused = self.paused;
+        if let Some(secs) = self.seek {
+            p.seek(secs)?;
+        }
+        Ok(p)
     }
 }
 

@@ -10,8 +10,9 @@ use ogg::reading::PacketReader;
 use serde::Serialize;
 use std::ffi::c_int;
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 /// Samples in one packet the recorder writes (20 ms).
@@ -176,7 +177,9 @@ impl Drop for OpusDec {
 pub struct Player {
     path: PathBuf,
     opus: OpusDec,
-    reader: PacketReader<BufReader<File>>,
+    /// The whole file, so playing and seeking never wait for the disk (about 14 MB an hour).
+    data: Arc<[u8]>,
+    reader: PacketReader<Cursor<Arc<[u8]>>>,
     pre_skip: u64,
     len_samples: u64,
     /// Decoded samples handed out so far, after the pre-skip.
@@ -192,13 +195,16 @@ pub struct Player {
 }
 
 impl Player {
+    /// Reads the file, so a busy disk can hold it: not for the radio thread.
     pub fn open(path: &Path) -> Result<Self> {
         let opus = OpusDec::open()?;
         let len = length_secs(path).ok_or_else(|| anyhow!("not an Ogg Opus file: {}", path.display()))?;
+        let data: Arc<[u8]> = std::fs::read(path)?.into();
         let mut p = Player {
             path: path.to_path_buf(),
             opus,
-            reader: PacketReader::new(BufReader::new(File::open(path)?)),
+            reader: PacketReader::new(Cursor::new(data.clone())),
+            data,
             pre_skip: 0,
             len_samples: (len * AUDIO_RATE as f64).round() as u64,
             pos: 0,
@@ -215,7 +221,7 @@ impl Player {
 
     /// Back to the first audio packet; reads the header for the pre-skip.
     fn rewind(&mut self) -> Result<()> {
-        self.reader = PacketReader::new(BufReader::new(File::open(&self.path)?));
+        self.reader = PacketReader::new(Cursor::new(self.data.clone()));
         let head = self.reader.read_packet()?.ok_or_else(|| anyhow!("empty file"))?;
         if head.data.len() < 12 || &head.data[..8] != b"OpusHead" {
             return Err(anyhow!("not an Opus stream"));
@@ -329,8 +335,9 @@ mod tests {
     /// A recorded tone lists with its length, plays back as the same tone, and seeks to the right place.
     #[test]
     fn plays_a_tone_back() {
+        let _turn = crate::record::tests::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("squelch-play-{}", std::process::id()));
-        let rec = Recorder::start(dir.clone(), 146.7e6, Mode::Nfm).expect("start");
+        let rec = Recorder::start(dir.clone(), 146.7e6, Mode::Nfm);
         let secs = 2.5;
         let n = (secs * AUDIO_RATE as f64) as usize;
         let tone: Vec<f32> = (0..n).map(|i| 0.5 * (std::f32::consts::TAU * 440.0 * i as f32 / AUDIO_RATE as f32).sin()).collect();

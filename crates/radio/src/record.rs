@@ -1,6 +1,6 @@
 //! Records the audio that is heard to an Ogg Opus file.
 //!
-//! The radio thread only sends 48 kHz chunks down a channel; a writer thread encodes them with libopus
+//! The radio thread only sends 48 kHz chunks down a channel; a writer thread opens the file and encodes them with libopus
 //! (dlopened, like mbelib: `pacman -S opus`) and muxes them with the `ogg` crate.
 //! Files go to `<music dir>/squelch/`, named by UTC time, frequency and mode.
 
@@ -40,13 +40,17 @@ pub struct Info {
 }
 
 struct Shared {
+    /// Counts recordings, so a file still being finished does not write over the next one's state.
+    id: u64,
     file: Option<String>,
     started: Option<Instant>,
     secs: f64,
+    /// No more sound comes; the writer is still ending the file.
+    stopped: bool,
     error: Option<String>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { file: None, started: None, secs: 0.0, error: None });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { id: 0, file: None, started: None, secs: 0.0, stopped: false, error: None });
 
 /// The recording state, for the shell to hand to the page.
 pub fn info() -> Info {
@@ -54,16 +58,9 @@ pub fn info() -> Info {
     Info {
         recording: s.started.is_some(),
         file: s.file.clone(),
-        secs: s.started.map_or(s.secs, |t| t.elapsed().as_secs_f64()),
+        secs: s.started.filter(|_| !s.stopped).map_or(s.secs, |t| t.elapsed().as_secs_f64()),
         error: s.error.clone(),
     }
-}
-
-/// Note a failure to start, so the page can say why nothing is recording.
-pub fn fail(e: &anyhow::Error) {
-    let mut s = SHARED.lock().unwrap();
-    s.error = Some(format!("{e:#}"));
-    s.started = None;
 }
 
 /// Where recordings go: the XDG music directory, else `~/Music`, then `squelch/`.
@@ -121,31 +118,36 @@ impl Drop for Opus {
     }
 }
 
-/// A recording in progress. Dropping it finishes the file.
+/// A recording in progress. Dropping it finishes the file and waits for it.
 pub struct Recorder {
+    id: u64,
     tx: Option<Sender<Vec<f32>>>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl Recorder {
-    /// Start a file for `tuned_hz` in `mode` under `dir`.
-    pub fn start(dir: PathBuf, tuned_hz: f64, mode: Mode) -> Result<Self> {
-        std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    /// Start a file for `tuned_hz` in `mode` under `dir`. The writer thread opens everything, because a busy disk can hold
+    /// it for seconds; sound pushed meanwhile waits in the channel. What goes wrong is in `info`.
+    pub fn start(dir: PathBuf, tuned_hz: f64, mode: Mode) -> Self {
         let path = dir.join(file_name(SystemTime::now(), tuned_hz, mode));
-        let opus = Opus::open(BITRATE)?;
-        let file = BufWriter::new(File::create(&path).with_context(|| format!("cannot create {}", path.display()))?);
+        Self::start_with(path.clone(), move || {
+            std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+            let opus = Opus::open(BITRATE)?;
+            let file = File::create(&path).with_context(|| format!("cannot create {}", path.display()))?;
+            Ok((BufWriter::new(file), opus))
+        })
+    }
+
+    fn start_with(path: PathBuf, open: impl FnOnce() -> Result<(BufWriter<File>, Opus)> + Send + 'static) -> Self {
         let (tx, rx) = channel::<Vec<f32>>();
-        *SHARED.lock().unwrap() = Shared { file: Some(path.display().to_string()), started: Some(Instant::now()), secs: 0.0, error: None };
-        let handle = std::thread::Builder::new().name("record".into()).spawn(move || {
-            let result = write(file, opus, rx);
+        let id = {
             let mut s = SHARED.lock().unwrap();
-            s.started = None;
-            match result {
-                Ok(samples) => s.secs = samples as f64 / AUDIO_RATE as f64,
-                Err(e) => s.error = Some(format!("{e:#}")),
-            }
-        })?;
-        Ok(Recorder { tx: Some(tx), handle: Some(handle) })
+            *s = Shared { id: s.id + 1, file: Some(path.display().to_string()), started: Some(Instant::now()), secs: 0.0, stopped: false, error: None };
+            s.id
+        };
+        let handle = std::thread::Builder::new().name("record".into()).spawn(move || end(id, open().and_then(|(file, opus)| write(file, opus, rx))));
+        let handle = handle.map_err(|e| end(id, Err(e.into()))).ok();
+        Recorder { id, tx: Some(tx), handle }
     }
 
     /// Hand over the audio just played; never blocks.
@@ -154,15 +156,46 @@ impl Recorder {
             let _ = tx.send(pcm.to_vec());
         }
     }
+
+    /// No more sound: the writer encodes what is left and ends the file. Does not wait for it.
+    pub fn stop(&mut self) {
+        if self.tx.take().is_some() {
+            let mut s = SHARED.lock().unwrap();
+            if let (true, Some(t)) = (s.id == self.id, s.started) {
+                s.secs = t.elapsed().as_secs_f64();
+                s.stopped = true;
+            }
+        }
+    }
+
+    /// The file is closed, or could not be written.
+    pub fn done(&self) -> bool {
+        self.handle.as_ref().is_none_or(JoinHandle::is_finished)
+    }
 }
 
 impl Drop for Recorder {
-    /// Closing the channel makes the writer encode what is left and end the file; the wait is a few milliseconds.
     fn drop(&mut self) {
-        self.tx.take();
+        self.stop();
         if let Some(h) = self.handle.take() {
             let _ = h.join();
         }
+    }
+}
+
+/// The writer is through with recording `id`: its length, or why it failed.
+fn end(id: u64, result: Result<u64>) {
+    let mut s = SHARED.lock().unwrap();
+    if s.id != id {
+        if let Err(e) = result {
+            s.error = Some(format!("{e:#}"));
+        }
+        return;
+    }
+    s.started = None;
+    match result {
+        Ok(samples) => s.secs = samples as f64 / AUDIO_RATE as f64,
+        Err(e) => s.error = Some(format!("{e:#}")),
     }
 }
 
@@ -258,10 +291,48 @@ fn civil(days: i64) -> (i64, i64, i64) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::process::Command;
     use std::time::Duration;
+
+    /// The recording state is one per process, so tests that record take turns.
+    pub static TURN: Mutex<()> = Mutex::new(());
+
+    /// A disk that takes a while to open the file costs no sound, and neither starting nor stopping waits for it.
+    #[test]
+    fn a_slow_disk_holds_nothing_up_and_loses_nothing() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let path = std::env::temp_dir().join(format!("squelch-slow-{}.opus", std::process::id()));
+        let (go, wait) = channel::<()>();
+        let at = path.clone();
+        let mut rec = Recorder::start_with(path.clone(), move || {
+            wait.recv()?;
+            Ok((BufWriter::new(File::create(at)?), Opus::open(BITRATE)?))
+        });
+        for _ in 0..20 {
+            rec.push(&[0.1; 4800]);
+        }
+        rec.stop();
+        assert!(!rec.done() && info().recording, "the file is still to be written");
+        go.send(()).unwrap();
+        drop(rec);
+        let i = info();
+        assert!(!i.recording && i.error.is_none(), "{i:?}");
+        assert!((i.secs - 2.0).abs() < 0.001, "{}", i.secs);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_made_is_said() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let file = std::env::temp_dir().join(format!("squelch-notadir-{}", std::process::id()));
+        std::fs::write(&file, "x").unwrap();
+        drop(Recorder::start(file.join("sub"), 101.1e6, Mode::Wfm));
+        let i = info();
+        assert!(!i.recording && i.error.as_deref().is_some_and(|e| e.contains("cannot create")), "{i:?}");
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn names_by_utc_time() {
@@ -272,8 +343,9 @@ mod tests {
     /// A 440 Hz tone recorded in odd-sized chunks comes back as Ogg Opus of the right length.
     #[test]
     fn records_a_tone() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("squelch-rec-{}", std::process::id()));
-        let rec = Recorder::start(dir.clone(), 101.1e6, Mode::Wfm).expect("start");
+        let rec = Recorder::start(dir.clone(), 101.1e6, Mode::Wfm);
         assert!(info().recording);
         let secs = 3.37;
         let n = (secs * AUDIO_RATE as f64) as usize;

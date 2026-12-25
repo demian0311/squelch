@@ -1986,9 +1986,14 @@
     recAt = Date.now() / 1000 - rec.secs;
     if (was && !rec.recording && rec.file) {
       recEndS = Date.now() / 1000;
+  const RECORDING_CHECK_MS = 2000;
+  let recTimer = 0;
       recCopied = false;
       loadRecordings();
     }
+    // a busy disk can fail or finish the file long after the click
+    clearTimeout(recTimer);
+    if (rec.recording) recTimer = window.setTimeout(readRecording, RECORDING_CHECK_MS);
   }
   async function loadRecordings() {
     recordingsList = await api.recordings();

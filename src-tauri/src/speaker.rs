@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn a_recording_keeps_the_time_of_what_is_heard() {
         let dir = std::env::temp_dir().join(format!("squelch-roll-{}", std::process::id()));
-        let rec = radio::record::Recorder::start(dir.clone(), 101.1e6, radio::demod::Mode::Wfm).unwrap();
+        let rec = radio::record::Recorder::start(dir.clone(), 101.1e6, radio::demod::Mode::Wfm);
         rec.push(&vec![0.1; 3 * AUDIO_RATE as usize]);
         drop(rec);
         let path = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
