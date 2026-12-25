@@ -3843,6 +3843,17 @@
     border: 1px solid var(--muted);
     background: var(--raise);
   }
+  /* WebKit draws its own shorter, squarer menu unless told not to; the arrow is two triangles */
+  .setrow select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 28px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%), linear-gradient(-45deg, transparent 50%, var(--fg-dim) 50%);
+    background-position: right 15px center, right 10px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+  }
   .setrow input.bad {
     border-color: var(--red);
   }

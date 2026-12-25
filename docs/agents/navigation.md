@@ -15,5 +15,5 @@
     - Two columns, one when narrow. Left, what you set up once: Location, Radio and antenna. Right: Band list, Look, Downloads for offline use. Under both, full width: Keys, Files you can edit.
     - A setting is one `.setrow`: name and one short line on the left, control on the right, the longer explanation in the tooltip. `SavedList.svelte` draws the same row for a download.
     - Every setting shows without scrolling at 1280x800; a new one goes in an existing group.
-    - Seen 2026-12-25 on the simulator's served page in headless Chromium: light 1280x800, dark 1600x1000, light 700x800; bad location, antenna, hide, quiet bands and colours changed. Not seen: the radio list in the app window, a saved download, Omarchy, below 24 MHz.
+    - Seen 2026-12-25 on the simulator's served page in headless Chromium: light 1280x800, dark 1600x1000, light 700x800; bad location, antenna, hide, quiet bands and colours changed. Seen the same day in the macOS window, simulator, dark, with two radios in the list. Not seen: a saved download, Omarchy, below 24 MHz.
   - Checked 2026-12-13 in the simulator on macOS (FM, Airplanes, EMS Towers/Radio/Esc, Settings).
