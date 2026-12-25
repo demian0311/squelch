@@ -7,6 +7,8 @@
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
   import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
+  import { coastPath } from '../lib/coast';
+  import { type Land, loadLand } from '../lib/world';
   import MapZoom from './MapZoom.svelte';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { groundKey, linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
@@ -79,6 +81,9 @@
   });
 
   // shaded terrain: best effort. Memory, then the disk cache, then drawn from tiles and saved; without tiles the lines draw alone
+  // until there is terrain, the world's coast as the Ships map draws it
+  let land = $state.raw<Land | null>(null);
+  let landPath = $derived(land ? coastPath(land, frame.site, frame.halfWKm) : '');
   let ground = $state<{ url: string; frame: Frame } | null>(null);
   $effect(() => {
     const f = frame;
@@ -93,6 +98,7 @@
       (async () => {
         let url = await api.ground(key).catch(() => null);
         if (!url) {
+          loadLand().then((l) => (land = l));
           url = await drawGround(f, p, level);
           if (url) api.saveGround(key, url).catch(() => {});
         }
@@ -238,7 +244,7 @@
   ondblclick={g.ondblclick}
   onclick={fold}
 >
-  <rect x={-frame.halfWKm} y={-frame.halfHKm} width={2 * frame.halfWKm} height={2 * frame.halfHKm} class="ground" />
+  {#if landPath && !ground}<path d={landPath} class="land" />{/if}
   {#if ground}
     <image href={ground.url} x={-ground.frame.halfWKm} y={-ground.frame.halfHKm} width={2 * ground.frame.halfWKm} height={2 * ground.frame.halfHKm} preserveAspectRatio="none" />
   {/if}
@@ -251,9 +257,11 @@
   <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{distanceKm} km</text>
   <!-- a reach ring only where it is the station's own (FM); on repeaters it was a guess, and the arc says how far -->
   {#if tuned && reachOf}
+    <circle cx={tuned.x} cy={tuned.y} r={reachOf(tuned)} class="casing ring" />
     <circle cx={tuned.x} cy={tuned.y} r={reachOf(tuned)} class="cover {tone(tuned)}" />
   {/if}
   {#if tuned && arc}
+    <path d={arc.d} class="casing wide" />
     <path d={arc.d} class="arc {tone(tuned)}" class:quiet={!talking} />
   {/if}
   {#each ordered as m (m.kind === 'one' ? m.p.id : m.points[0].id)}
@@ -324,7 +332,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--well);
+    background: var(--map-water);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -332,8 +340,25 @@
   svg.dragging {
     cursor: grabbing;
   }
-  .ground {
-    fill: var(--well);
+  .land {
+    fill: var(--map-land);
+    fill-rule: evenodd;
+    stroke: var(--map-shore);
+    stroke-width: 1.2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  /* a dark edge, so a coloured line reads on land and on water */
+  .casing {
+    fill: none;
+    stroke: var(--well);
+    stroke-opacity: 0.5;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .road,
   .state {
@@ -344,17 +369,16 @@
     pointer-events: none;
   }
   .road.minor {
-    stroke: var(--fg-dim);
-    stroke-opacity: 0.28;
+    stroke: var(--map-road);
+    stroke-opacity: 0.6;
     stroke-width: 1;
   }
   .road.major {
-    stroke: var(--fg-dim);
-    stroke-opacity: 0.6;
+    stroke: var(--map-road);
     stroke-width: 1.8;
   }
   .state {
-    stroke: var(--fg);
+    stroke: var(--fg-bright);
     stroke-opacity: 0.45;
     stroke-width: 1.2;
     stroke-dasharray: 5 4;
@@ -363,33 +387,45 @@
     position: absolute;
     right: 6px;
     top: 4px;
+    padding: 1px 6px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--well) 60%, transparent);
     font-size: 10px;
-    color: var(--fg-dim);
-    opacity: 0.7;
+    color: var(--fg);
     pointer-events: none;
   }
   .distance {
     fill: none;
-    stroke: var(--muted);
+    stroke: var(--fg-bright);
+    stroke-opacity: 0.45;
     stroke-width: 1;
     stroke-dasharray: 3 4;
     vector-effect: non-scaling-stroke;
-    opacity: 0.6;
   }
   .distlabel {
-    fill: var(--fg-dim);
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
-  /* a guess, and terrain decides more than distance here: barely there */
+  /* a guess, and terrain decides more than distance here: thin */
   .cover {
     fill: none;
-    stroke-opacity: 0.35;
-    stroke-width: 1;
+    stroke-opacity: 0.8;
+    stroke-width: 1.2;
     stroke-dasharray: 2 5;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
   .town {
-    fill: var(--fg-dim);
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
   .green {
@@ -428,7 +464,7 @@
     opacity: 0.35;
   }
   .fan {
-    stroke: var(--fg-dim);
+    stroke: var(--fg-bright);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
@@ -450,6 +486,13 @@
   }
   .call.red {
     fill: var(--fg-dim);
+  }
+  .casing.ring {
+    stroke-width: 3;
+    stroke-dasharray: 2 5;
+  }
+  .casing.wide {
+    stroke-width: 5.5;
   }
   /* the one you hear, joined to you: solid while someone talks, dashed while quiet (a steady style, no animation) */
   .arc {
@@ -591,5 +634,10 @@
   .you {
     font-weight: 600;
     fill: var(--fg-bright);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
 </style>

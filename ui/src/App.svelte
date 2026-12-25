@@ -8,7 +8,7 @@
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
   import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
-  import { apply as applyTheme, fromOmarchy, groupHue, type Colours, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
+  import { apply as applyTheme, fromOmarchy, groupHue, type Colours, lut, mix, rampGradient, resolve, terrainColours, waterfallStops } from './lib/theme';
   import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
@@ -1441,14 +1441,8 @@
   let stripPalette = $derived(lut(stops));
   // every strength bar in the page wears the waterfall's ramp on the meter's dB scale
   let ramp = $derived(rampGradient(stops, METER_DB, setup.below_floor_db, setup.range_db));
-  // the local maps' shaded terrain (repeaters and airplanes alike), in theme colours; flat country has no relief to show,
-  // so land and water get a trace of colour
-  let mapPalette = $derived.by(() => {
-    if (theme.mode !== 'light') return { plain: mix(theme.lighter_background, theme.green, 0.1), peak: mix(theme.muted, theme.light_foreground, 0.15), shadow: theme.darker_background, light: theme.light_foreground, water: mix(theme.dark_background, theme.blue, 0.16) };
-    // by day the light side of a hill is paper and the far side a deeper green
-    const plain = mix(theme.background, theme.green, 0.2);
-    return { plain, peak: mix(theme.background, theme.green, 0.36), shadow: mix(plain, theme.foreground, 0.45), light: theme.background, water: mix(theme.background, theme.blue, 0.3) };
-  });
+  // the local maps' shaded terrain (repeaters, stations and airplanes alike), in the chart colours of every other map
+  let mapPalette = $derived(terrainColours(theme));
   let wfColors = $derived({
     bg: stops[0],
     grid: mix(stops[0], theme.light_foreground, 0.16),

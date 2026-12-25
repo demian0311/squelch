@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromKm, groundKey, linePaths, mercator, shade, terrarium, tilesFor, toKm } from './terrain';
+import { dropPuddles, fromKm, groundKey, linePaths, mercator, shade, terrarium, tilesFor, toKm } from './terrain';
 
 const boulder = { lat: 40.015, lon: -105.27 };
 const palette = { plain: '#202833', peak: '#404850', shadow: '#0c1014', light: '#9aa5b1' };
@@ -36,6 +36,22 @@ describe('terrain', () => {
     expect(Array.from(shade(new Float32Array(9).fill(-5), 3, 3, 0.5, { ...palette, water: '#102030' }).slice(16, 20))).toEqual([16, 32, 48, 255]);
     expect([...px.slice(16, 20)]).toEqual([0x20, 0x28, 0x33, 255]);
     expect(px[6 * 4 + 3]).toBe(0);
+  });
+
+  it('draws a shoreline on the land side only', () => {
+    const h = new Float32Array([-5, 100, 100, -5, 100, 100, -5, 100, 100]);
+    const px = shade(h, 3, 3, 0.5, { ...palette, water: '#102030', shore: '#405060' });
+    expect([...px.slice(12, 15)]).toEqual([16, 32, 48]);
+    expect([...px.slice(16, 19)]).toEqual([64, 80, 96]);
+    expect([...px.slice(20, 23)]).toEqual([0x20, 0x28, 0x33]);
+  });
+
+  it('drops puddles and keeps lakes', () => {
+    const h = new Float32Array([0, 5, 5, 5, 5, -1, NaN, 5, -1]);
+    dropPuddles(h, 3, 3, 2);
+    expect(h[0]).toBeGreaterThan(0);
+    expect([h[5], h[8]]).toEqual([-1, -1]);
+    expect(h[6]).toBeNaN();
   });
 
   it('lights slopes facing north-west and darkens the others', () => {

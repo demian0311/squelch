@@ -6,10 +6,12 @@
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
+  import { type Land, loadLand, world } from '../lib/world';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
+  import { coastPath } from '../lib/coast';
   import { GROUNDS, loadGround } from '../lib/ground';
   import { linePaths, toKm, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
@@ -137,6 +139,13 @@
   let level = $derived(GROUNDS.find((l) => l.halfHKm >= need) ?? GROUNDS[GROUNDS.length - 1]);
   let groundFrame = $derived<Frame>({ site: { lat, lon }, halfWKm: level.halfHKm * GROUND_RATIO, halfHKm: level.halfHKm });
   let paths = $derived(lines ? linePaths(lines, groundFrame) : null);
+  // the world's coast, the same as the Ships map's
+  const LAND_PAST = 1.5;
+  let land = $state.raw<Land | null>(world.land);
+  $effect(() => {
+    if (!land) loadLand().then((l) => (land = l));
+  });
+  let landPath = $derived(land ? coastPath(land, { lat, lon }, LIMITS.widestKm * GROUND_RATIO * LAND_PAST) : '');
   let ground = $state<{ url: string; frame: Frame } | null>(null);
   let attrib = $derived(`${ground ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
   $effect(() => {
@@ -177,6 +186,8 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.plane')) onclear?.(); })}
 >
+  <!-- under the shaded ground: seen past its edge, and alone while there are no tiles -->
+  {#if landPath}<path d={landPath} class="land" />{/if}
   {#if ground}
     <image href={ground.url} x={-ground.frame.halfWKm} y={-ground.frame.halfHKm} width={2 * ground.frame.halfWKm} height={2 * ground.frame.halfHKm} preserveAspectRatio="none" />
   {/if}
@@ -196,11 +207,13 @@
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, pieces] (icao)}
     <g class:dim={selected && icao !== selected}>
       {#each pieces as t, k (k)}
+        <path d={t.d} class="casing" style:opacity={t.opacity} />
         <path d={t.d} class="track" class:picked={icao === selected} style="stroke:{t.color};opacity:{t.opacity}" />
       {/each}
     </g>
   {/each}
   {#each Object.entries(trails) as [icao, d] (icao)}
+    <path {d} class="casing" />
     <path {d} class="trail" class:picked={icao === selected} />
   {/each}
   {#if link}<line {...link} class="link" />{/if}
@@ -249,13 +262,33 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--well);
+    background: var(--map-water);
     cursor: grab;
     touch-action: none;
     user-select: none;
   }
   svg.dragging {
     cursor: grabbing;
+  }
+  .land {
+    fill: var(--map-land);
+    fill-rule: evenodd;
+    stroke: var(--map-shore);
+    stroke-width: 1.2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  /* a dark edge, so a coloured line reads on land and on water */
+  .casing {
+    fill: none;
+    stroke: var(--well);
+    stroke-opacity: 0.5;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .airport circle {
     fill: var(--well);
@@ -314,7 +347,7 @@
     vector-effect: non-scaling-stroke;
   }
   .road.minor {
-    stroke-opacity: 0.25;
+    stroke-opacity: 0.6;
     stroke-width: 1;
   }
   .road,
@@ -325,26 +358,30 @@
     stroke-linecap: round;
   }
   .road {
-    stroke: var(--fg-dim);
-    stroke-opacity: 0.4;
-    stroke-width: 1.2;
+    stroke: var(--map-road);
+    stroke-width: 1.5;
   }
   .state {
-    stroke: var(--fg);
+    stroke: var(--fg-bright);
     stroke-opacity: 0.45;
     stroke-width: 1.2;
     stroke-dasharray: 5 4;
   }
   .distance {
     fill: none;
-    stroke: var(--muted);
+    stroke: var(--fg-bright);
+    stroke-opacity: 0.45;
     stroke-width: 1;
     stroke-dasharray: 3 4;
     vector-effect: non-scaling-stroke;
-    opacity: 0.6;
   }
   .distlabel {
-    fill: var(--fg-dim);
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
   }
   .site {
     fill: var(--yellow);
@@ -365,8 +402,8 @@
   .trail {
     fill: none;
     stroke: var(--accent);
-    stroke-opacity: 0.45;
-    stroke-width: 1.2;
+    stroke-opacity: 0.8;
+    stroke-width: 1.4;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
@@ -423,9 +460,11 @@
     position: absolute;
     right: 6px;
     top: 4px;
+    padding: 1px 6px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--well) 60%, transparent);
     font-size: 10px;
-    color: var(--fg-dim);
-    opacity: 0.7;
+    color: var(--fg);
     pointer-events: none;
   }
 </style>

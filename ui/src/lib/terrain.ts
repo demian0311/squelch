@@ -3,7 +3,7 @@
 
 export const TILE = 256;
 // bump when the shading changes, so saved maps are drawn again
-const SHADE_VERSION = 1;
+const SHADE_VERSION = 3;
 const EARTH_KM = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -47,7 +47,7 @@ export function tilesFor(f: Frame, z: number): { x: number; y: number }[] {
 
 /** A file-name-safe key for a shaded map: place (to ~100 m), frame and colours. */
 export function groundKey(f: Frame, p: Palette): string {
-  const text = [...(p.water ? [p.water] : []), SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.plain, p.peak, p.shadow, p.light].join('|');
+  const text = [...(p.water ? [p.water] : []), SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.plain, p.peak, p.shadow, p.light, p.shore ?? ''].join('|');
   // two FNV-1a passes with different seeds: 64 bits, as hex
   const fnv = (seed: number) => {
     let h = seed;
@@ -71,6 +71,28 @@ export interface Palette {
   light: string;
   /** sea and lakes, flat; without it they shade like land */
   water?: string;
+  /** land that touches water */
+  shore?: string;
+}
+
+/** Turns water of fewer than `least` joined pixels into land, in place: a height or two of 0 m on a low coast is no lake. */
+export function dropPuddles(heights: Float32Array, w: number, h: number, least: number) {
+  const seen = new Uint8Array(w * h);
+  for (let start = 0; start < heights.length; start++) {
+    if (seen[start] || !(heights[start] <= 0)) continue;
+    const pool = [start];
+    seen[start] = 1;
+    for (let k = 0; k < pool.length; k++) {
+      const i = pool[k];
+      const x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+        if (j >= 0 && j < heights.length && !seen[j] && heights[j] <= 0) {
+          seen[j] = 1;
+          pool.push(j);
+        }
+    }
+    if (pool.length < least) for (const i of pool) heights[i] = 0.1;
+  }
 }
 
 function rgb(hex: string): [number, number, number] {
@@ -94,6 +116,7 @@ const HIGH_M = 4200;
 export function shade(heights: Float32Array, w: number, h: number, kmPerPx: number, p: Palette): Uint8ClampedArray<ArrayBuffer> {
   const [plain, peak, dark, lite] = [p.plain, p.peak, p.shadow, p.light].map(rgb);
   const water = p.water ? rgb(p.water) : null;
+  const shore = water && p.shore ? rgb(p.shore) : null;
   const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
   const step = kmPerPx * 1000;
   const flat = Math.sin(ALTITUDE);
@@ -110,6 +133,10 @@ export function shade(heights: Float32Array, w: number, h: number, kmPerPx: numb
         const v = heights[Math.min(h - 1, Math.max(0, yy)) * w + Math.min(w - 1, Math.max(0, xx))];
         return Number.isNaN(v) ? e : v;
       };
+      if (shore && (at(x + 1, y) <= 0 || at(x - 1, y) <= 0 || at(x, y + 1) <= 0 || at(x, y - 1) <= 0)) {
+        out.set([shore[0], shore[1], shore[2], 255], i * 4);
+        continue;
+      }
       const dzdx = ((at(x + 1, y) - at(x - 1, y)) / (2 * step)) * EXAGGERATION;
       const dzdy = ((at(x, y + 1) - at(x, y - 1)) / (2 * step)) * EXAGGERATION;
       // surface normal (east, north, up) against the light; the grid's y runs south

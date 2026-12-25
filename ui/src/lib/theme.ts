@@ -155,6 +155,14 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   return { water: sea(), land, shore, pier, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
+/** The same chart for the maps with shaded hills (airplanes, repeaters, stations): flat ground is exactly the chart's land
+ * at any height, and only slopes leave it. */
+export function terrainColours(t: Theme): { plain: string; peak: string; shadow: string; light: string; water: string; shore: string } {
+  const { water, land, shore } = chartColours(t);
+  const light = t.mode === 'light';
+  return { plain: land, peak: land, shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6), water, shore };
+}
+
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
 export const SEA_CONTRAST = 4.5;
 export function seaName(t: Theme, water: string): string {
