@@ -24,4 +24,5 @@
   - when one ends the next older plays (`nextAfter`), none left brings the live sound back.
   - Verified 2026-11-05 on the simulator over the inspector: the four real files listed and named, play, seek, pause, Esc, delete and undo.
   - Mockup: https://claude.ai/artifact/E4FYebjjEziLrj2SfeRLzr.
-- Real dongle 2026-12-25 (macOS window): 10 s of 121.5 AM recorded, sound from the first second to the last, "Saved 0:10". Record pressed while the radio watches planes (mode `none`) saves an empty file, "Saved 0:00": open.
+- Real dongle 2026-12-25 (macOS window): 10 s of 121.5 AM recorded, sound from the first second to the last, "Saved 0:10". Record pressed while the radio watched planes (mode `none`) saved an empty file.
+- Rec is off while the radio watches planes (`airWatching`), and going back to watching ends a recording in progress. Seen 2026-12-25 in the simulator (serve, headless Chromium), not on the real dongle.

@@ -1066,6 +1066,8 @@
   $effect(() => {
     const on = airWatching;
     if (band?.id === 'air') api.setMode(on ? 'none' : untrack(() => mode));
+    // no sound comes while the radio takes turns: a file left open would only count
+    if (on && untrack(() => rec?.recording)) setRecording(false);
     // the turns held the dongle: put it back where the page thinks it is
     if (airWasWatching && !on) untrack(recenter);
     airWasWatching = on;
@@ -2296,7 +2298,7 @@
           <Icon name={barPlay ? (barPlay.paused ? 'play' : 'pause') : airListen && playing ? 'stop' : playing && !airWatching ? 'pause' : 'play'} size={20} />
         </button>
         <div class="recs">
-          <button class="rec fig" class:on={recLit} onclick={toggleRecord} aria-label={rec?.recording ? 'Stop recording' : 'Record'} title={rec?.recording ? 'Stop recording' : 'Record what you hear to a file'}>
+          <button class="rec fig" class:on={recLit} disabled={airWatching && !rec?.recording} onclick={toggleRecord} aria-label={rec?.recording ? 'Stop recording' : 'Record'} title={rec?.recording ? 'Stop recording' : airWatching ? 'Nothing to record: the radio is watching planes' : 'Record what you hear to a file'}>
             <Icon name="record" size={18} />{rec?.recording ? clockLength(Math.max(0, nowS - recAt)) : 'Rec'}
           </button>
           {#if !rec?.recording && !rec?.error && rec?.file && nowS - recEndS < SAVED_FOR_S}
@@ -3152,6 +3154,10 @@
   }
   .rec :global(svg) {
     fill: currentColor;
+  }
+  .rec:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .rec.on {
     border-color: var(--red);
