@@ -20,7 +20,7 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
-  import { heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
+  import { EXACT_KM, heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
   import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
@@ -405,9 +405,9 @@
   // the FCC's stations near the location; with them, memory counts only where it agrees
   let fmNearby = $state.raw<api.FmStation[]>([]);
   $effect(() => {
-    const at = location;
+    const at = placeText;
     api.fmStations(at).then((list) => {
-      if (at === location) fmNearby = list;
+      if (at === placeText) fmNearby = list;
     });
   });
   let fmLocal = $derived(localStations(fmNearby, heard.fm ?? [], rdsHeard));
@@ -415,10 +415,10 @@
   let amNearby = $state.raw<api.AmStation[]>([]);
   let onAm = $derived(band?.id === 'am');
   $effect(() => {
-    const at = location;
+    const at = placeText;
     if (!onAm) return;
     api.amStations(at).then((list) => {
-      if (at === location) amNearby = list;
+      if (at === placeText) amNearby = list;
     });
   });
   const amNameAt = (hz: number) => {
@@ -556,13 +556,15 @@
     location = v.trim();
     store.setSetting('location', location || null);
     loadIss();
-    loadRepeaters();
   }
 
   let repeaters = $state.raw<api.Repeater[]>([]);
   async function loadRepeaters() {
     mapFor = null;
-    repeaters = await api.repeaters(location);
+    const at = placeText;
+    const list = await api.repeaters(at);
+    if (at !== placeText) return;
+    repeaters = list;
     setRepeaters(repeaters, plan.bands);
     // channel lookups aren't reactive; a new plan object recomputes everything that uses them
     plan = { ...plan };
@@ -570,7 +572,8 @@
 
   // ── space station ───────────────────────────────
 
-  let iss = $state.raw<Iss | null>(null);
+  // at the saved location
+  let home = $state.raw<Iss | null>(null);
   let nowS = $state(Date.now() / 1000);
   // where the radio really is, by your ship or the planes heard, while the saved location is far off; it outlives a
   // restart, else a booked pass would move back to the saved location's times
@@ -586,10 +589,10 @@
   let heardSaved = untrack(() => whereabouts);
   let skyAt = $derived(heardPlace(whereabouts, location, Math.floor(nowS / 60) * 60_000));
   let skyKey = $derived(skyAt ? `${skyAt.lat}, ${skyAt.lon}` : null);
-  // the station's passes over that place; null while the saved location stands
+  // the space station from that place; null while the saved location stands
   let sky = $state.raw<Iss | null>(null);
   $effect(() => {
-    void iss;
+    void home;
     const key = skyKey;
     if (!key) {
       sky = null;
@@ -599,7 +602,17 @@
     api.iss(key).then((s) => { if (!stale) sky = s; }, () => {});
     return () => (stale = true);
   });
-  let passes = $derived((skyKey ? sky?.passes : iss?.passes) ?? []);
+  let passes = $derived((skyKey ? sky?.passes : home?.passes) ?? []);
+  // where you are for everything else: that place once it is near enough to tell which stations are near, else the saved one
+  let exact = $derived(skyKey !== null && sky !== null && (whereabouts?.reachKm ?? Infinity) <= EXACT_KM);
+  let iss = $derived(exact ? sky : home);
+  let placeText = $derived(exact ? skyKey! : location);
+  let repeatersFor = untrack(() => placeText);
+  $effect(() => {
+    if (placeText === repeatersFor) return;
+    repeatersFor = placeText;
+    untrack(loadRepeaters);
+  });
   // the record button blinks once a second while recording: a steady style per tick, not an animation
   let recLit = $derived(!!rec?.recording && Math.floor(nowS) % 2 === 0);
   let issAge = $derived(ageDays(iss?.tle_epoch ?? null, nowS));
@@ -662,7 +675,7 @@
 
   async function loadIss() {
     issTrack = await api.issTrack();
-    iss = await api.iss(location);
+    home = await api.iss(location);
   }
   // the repeater panel: only on bands with a reach estimate, centred on the location
   let repReachKm = $derived(band ? REACH_KM[band.id] : undefined);
@@ -671,8 +684,8 @@
   let mapFor = $state<string | null>(null);
   let mapLoaded = $state(false);
   $effect(() => {
-    if (repReachKm === undefined || mapFor === location) return;
-    const at = location;
+    if (repReachKm === undefined || mapFor === placeText) return;
+    const at = placeText;
     mapFor = at;
     mapLoaded = false;
     api.repeatersMap(at).then((list) => {
@@ -1168,13 +1181,13 @@
     const was = untrack(() => shipAboard);
     if (own?.lat != null) {
       shipAboard = own;
-      setHeardLater(shipHeard(own, location));
+      if (home) setHeardLater(shipHeard(own, home.site, location));
     } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
   });
   const setHeardLater = (h: Whereabouts | null) => untrack(() => setHeard(h));
   let nowMin = $derived(Math.floor(nowS / 60));
   // where the planes' distances are measured from: your ship while it is known, else the saved location
-  let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? iss?.site ?? null);
+  let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? home?.site ?? null);
   let shipsLine = $derived(shipsSay(shipList, status?.ships?.channels ?? []));
   $effect(() => {
     api.setShips(shipsOn);
@@ -1272,7 +1285,7 @@
   $effect(() => {
     const list = adsb?.aircraft;
     // the saved location is not known yet while the page starts
-    if (list?.length && iss) setHeardLater(planesHeard(untrack(() => whereabouts), list, iss.site, location, Date.now()));
+    if (list?.length && home) setHeardLater(planesHeard(untrack(() => whereabouts), list, home.site, location, Date.now()));
   });
   $effect(() => {
     api.setAdsb(adsbOn);
@@ -2442,7 +2455,7 @@
             {/each}
             {#if panel === 'repeaters'}
               <button class="maploc" onclick={changeLocation} title="Change your location in Settings">
-                <Icon name="pin" size={12} /><span>{location || 'Set location'}</span>
+                <Icon name="pin" size={12} /><span>{exact ? (whereabouts?.from === 'ship' ? 'Your ship' : 'By the planes') : location || 'Set location'}</span>
               </button>
             {/if}
           {/snippet}
@@ -2599,7 +2612,7 @@
                 <span class="maplabel" class:warn={freshness(issAge) === 'aging'} class:err={freshness(issAge) === 'stale' || freshness(issAge) === 'none'}>{ageLabel(issAge)}</span>
               </div>
               {/snippet}{#snippet rows()}<div class="list passes">
-                {#if !skyAt && iss?.bad_location}<p class="empty err">Your location in Settings is not a US ZIP code, state or “lat, lon”.</p>{/if}
+                {#if !skyAt && home?.bad_location}<p class="empty err">Your location in Settings is not a US ZIP code, state or “lat, lon”.</p>{/if}
                 {#if skyAt}<p class="empty">{whereabouts?.from === 'ship' ? 'Times for where your ship is.' : 'Times for where the planes you heard are.'}</p>{:else if iss?.approximate}<p class="empty">Times are for the middle of the state: within a minute nearby, a few minutes off in a far corner of a big state. A ZIP code is closer.</p>{/if}
                 {#if issNote || freshness(issAge) !== 'fresh'}<p class="empty" class:warn={freshness(issAge) === 'aging'} class:err={freshness(issAge) === 'stale'}>{issNote || `${ageLabel(issAge)}.`}</p>{/if}
                 {#if !location && !skyAt}
@@ -2713,7 +2726,7 @@
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !guideOpen}
-        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={iss?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />
@@ -2750,11 +2763,12 @@
                 <h2><Icon name="pin" size={14} />Location</h2>
                 <label class="setrow">
                   <span class="what">Where you are
-                    {#if iss?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
-                    {:else if !iss?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
+                    {#if skyAt}<small>{exact ? 'Using' : 'Space station times use'} {whereabouts?.from === 'ship' ? 'your ship' : 'the planes heard'} now: {skyKey}</small>
+                    {:else if home?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
+                    {:else if !home?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
                     {:else}<small>ZIP code, state, or lat, lon</small>{/if}
                   </span>
-                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
+                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
                 </label>
               </div>
               <div class="setcard">
