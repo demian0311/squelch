@@ -14,7 +14,7 @@ Every airliner says where it is on 1090 MHz and texts its airline on 130 MHz. Th
 
 - A plane wears its airline's colours when its callsign names an airline Squelch has colours for. Every plane of an airline has the same ones, so special paint is not shown.
 - SkyWest and some other regional airlines fly in the colours of United, Delta, American or Alaska. Their callsign does not say whose, so they are white with a grey tail.
-- Planes do not send their type, only a rough size. Settings → Aircraft types downloads a list that has it, from [tar1090-db](https://github.com/wiedehopf/tar1090-db).
+- Planes do not send their type, only a rough size. Settings → Downloads downloads a list that has it, from [tar1090-db](https://github.com/wiedehopf/tar1090-db).
 - The colour of the trail behind a plane is its height.
 
 ## Airports and their channels {air}

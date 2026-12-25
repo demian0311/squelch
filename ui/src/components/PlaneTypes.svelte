@@ -9,11 +9,9 @@
 </script>
 
 <SavedList
-  title={planeKinds.saved ? `${planeKinds.saved.toLocaleString('en-US')} aircraft saved` : 'The type of each aircraft'}
-  say={planeKinds.saved
-    ? 'The Airplanes screen draws each plane as its kind.'
-    : 'Planes do not send their type. With this list the Airplanes screen draws each one as its kind, from a Cessna to a 777. Without it, by size.'}
-  tip="From tar1090-db, github.com/wiedehopf/tar1090-db"
+  title="Aircraft types"
+  say={planeKinds.saved ? `${planeKinds.saved.toLocaleString('en-US')} aircraft saved` : 'Draws each plane as its kind, not only by size'}
+  tip="Planes do not send their type. With this list the Airplanes screen draws each one as its kind, from a Cessna to a 777. From tar1090-db, github.com/wiedehopf/tar1090-db"
   saved={!!planeKinds.saved}
   size={SIZE}
   onGet={() => planeKinds.get()}

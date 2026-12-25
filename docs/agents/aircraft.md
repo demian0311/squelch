@@ -43,7 +43,7 @@
   - `AircraftMap` names seas, nations and islands as the Ships map does (`PlaceNames.svelte`, #110, notes in `ships.md`), in the room that planes, airports, ring distances and the trail key (`KEY_PX`) leave. Seen 2026-12-24 in the simulator from Cape Canaveral, light and dark; the simulator sends no planes, so names giving way to planes is not seen.
   - The map zooms to 400 km but the widest shaded ground is 300 km (`GROUNDS`), so a band above and below has no land or water colour. Seen 2026-12-24, not fixed.
   - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
-  - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Aircraft types (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
+  - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Downloads (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
   - It comes straight from tar1090-db. No licence is stated in that repository (looked 2026-12-24), so the list is never committed here or put in the app.
   - It had a type for all 257 aircraft in the owner's log; api.adsbdb.com did not know 3 of 10.
   - Seen 2026-12-24 in headless Chromium with made-up planes on the real screen, and the real download through `squelch serve` (501,833 aircraft, 12 s). Not seen with live planes, in the app window or on Linux; the cost of drawing many planes is not measured.

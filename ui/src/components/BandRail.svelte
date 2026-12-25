@@ -27,7 +27,7 @@
     problem?: boolean;
     /** Per band: the antenna it needs that isn't connected. */
     needs?: (b: Band) => 'hf' | 'vhf' | null;
-    /** What to do with those bands (Settings → Antenna). */
+    /** What to do with those bands (Settings → Band list). */
     unheard?: Unheard;
   }
   let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, yours, onYours, bookmarkCount, recordingCount, problem = false, needs = () => null, unheard = 'fold' }: Props = $props();
@@ -115,7 +115,7 @@
       {@const shut = !awayOpen}
       <div class="group away">
         {#if open}
-          <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Antenna says what to do with these.` : ''}>
+          <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Band list says what to do with these.` : ''}>
             {awayNeed ? AWAY[awayNeed] : 'Needs another antenna'}<span class="count">{away.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
           </button>
         {:else}
@@ -129,7 +129,7 @@
       </div>
     {/if}
     {#if hidden && open}
-      <button class="hidden" onclick={() => onYours('settings')} title="Settings → Antenna">{hidden} hidden for this antenna</button>
+      <button class="hidden" onclick={() => onYours('settings')} title="Settings → Band list">{hidden} hidden for this antenna</button>
     {/if}
   </div>
 </nav>

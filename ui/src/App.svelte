@@ -8,7 +8,7 @@
   import { channelAt, channelList, quietChannels, setRepeaters } from './lib/channels';
   import type { Airport, Band, BandPlan, GroundPoint, Iss, IssPass, Mode, Setup, Status, Theme } from './lib/api';
   import { MODE_NAMES, allBookmarks, bandAt, readFrequency, captureCenter, bookmarkNear, namedFrequencies, notOnAir, bandEntryHz, fmtHz, fmtMHz, sayMHz, label, modeAt, Persistence, placeCards, anchor, withoutDeadAir, antennaMissing, fmChannel, rdsName, rdsNow, snapTune, withRds, sondeDrift, sondeName, sondeSummary, withSondes, type Saved, type Signal } from './lib/radio';
-  import { apply as applyTheme, DARK, fromOmarchy, groupHue, LIGHT, type Colours, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
+  import { apply as applyTheme, fromOmarchy, groupHue, type Colours, lut, mix, rampGradient, resolve, waterfallStops } from './lib/theme';
   import { hdLabel, nextHd, trafficGrid } from './lib/hd';
   import { NO_PICKS, folded, groupRows, holdSay, p25Site, p25Summary, systemKey, type Picks } from './lib/p25';
   import { dmrSummary } from './lib/dmr';
@@ -170,18 +170,19 @@
   let unheard = $state<api.Unheard>(store.getSettings().unheard ?? 'fold');
   const UNHEARD: [api.Unheard, string, string][] = [
     ['fold', 'Fold at the end', 'One closed group at the foot of the band list'],
-    ['show', 'Show with the rest', 'Dimmed in their own groups'],
+    ['show', 'Show dimmed', 'Dimmed in their own groups'],
     ['hide', 'Hide', 'Gone from the list; typing a frequency still tunes them'],
   ];
+  const homePath = (p: string) => p.replace(/^\/(home|Users)\/[^/]+/, '~');
   function setUnheard(u: api.Unheard) {
     unheard = u;
     store.setSetting('unheard', u === 'fold' ? null : u);
   }
-  // the looks to choose from in Settings, each with the two grounds its picture shows
-  const COLOURS: [Colours, string, Theme, Theme][] = [
-    ['auto', 'Same as this computer', LIGHT, DARK],
-    ['light', 'Light', LIGHT, LIGHT],
-    ['dark', 'Dark', DARK, DARK],
+  // the looks to choose from in Settings
+  const COLOURS: [Colours, string, string][] = [
+    ['auto', 'Computer', 'Same as this computer'],
+    ['light', 'Light', 'Always light'],
+    ['dark', 'Dark', 'Always dark'],
   ];
   function setColours(c: Colours) {
     colours = c;
@@ -2681,7 +2682,7 @@
         <section class="setscreen" aria-label="Settings">
           <div class="sethead">
             <h1><Icon name="gear" size={16} />Settings</h1>
-            <span class="setnote">Saved as you change them, in a file you can edit too.</span>
+            <span class="setnote">Saved as you change them</span>
             <button class="close" onclick={() => (settingsOpen = false)} title="Back to {railBand?.name ?? 'the radio'} (Esc)"><Icon name="close" size={14} />Close</button>
           </div>
           {#if status?.error || bandsError || fileError}
@@ -2694,124 +2695,126 @@
             </div>
           {/if}
           <div class="setgrid">
-            <div class="setcard">
-              <h2 class="sect"><Icon name="sun" size={14} />Colours</h2>
-              {#if fromOmarchy(themeFile)}
-                <p class="follows"><b>Following Omarchy</b>{theme.name ?? ''}</p>
-                <div class="swatches" aria-hidden="true">{#each [theme.blue, theme.red, theme.green, theme.orange, theme.magenta, theme.yellow] as c}<i style:background={c}></i>{/each}</div>
-              {:else}
-                <fieldset class="looks">
-                  <legend class="hide">Colours</legend>
-                  {#each COLOURS as [value, name, a, b] (value)}
-                    <label class:on={colours === value}>
-                      <input type="radio" name="colours" {value} checked={colours === value} onchange={() => setColours(value)} />
-                      <i style:background="linear-gradient(115deg, {a.dark_background} 50%, {b.dark_background} 50%)"></i>{name}
-                    </label>
-                  {/each}
-                </fieldset>
-              {/if}
-            </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="pin" size={14} />Where you are</h2>
-              <label class="field">
-                <input class="loc" bind:this={locationInput} value={location} placeholder="80302, Colorado, or 39.74, -104.99" class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
-                <small class:err={iss?.bad_location}>{iss?.bad_location ? 'Not a US ZIP code, state or “lat, lon”.' : 'A ZIP code, a state, or lat, lon. It draws the maps, finds repeaters and stations near you, and times the space station.'}</small>
-              </label>
-              {#if !iss?.site}
-                <p class="unlock">Without it: no Airplanes map distances, no Repeaters screen, no FT8 map, no space station times.</p>
-              {/if}
-            </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="tower" size={14} />Antenna</h2>
-              <label class="field">
-                <span class="lbl">What is plugged in</span>
-                <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
-                  <option value="both">Both, or not sure</option>
-                  <option value="vhf">Whip, the stick that came with it (24 MHz and up)</option>
-                  <option value="hf">Long wire (below 24 MHz)</option>
-                </select>
-              </label>
-              {#if antenna !== 'both'}
-                <fieldset class="field unheard">
-                  <legend class="lbl">Bands it can't hear</legend>
-                  {#each UNHEARD as [value, name, say] (value)}
-                    <label class="pick"><input type="radio" name="unheard" {value} checked={unheard === value} onchange={() => setUnheard(value)} /><span><b>{name}</b><small>{say}</small></span></label>
-                  {/each}
-                </fieldset>
-              {/if}
-              <label class="field">
-                <span class="lbl">Signal boost</span>
-                {#if status?.direct}
-                  <small>None below 24 MHz: the dongle samples the antenna straight, so the antenna sets the level. A long wire hears far more than a whip.</small>
+            <div class="setcol">
+              <div class="setcard">
+                <h2><Icon name="pin" size={14} />Location</h2>
+                <label class="setrow">
+                  <span class="what">Where you are
+                    {#if iss?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
+                    {:else if !iss?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
+                    {:else}<small>ZIP code, state, or lat, lon</small>{/if}
+                  </span>
+                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={iss?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
+                </label>
+              </div>
+              <div class="setcard">
+                <h2><Icon name="tower" size={14} />Radio and antenna</h2>
+                {#if inApp}
+                  <div class="setlist" bind:this={radiosEl}><RadioList device={served ? null : (status?.device ?? 'Starting…')} /></div>
                 {:else}
-                  <select bind:value={gain}>
-                    <option value="auto">Auto</option>
-                    {#each status?.gains ?? [] as g}
-                      <option value={String(g)}>{(g / 10).toFixed(1)} dB</option>
-                    {/each}
-                  </select>
-                  <small>Auto suits most antennas. More helps a weak signal; less helps when strong stations bleed across the band.</small>
+                  <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
                 {/if}
-              </label>
+                <label class="setrow" title="A whip is the stick that came with the dongle. It hears 24 MHz and up; a long wire hears below that.">
+                  <span class="what">Antenna<small>What is plugged in</small></span>
+                  <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
+                    <option value="both">Both, or not sure</option>
+                    <option value="vhf">Whip (24 MHz and up)</option>
+                    <option value="hf">Long wire (below 24 MHz)</option>
+                  </select>
+                </label>
+                {#if status?.direct}
+                  <div class="setrow" title="The dongle samples the antenna straight below 24 MHz, so the antenna sets the level. A long wire hears far more than a whip.">
+                    <span class="what">Signal boost<small>None below 24 MHz: the antenna sets the level</small></span>
+                  </div>
+                {:else}
+                  <label class="setrow" title="Auto suits most antennas. More helps a weak signal; less helps when strong stations bleed across the band.">
+                    <span class="what">Signal boost<small>Less if strong stations bleed over</small></span>
+                    <select bind:value={gain}>
+                      <option value="auto">Auto</option>
+                      {#each status?.gains ?? [] as g}
+                        <option value={String(g)}>{(g / 10).toFixed(1)} dB</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+                <label class="setrow" title="Every dongle's clock runs a little off; this is the correction. Leave it empty unless you know better.">
+                  <span class="what">Tuning accuracy<small>{ppmByHand
+                    ? 'Set by hand. Clear it to measure again.'
+                    : status?.crystal
+                      ? `Measured on ${fmtMHz(status.crystal.hz)} MHz: ${Math.abs(status.crystal.ppm).toFixed(0)} ppm ${status.crystal.ppm > 0 ? 'fast' : 'slow'}`
+                      : ppm
+                        ? 'Measured earlier; a strong FM station measures it again'
+                        : 'A few seconds on a strong FM station measures it'}</small></span>
+                  <span class="unit"><input type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} aria-label="Tuning accuracy, ppm" />ppm</span>
+                </label>
+              </div>
             </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="gauge" size={14} />Radio</h2>
-              {#if inApp}
-                <div bind:this={radiosEl}><RadioList device={served ? null : (status?.device ?? 'Starting…')} /></div>
-              {:else}
-                <p class="device" class:warn={status?.simulated}>{status?.device ?? 'Starting…'}</p>
-              {/if}
-              <label class="field">
-                <span class="lbl">Tuning accuracy<small class="fig">ppm</small></span>
-                <input class="loc" type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} />
-                <small>{ppmByHand
-                  ? 'Set by hand. Clear it to measure again.'
-                  : status?.crystal
-                    ? `Measured on ${fmtMHz(status.crystal.hz)} MHz: the dongle runs ${Math.abs(status.crystal.ppm).toFixed(0)} ppm ${status.crystal.ppm > 0 ? 'fast' : 'slow'}.`
-                    : ppm
-                      ? 'Measured earlier. A few seconds on a strong FM station measures it again.'
-                      : 'Not measured yet. A few seconds on a strong FM station measures it.'} Every dongle's clock runs a little off; this is the correction. Leave it empty unless you know better.</small>
-              </label>
+            <div class="setcol">
+              <div class="setcard">
+                <h2><Icon name="search" size={14} />Band list</h2>
+                <label class="setrow" title="Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.">
+                  <span class="what">Show quiet bands<small>Railroad, MURS, military aircraft and others that rarely speak</small></span>
+                  <input class="switch" type="checkbox" role="switch" checked={showDeadAir} onchange={toggleDeadAir} />
+                </label>
+                {#if antenna !== 'both'}
+                  <label class="setrow" title={UNHEARD.find(([v]) => v === unheard)?.[2]}>
+                    <span class="what">Bands this antenna can't hear</span>
+                    <select value={unheard} onchange={(e) => setUnheard(e.currentTarget.value as api.Unheard)}>
+                      {#each UNHEARD as [value, name] (value)}<option {value}>{name}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
+              <div class="setcard">
+                <h2><Icon name="sun" size={14} />Look</h2>
+                {#if fromOmarchy(themeFile)}
+                  <div class="setrow">
+                    <span class="what">Colours<small>Following Omarchy{theme.name ? `: ${theme.name}` : ''}</small></span>
+                    <span class="swatches" aria-hidden="true">{#each [theme.blue, theme.red, theme.green, theme.orange, theme.magenta, theme.yellow] as c}<i style:background={c}></i>{/each}</span>
+                  </div>
+                {:else}
+                  <div class="setrow">
+                    <span class="what" id="colours-name">Colours</span>
+                    <div class="looks" role="radiogroup" aria-labelledby="colours-name">
+                      {#each COLOURS as [value, name, say] (value)}
+                        <label class:on={colours === value} title={say}><input type="radio" name="colours" {value} checked={colours === value} onchange={() => setColours(value)} />{name}</label>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+              <div class="setcard">
+                <h2><Icon name="ship" size={14} />Downloads for offline use</h2>
+                <HarbourPorts />
+                <PlaneTypes />
+              </div>
             </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="search" size={14} />Band list</h2>
-              <label class="field toggle">
-                <span>Show quiet bands<small>Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.</small></span>
-                <input type="checkbox" checked={showDeadAir} onchange={toggleDeadAir} />
-              </label>
+            <div class="setcard wide">
+              <h2><Icon name="key" size={14} />Keys</h2>
+              <dl class="keys">
+                <div><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>the first nine bands</dd></div>
+                <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd></div>
+                <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd></div>
+                <div><dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd></div>
+                <div><dt><kbd>space</kbd></dt><dd>listen or pause</dd></div>
+                <div><dt><kbd>t</kbd></dt><dd>type a frequency</dd></div>
+                <div><dt><kbd>v</kbd></dt><dd>the band's next view</dd></div>
+                <div><dt><kbd>f</kbd></dt><dd>panel takes the screen</dd></div>
+                <div><dt><kbd>b</kbd></dt><dd>bookmarks</dd></div>
+                <div><dt><kbd>r</kbd></dt><dd>recordings</dd></div>
+                <div><dt><kbd>?</kbd></dt><dd>about this band</dd></div>
+                <div><dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd></div>
+                <div><dt><kbd>s</kbd></dt><dd>settings</dd></div>
+                <div><dt><kbd>F11</kbd></dt><dd>full screen</dd></div>
+                <div><dt><kbd>Esc</kbd></dt><dd>back one step</dd></div>
+              </dl>
             </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="ship" size={14} />Harbour maps</h2>
-              <HarbourPorts />
-            </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="plane" size={14} />Aircraft types</h2>
-              <PlaneTypes />
-            </div>
-            <div class="setcard">
-              <h2 class="sect"><Icon name="note" size={14} />Your files</h2>
-              <p class="copy" title={bandsPath ?? ''}><b>Bands</b> {bandsPath?.replace(/^\/(home|Users)\/[^/]+/, '~') ?? 'built-in list'}</p>
-              {#if schedulePath}<p class="copy" title={schedulePath}><b>Times to tune in</b> {schedulePath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
-              {#if settingsPath}<p class="copy" title={settingsPath}><b>Settings</b> {settingsPath.replace(/^\/(home|Users)\/[^/]+/, '~')}</p>{/if}
-            </div>
-            <div class="setcard keys">
-              <h2 class="sect"><Icon name="key" size={14} />Keys</h2>
-              <dl>
-                <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>the first nine bands</dd>
-                <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd>
-                <dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd>
-                <dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd>
-                <dt><kbd>space</kbd></dt><dd>listen or pause</dd>
-                <dt><kbd>t</kbd></dt><dd>type a frequency</dd>
-                <dt><kbd>v</kbd></dt><dd>the band's next view</dd>
-                <dt><kbd>f</kbd></dt><dd>panel takes the screen</dd>
-                <dt><kbd>b</kbd></dt><dd>bookmarks</dd>
-                <dt><kbd>r</kbd></dt><dd>recordings</dd>
-                <dt><kbd>?</kbd></dt><dd>about this band</dd>
-                <dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd>
-                <dt><kbd>s</kbd></dt><dd>settings</dd>
-                <dt><kbd>F11</kbd></dt><dd>full screen</dd>
-                <dt><kbd>Esc</kbd></dt><dd>back one step</dd>
+            <div class="setcard wide">
+              <h2><Icon name="note" size={14} />Files you can edit</h2>
+              <dl class="files">
+                {#if settingsPath}<dt>Settings</dt><dd class="copy" title={settingsPath}>{homePath(settingsPath)}</dd>{/if}
+                <dt>Bands</dt><dd class="copy" title={bandsPath ?? ''}>{bandsPath ? homePath(bandsPath) : 'built-in list'}</dd>
+                {#if schedulePath}<dt>Times to tune in</dt><dd class="copy" title={schedulePath}>{homePath(schedulePath)}</dd>{/if}
               </dl>
             </div>
           </div>
@@ -3185,44 +3188,29 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .hide {
-    position: absolute;
-    clip-path: inset(50%);
-  }
   .looks {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    border: 0;
+    display: flex;
+    padding: 3px;
+    border-radius: var(--r);
+    background: var(--raise);
   }
   .looks label {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
-    border-radius: var(--r);
-    background: var(--raise);
-    font-weight: 700;
-    text-align: center;
+    padding: 4px 12px;
+    border-radius: var(--r-sm);
     cursor: pointer;
   }
   .looks label.on {
-    box-shadow: 0 0 0 3px var(--accent);
+    background: var(--accent);
+    color: var(--on);
   }
   .looks input {
     position: absolute;
     opacity: 0;
   }
-  .looks label:focus-within:has(:focus-visible) {
+  .looks label:has(:focus-visible) {
     outline: 2px solid var(--fg-bright);
-    outline-offset: 4px;
-  }
-  .looks i {
-    height: 48px;
-    border-radius: var(--r-sm);
+    outline-offset: 2px;
   }
   .swatches {
     display: flex;
@@ -3267,18 +3255,27 @@
     color: var(--fg);
     background: var(--raise);
   }
+  /* two columns, one when the window is narrow; both end together */
   .setgrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
     gap: 12px;
-    align-items: start;
     max-width: 1200px;
   }
-  .setcard {
+  .setcol {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 14px 16px 16px;
+    gap: 12px;
+    min-width: 0;
+  }
+  .setcol > :last-child {
+    flex: 1;
+  }
+  .setcard.wide {
+    grid-column: 1 / -1;
+  }
+  .setcard {
+    padding: 12px 16px;
     border-radius: var(--r-lg);
     background: var(--panel);
     box-shadow: var(--shade);
@@ -3291,7 +3288,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    margin: 0;
+    margin: 0 0 4px;
   }
   .setcard p {
     margin: 0;
@@ -3299,18 +3296,14 @@
     font-size: 12.5px;
     line-height: 1.45;
   }
-  .setcard p b {
-    color: var(--fg);
-    font-weight: 500;
-    margin-right: 6px;
-  }
   .setcard .device {
+    padding: 6px 0;
     color: var(--fg);
   }
   .setcard .device.warn {
     color: var(--yellow);
   }
-  .setcard .unlock {
+  .setrow .unlock {
     color: var(--yellow);
   }
   .setcard.problems {
@@ -3819,104 +3812,120 @@
     color: var(--fg-dim);
     background: color-mix(in srgb, var(--well) 80%, transparent);
   }
-  /* settings drawer */
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .field .lbl {
+  /* Settings: one row per setting, its name on the left and its control on the right; `SavedList` draws the same row */
+  .setrow {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 12px;
+    gap: 16px;
+    min-height: 48px;
+    padding: 6px 0;
+  }
+  .setrow + .setrow {
+    border-top: 1px solid var(--raise);
+  }
+  .setlist {
+    padding: 4px 0 8px;
+  }
+  .setrow .what {
+    flex: 1;
+    min-width: 0;
     font-weight: 600;
-    color: var(--fg-dim);
   }
-  .field .lbl small {
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 400;
-  }
-  .field small {
+  .setrow small {
+    display: block;
     font-size: 12px;
-    line-height: 1.4;
+    font-weight: 500;
+    line-height: 1.35;
     color: var(--fg-dim);
   }
-  .unheard {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .unheard .pick {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 4px 0;
-    cursor: pointer;
-  }
-  .unheard .pick input {
-    margin: 2px 0 0;
-    accent-color: var(--accent);
-  }
-  .unheard .pick span {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .unheard .pick b {
-    font-weight: 500;
-  }
-  .field.toggle {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .field.toggle span {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .field.toggle input {
-    accent-color: var(--hue);
-    width: 18px;
-    height: 18px;
-    margin-top: 2px;
-  }
-  .field select,
-  input.loc {
+  .setrow select,
+  .setrow input:not([type='checkbox'], [type='radio']) {
+    flex: none;
+    width: 200px;
+    max-width: 55%;
     min-height: 34px;
     padding: 0 10px;
     border-radius: var(--r);
     border: 1px solid var(--muted);
     background: var(--raise);
   }
-  input.loc.bad {
+  .setrow input.bad {
     border-color: var(--red);
   }
-  .keys dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 10px;
+  .setrow .unit {
+    flex: none;
+    display: flex;
     align-items: center;
-    margin: 0;
-    font-size: 12px;
+    gap: 6px;
     color: var(--fg-dim);
+  }
+  .setrow .unit input[type='number'] {
+    width: 130px;
+    max-width: none;
+    color: var(--fg);
+  }
+  .setrow .switch {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 24px;
+    margin: 0;
+    border-radius: var(--r);
+    background: var(--muted);
+    cursor: pointer;
+  }
+  .setrow .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--panel);
+  }
+  .setrow .switch:checked {
+    background: var(--accent);
+  }
+  .setrow .switch:checked::after {
+    left: 19px;
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 5px 16px;
+    margin: 6px 0 2px;
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .keys div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   .keys dt {
     display: flex;
     gap: 2px;
     align-items: center;
     justify-content: flex-end;
+    width: 64px;
     white-space: nowrap;
   }
-  .keys dd {
+  .keys dd,
+  .files dd {
     margin: 0;
   }
-  .keys small {
-    font-size: 11px;
+  .files {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 16px;
+    margin: 4px 0 2px;
+  }
+  .files dd {
+    color: var(--fg-dim);
+    overflow-wrap: anywhere;
   }
   .wf {
     position: relative;

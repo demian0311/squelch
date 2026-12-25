@@ -3,7 +3,7 @@
   interface Props {
     title: string;
     say: string;
-    /** a longer note, on hover */
+    /** the longer explanation, on hover */
     tip?: string;
     saved: boolean;
     /** what the download weighs */
@@ -29,39 +29,49 @@
   const remove = () => run(onRemove, 'Could not remove them.');
 </script>
 
-<p class="say">
-  <b>{title}</b>
-  <small title={tip}>{say}</small>
-</p>
-<div class="do">
+<div class="row" title={tip}>
+  <div class="what">
+    {title}
+    {#if error}<small class="err" role="alert">{error}</small>{:else}<small>{say}</small>{/if}
+  </div>
   <button disabled={busy} onclick={get}>{busy ? 'Working…' : saved ? 'Update' : `Download, ${size}`}</button>
   {#if saved && !busy}<button onclick={remove}>Remove</button>{/if}
 </div>
-{#if error}<p class="err">{error}</p>{/if}
 
 <style>
-  .say {
-    margin: 0;
+  /* the same row as `.setrow` in App.svelte */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 6px 0;
   }
-  .say b {
-    display: block;
-    font-weight: 500;
+  .row + :global(.row) {
+    border-top: 1px solid var(--raise);
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    margin-right: 8px;
+    font-weight: 600;
   }
   small {
     display: block;
-    margin-top: 3px;
     font-size: 12px;
+    font-weight: 500;
+    line-height: 1.35;
     color: var(--fg-dim);
   }
-  .do {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
+  small.err {
+    color: var(--red);
   }
   button {
-    padding: 5px 12px;
+    flex: none;
+    min-height: 32px;
+    padding: 0 12px;
     border: 1px solid var(--muted);
-    border-radius: var(--r-sm);
+    border-radius: var(--r);
     background: var(--raise);
     color: var(--fg);
     font-size: 13px;
@@ -70,10 +80,5 @@
   button:disabled {
     cursor: default;
     color: var(--fg-dim);
-  }
-  .err {
-    margin: 8px 0 0;
-    font-size: 12.5px;
-    color: var(--red);
   }
 </style>

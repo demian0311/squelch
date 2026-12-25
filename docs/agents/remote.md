@@ -32,7 +32,7 @@
   - `main.ts` asks `radio_now` before `boot.ts` is imported, because `link.ts` reads `away()` as it loads; picking a radio writes `radios.json` (state dir, 0600, holds the cookies; never in `state.json`) and reloads the page.
   - `OWN` in `link.ts`: commands that stay local in the app (theme, links, notifications, map tiles). `LAYOUT` keys go to this computer's `state.json`, all else to the radio's. This computer's own schedule does not run while it uses another radio.
   - `radios` greets every known and announced radio at once; a known one at a new address is followed by its `id`.
-    - The list is in Settings → Radio, over `main` when this computer has had no dongle for `NO_DONGLE_MS`, and alone at start while the last radio does not answer (it loads by itself once it does).
+    - The list is in Settings → Radio and antenna, over `main` when this computer has had no dongle for `NO_DONGLE_MS`, and alone at start while the last radio does not answer (it loads by itself once it does).
   - Verified 2026-12-16 on macOS, two copies with their own `HOME`, the radio simulated: found by mDNS, wrong code, right code, waterfall, lost, start without it, its return, rail layout kept here, recording copied here, back to this computer.
     - Not seen: the bundled app's local-network question on macOS (`Info.plist`).
   - Sound (rebuilt 2026-12-16, mockup https://claude.ai/artifact/BkFtSP16GgXGatFbTyzjne, option 1; owner's answers: up to 1.5 s behind the radio, the waterfall stays live, one way for app and browser, one quality).

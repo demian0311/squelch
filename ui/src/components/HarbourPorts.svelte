@@ -10,11 +10,9 @@
 </script>
 
 <SavedList
-  title={ports.list.length ? `${ports.list.length} ports saved` : 'Cruise ports for offline use'}
-  say={ports.list.length
-    ? 'The Ships map draws these harbours with no network.'
-    : 'For a trip with no network: harbours in the Caribbean, the Bahamas, Bermuda and the US. Online, the Ships map gets any harbour by itself.'}
-  tip={ports.list.map((p) => p.name).join(', ')}
+  title="Cruise ports"
+  say={ports.list.length ? `${ports.list.length} ports saved for the Ships map` : 'Harbours on the Ships map with no network'}
+  tip={ports.list.length ? ports.list.map((p) => p.name).join(', ') : 'Harbours in the Caribbean, the Bahamas, Bermuda and the US. Online, the Ships map gets any harbour by itself.'}
   saved={!!ports.list.length}
   size={SIZE}
   onGet={() => ports.get()}
