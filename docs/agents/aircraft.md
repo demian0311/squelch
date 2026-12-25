@@ -5,7 +5,7 @@
   - Owner, 2026-12-25: the map has the planes in the middle, wherever the listener is. Seen on a cruise: the saved ZIP code was 1100 km from the planes, so the map showed Florida and no plane (#97).
   - `mapFrame` returns `centre` (the zero point, kept until the planes' middle is `ANCHOR_KM` away) and `view` (what holds the planes, on a grid). Things on the map are in km from `centre`, not from the listener.
   - `nearSite` drops the saved location when it is past `SITE_FAR_KM` from every plane in the air: no distances, no rings, and airports are looked up round the planes. A plane on the ground does not count, since the engine places it with that location.
-  - Not fixed: the engine still gets the far location (`Command::SetSite`), so a taxiing plane with no fix from the air can be placed near it.
+  - The engine judges the location the same way (`judge_site`, `site_far`, 2026-12-25): once a plane in the air is placed by its own even and odd pair, a far location places no plane on the ground, and one already placed by it loses its position. The verdict stays until a plane or a new location says otherwise. Tests only.
   - Seen 2026-12-25 on a test page in headless Chromium (planes near the Turks and Caicos with a Florida location, and planes near the location). Not seen in the running app.
   - Trails: `trailPieces` colours by `HEIGHT_BANDS` and fades over `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), recomputed per `FADE_TICK_MS`.
   - `crates/radio/src/planeinfo.rs`: type, owner, thumbnail from api.adsbdb.com by address when a plane opens (no key, curl, `~/.cache/squelch/aircraft/`, offline caches nothing; photo comes as a data URL because of the CSP); `open_link` hands `https://` pages to xdg-open (`lookupLinks`).

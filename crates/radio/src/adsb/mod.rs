@@ -33,6 +33,8 @@ const ADVISORY_SECS: f64 = 30.0;
 const MIN_REPLIES: u32 = 2;
 /// Surface positions need a reference this close, km (45 NM).
 const SURFACE_REF_KM: f64 = 83.0;
+/// With every plane in the air further than this from the listener's location, the location is wrong (`SITE_FAR_KM` in `adsb.ts`).
+const SITE_FAR_KM: f64 = 500.0;
 /// Frames per second are counted over this long.
 const RATE_SECS: f64 = 5.0;
 
@@ -103,6 +105,8 @@ struct Plane {
     vrate_fpm: Option<i32>,
     /// Latitude, longitude and when.
     pos: Option<(f64, f64, f64)>,
+    /// `pos` goes back to the listener's location, not to a pair of its own.
+    from_site: bool,
     /// Last even and odd report: CPR latitude, longitude and when.
     even: Option<(u32, u32, f64)>,
     odd: Option<(u32, u32, f64)>,
@@ -153,15 +157,37 @@ pub struct Adsb {
     recent: VecDeque<f64>,
     /// The listener, as a reference for surface positions.
     site: Option<(f64, f64)>,
+    /// The planes in the air say the listener is elsewhere: a saved ZIP code on a trip. Kept until a plane says otherwise.
+    site_far: bool,
 }
 
 impl Adsb {
     pub fn new(rate: u32) -> Self {
-        Adsb { rate: rate as f64, demod: Demod::new(rate), frames: Vec::new(), planes: HashMap::new(), clock: 0, recent: VecDeque::new(), site: None }
+        Adsb { rate: rate as f64, demod: Demod::new(rate), frames: Vec::new(), planes: HashMap::new(), clock: 0, recent: VecDeque::new(), site: None, site_far: false }
     }
 
     pub fn set_site(&mut self, site: Option<(f64, f64)>) {
-        self.site = site;
+        if site != self.site {
+            self.site = site;
+            self.site_far = false;
+            self.judge_site();
+        }
+    }
+
+    /// Holds the listener's location against the planes placed by their own reports. A far one places no plane on the ground.
+    fn judge_site(&mut self) {
+        let Some(s) = self.site else { return };
+        let mut placed = self.planes.values().filter(|p| !p.from_site).filter_map(|p| p.pos).peekable();
+        if placed.peek().is_none() {
+            return;
+        }
+        self.site_far = !placed.any(|q| km(s.0, s.1, q.0, q.1) < SITE_FAR_KM);
+        if self.site_far {
+            for p in self.planes.values_mut().filter(|p| p.from_site) {
+                p.pos = None;
+                p.from_site = false;
+            }
+        }
     }
 
     /// Lines for the aircraft log since the last call: changed identities, and positions every `LOG_EVERY`.
@@ -237,7 +263,8 @@ impl Adsb {
             self.demod.known.insert(icao);
         }
         self.recent.push_back(t);
-        let site = self.site;
+        let site = self.site.filter(|_| !self.site_far);
+        let mut own_fix = false;
         let p = self.planes.entry(icao).or_insert_with(|| Plane { first: t, ..Default::default() });
         p.seen = t;
         p.messages += 1;
@@ -302,11 +329,12 @@ impl Adsb {
                     p.heading_deg = track_deg;
                 }
                 // ambiguous without something within 45 NM: its own last fix, else the listener
-                let near = p.pos.filter(|q| t - q.2 <= LOCAL_SECS).map(|q| (q.0, q.1)).or(site);
-                if let Some(r) = near {
+                let own = p.pos.filter(|q| t - q.2 <= LOCAL_SECS).map(|q| (q.0, q.1));
+                if let Some(r) = own.or(site) {
                     let (la, lo) = cpr::surface_local((lat, lon), odd, r);
                     if km(r.0, r.1, la, lo) <= SURFACE_REF_KM {
                         p.pos = Some((la, lo, t));
+                        p.from_site |= own.is_none();
                     }
                 }
             }
@@ -333,12 +361,19 @@ impl Adsb {
                     let plausible = near.is_none_or(|q| km(q.0, q.1, la, lo) <= MAX_KM_PER_SEC * (t - q.2) + JUMP_KM);
                     if plausible {
                         p.pos = Some((la, lo, t));
+                        if pair.is_some() {
+                            p.from_site = false;
+                            own_fix = true;
+                        }
                     } else if pair.is_some() {
                         // a fresh pair disagrees with the track: trust neither until the next pair
                         p.pos = None;
                     }
                 }
             }
+        }
+        if own_fix {
+            self.judge_site();
         }
     }
 
@@ -474,6 +509,28 @@ mod tests {
         assert!((la - 52.320561).abs() < 1e-5 && (lo - 4.735735).abs() < 1e-5, "{la} {lo}");
         assert_eq!(p.on_ground, Some(true));
         assert_eq!(a.info().aircraft[0].speed_kt, Some(17.0));
+    }
+
+    #[test]
+    fn a_far_location_places_no_taxiing_plane() {
+        // the surface plane of the test above, heard with a location three latitude zones south of the right one
+        let far = (51.990 - 4.5, 4.375);
+        let taxi = |t| frame("8C4841753A9A153237AEF0F275BE", t, None);
+        let in_air = [frame("8D40621D58C386435CC412692AD6", 1.0, None), frame("8D40621D58C382D690C8AC2863A7", 2.0, None)];
+        let mut a = Adsb::new(2_400_000);
+        a.set_site(Some(far));
+        a.take(&taxi(0.0));
+        assert!(a.planes[&0x484175].pos.unwrap().0 < 49.0, "nothing says the location is wrong yet");
+        for f in &in_air {
+            a.take(f);
+        }
+        assert!(a.planes[&0x484175].pos.is_none());
+        a.take(&taxi(3.0));
+        assert!(a.planes[&0x484175].pos.is_none());
+        // the right location places it again
+        a.set_site(Some((51.990, 4.375)));
+        a.take(&taxi(4.0));
+        assert!((a.planes[&0x484175].pos.unwrap().0 - 52.320561).abs() < 1e-5);
     }
 
     #[test]
