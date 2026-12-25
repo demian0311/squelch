@@ -6,7 +6,7 @@ import { clampView as clampMapView, viewOf, zoomView as zoomMapView, type MapLim
 export const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
 
 /**
- * Typical reach per band, in km. The RepeaterBook export has no power or antenna height,
+ * Typical reach per band, in km. The lists have no power or antenna height,
  * so one figure per band stands in; a mountaintop site reaches much further.
  */
 export const REACH_KM: Record<string, number> = { '6m': 60, '2m': 50, '125': 40, '70cm': 30 };

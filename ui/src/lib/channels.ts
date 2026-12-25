@@ -1,6 +1,6 @@
 // Channel plans for bands where radios pick numbered channels, keyed by band id. Bands with tiles get theirs from board.ts.
 // Sources (checked 2026-10-30): railroad AAR 007–097 at 15 kHz from 160.215.
-// Ham bands get the user's repeaters file instead (see setRepeaters).
+// Ham bands get the repeaters near you instead (see setRepeaters).
 
 import type { Band, Mode, Repeater } from './api';
 import { BOARDS, stripOfChannel, type Board, type BoardChannel } from './board';

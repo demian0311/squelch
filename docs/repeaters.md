@@ -1,11 +1,15 @@
 # The repeater list
 
-The Repeaters screen reads one file, `repeaters.toml`:
+Once **Where you are** is set in Settings, Squelch downloads the list from [Hearham](https://hearham.com/repeaters), a free community list, and refreshes it weekly. You need no account. Your location is not sent. If a repeater is missing or wrong there, you can [correct it](https://hearham.com/contribute).
+
+Hearham has few repeaters in some places. The rest of this page adds your own list from RepeaterBook. Where both name a repeater, yours is used.
+
+Your own list is one file, `repeaters.toml`:
 
 - macOS: `~/Library/Application Support/squelch/repeaters.toml`
 - Linux: `~/.config/squelch/repeaters.toml`
 
-Squelch does not come with the list. The data belongs to [RepeaterBook](https://www.repeaterbook.com/), whose [terms](https://www.repeaterbook.com/wiki/doku.php?id=data_use) do not let others pass it on. You can export your own, free, with an account there. Please do not publish your export or the file made from it.
+Squelch does not come with RepeaterBook's list. The data belongs to [RepeaterBook](https://www.repeaterbook.com/), whose [terms](https://www.repeaterbook.com/wiki/doku.php?id=data_use) do not let others pass it on. You can export your own, free, with an account there. Please do not publish your export or the file made from it.
 
 ## Make the file
 
