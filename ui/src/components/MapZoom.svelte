@@ -26,7 +26,7 @@
       </svg>
     </button>
   {/if}
-  {#if weather}
+  {#if weather && rain.offered}
     <button type="button" class:on={rain.on} aria-pressed={rain.on} aria-label="Rain and snow" title={rain.on ? 'Hide rain and snow' : 'Show rain and snow (US radar)'} onclick={() => rain.toggle()}><Icon name="rain" size={16} /></button>
   {/if}
   <button type="button" aria-label="Closer" title="Closer (or scroll on the map)" disabled={halfKm <= limits.nearestKm} onclick={() => onZoom(BUTTON_STEP)}>+</button>

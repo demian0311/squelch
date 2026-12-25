@@ -48,17 +48,21 @@
       }
       const p = await loadRain(f, c);
       if (gone) return;
-      if (p) show(p);
-      else if (!rainNow(f, c)) {
+      if (p) {
+        rain.failed = false;
+        show(p);
+      } else if (!rainNow(f, c)) {
+        // no network: the map is as it was without rain, and says nothing
         shown = null;
-        say = { state: 'failed' };
+        say = null;
+        rain.failed = true;
       }
       t = setTimeout(fetchIt, p ? FRESH_MS : RETRY_MS);
     };
     const kept = rainNow(f, c);
     // until the new area's picture comes, the one before stays: it lies where it belongs
     if (kept) show(kept);
-    else say = { state: 'loading' };
+    else if (!untrack(() => rain.failed)) say = { state: 'loading' };
     t = setTimeout(fetchIt, kept ? Math.max(SETTLE_MS, kept.got + FRESH_MS - Date.now()) : SETTLE_MS);
     return () => {
       gone = true;

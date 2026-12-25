@@ -2,7 +2,8 @@
 
 - Issue "Maps: live weather over the ground, with a toggle" (#126). Owner picked option 1, rain radar, 2026-12-25; mockup https://claude.ai/artifact/NpnXGmkoT3U7LbEdBHedBZ. Airport weather (METAR) was option 2; satellite clouds hid the map.
 - On the five maps that share `MapGround.svelte`: Airplanes, Ships, Repeaters, FM, AM, and the panels that use the same maps. Not on the FT8, Space station and number stations maps.
-- One switch for all maps (`lib/rain.svelte.ts`, state key `maps.rain`), off at first. Off fetches nothing. The button is in `MapZoom.svelte` (`weather`).
+- One switch for all maps (`lib/rain.svelte.ts`, state key `maps.rain`), on at first (owner, 2026-12-25: "just show the weather no matter what"; it was off for some minutes). Off fetches nothing. The button is in `MapZoom.svelte` (`weather`).
+- With no network the button and the key are left out (`rain.offered`, owner, 2026-12-25): the browser says offline, or a request got no answer and there is no picture from before. It is tried again every minute, and an answer brings them back.
 - The switch is read when a map asks, not when the module loads: `store.load()` is not done then, and the saved choice was lost (seen 2026-12-25).
 
 ## Source (`crates/radio/src/rain.rs`)
@@ -23,5 +24,6 @@
 
 ## Seen
 - 2026-12-25 through `squelch serve` (simulated receiver) in headless Chromium, a real storm over Maine: Airplanes with made-up planes and trails, light and dark; FM at 1400 and 760 px; Ships with the simulator's ships moved there, far out and on harbour tiles.
-- Same day: off and on again, the choice kept over a reload, London ("No rain radar here"), and a curl that always fails ("Rain radar did not answer"). A picture took 1.5 to 4 s.
-- Not seen: the app window (WebKit), a turned Ships map, Repeaters and AM, an Omarchy theme, a refresh after `FRESH_MS`, two mosaics on one map (only fetched, in `live_rain`).
+- Same day: off and on again, the choice kept over a reload, London ("No rain radar here"), and a curl that always fails (no button, no key; both back once curl worked). A picture took 1.5 to 4 s.
+- Same day: two mosaics on one map, north of Puerto Rico.
+- Not seen: the app window (WebKit), a turned Ships map, Repeaters and AM, an Omarchy theme, a refresh after `FRESH_MS`.

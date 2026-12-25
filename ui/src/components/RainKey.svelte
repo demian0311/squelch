@@ -23,7 +23,6 @@
         <span>NOAA radar {timeOfDay(say.at)}</span>
       {:else if say.state === 'dry'}<b>No rain on US radar</b><span>NOAA {timeOfDay(say.at)}</span>
       {:else if say.state === 'away'}<b>No rain radar here</b><span>US only</span>
-      {:else if say.state === 'failed'}<b>Rain radar did not answer</b>
       {:else}<b>Rain radar…</b>{/if}
     </div>
   {/if}

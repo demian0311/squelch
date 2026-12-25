@@ -18,7 +18,7 @@ export const FRESH_MS = 5 * 60_000;
 export const KEEP_MS = 20 * 60_000;
 
 /** What the map says about its rain. */
-export type RainSay = { state: 'loading' | 'away' | 'failed' } | { state: 'rain' | 'dry'; at: number };
+export type RainSay = { state: 'loading' | 'away' } | { state: 'rain' | 'dry'; at: number };
 
 const LOWEST_DBZ = -27;
 /** NOAA's colour for each dBZ from `LOWEST_DBZ` up, read off its legend picture 2026-12-25. */
