@@ -184,8 +184,9 @@ export function seaName(t: Theme, water: string): string {
   return c;
 }
 
-/** The shadow of a plane or a ship, see-through (#125). Night water is dark already, so there it is nearly black and stronger. */
-export const shadowColour = (t: Theme): string => (t.mode === 'light' ? `${t.bright_foreground}6b` : `${mix(t.darker_background, '#000000', 0.6)}99`);
+/** The shadow of a plane or a ship, see-through (#125). Night water is dark already, so there it is nearly black and
+ * a little stronger. Faint on purpose: at twice this the shadows crowded the planes (owner, 2026-12-25). */
+export const shadowColour = (t: Theme): string => (t.mode === 'light' ? `${t.bright_foreground}3d` : `${mix(t.darker_background, '#000000', 0.6)}52`);
 
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
 export function groupHue(t: Theme, groupId: string | undefined, groupIds: string[]): string {

@@ -222,11 +222,16 @@ const PLAN: Record<Exclude<Kind, 'heli'>, Plan> = {
 /** How long each kind is drawn on the map, px. */
 export const LONG_PX: Record<Kind, number> = { wide: 38, narrow: 32, regional: 28, business: 26, turboprop: 26, high: 23, low: 23, heli: 28, unknown: 24 };
 
+/** Both wings as one shape: the middle of the front edge, the tip and its depth, the middle of the back edge. */
+const tipToTip = (front: number, half: number, tip: number, deep: number, back: number) =>
+  `M0 ${n(front)}L${n(half)} ${n(tip)}V${n(tip + deep)}L0 ${n(back)}L${n(-half)} ${n(tip + deep)}V${n(tip)}Z`;
+
+// every shape here runs clockwise: in `outlineOf` two that overlap and run opposite ways would leave a hole (seen in the shadows, #125)
 export const aboveOf = kept((look: Look): Layer[] => {
   const l = coloursOf(look);
   if (look.kind === 'heli')
     return [
-      { fill: WING, d: 'M-34 -38L-31 -41L34 26L31 29ZM34 -38L31 -41L-34 26L-31 29Z' },
+      { fill: WING, d: 'M-34 -38L-31 -41L34 26L31 29ZM31 -41L34 -38L-31 29L-34 26Z' },
       { fill: l.tail[0], d: 'M-3 0H3L2 48H-2ZM-9 43H9V48H-9Z' },
       { fill: l.body, d: 'M0 -30C10 -30 12 -14 10 0Q6 14 0 14Q-6 14 -10 0C-12 -14 -10 -30 0 -30Z' },
       { fill: DARK, d: 'M-7 -20Q0 -28 7 -20V-14H-7Z' },
@@ -244,8 +249,8 @@ export const aboveOf = kept((look: Look): Layer[] => {
   }[power]();
   return [
     ...(driven ? [{ fill: l.engine ?? GREY, d: driven }] : []),
-    { fill: WING, d: both((s) => `M0 ${n(root)}L${n(s * half)} ${n(tip)}v${n(chord * 0.36)}L0 ${n(root + chord + sweep * 0.35)}Z`) },
-    { fill: l.tail[0], d: both((s) => `M0 32L${n(s * tail)} ${n(35 + sweep * 0.35)}v6L0 45Z`) },
+    { fill: WING, d: tipToTip(root, half, tip, chord * 0.36, root + chord + sweep * 0.35) },
+    { fill: l.tail[0], d: tipToTip(32, tail, 35 + sweep * 0.35, 6, 45) },
     { fill: l.body, d: `M0 -50C${n(side * 0.8)} -48 ${n(side)} -40 ${n(side)} -32V26L${n(side * 0.35)} 50H${n(-side * 0.35)}L${n(-side)} 26V-32C${n(-side)} -40 ${n(-side * 0.8)} -48 0 -50Z` },
     { fill: l.tail[0], d: box(-2.2, 24, 4.4, 24) },
   ];

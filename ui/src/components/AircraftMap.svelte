@@ -17,7 +17,7 @@
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { terrainTile } from '../lib/api';
   import { LandHeights } from '../lib/landheight';
-  import { lightAt, MINUTE_MS, planeShadowPx } from '../lib/shadow';
+  import { lightAt, MINUTE_MS, PLANE_SHADOW, planeShadowPx } from '../lib/shadow';
   import { fromKm, linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -239,9 +239,9 @@
     {#each shadows as { p, x, y } (p.icao)}
       <g transform="translate({x} {y})" class:stale={p.stale} class:dim={selected && p.icao !== selected}>
         {#if p.heading !== null}
-          <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * kmPerPx})" />
+          <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * PLANE_SHADOW * kmPerPx})" />
         {:else}
-          <circle r={ARROW_PX * 0.5 * kmPerPx} />
+          <circle r={ARROW_PX * 0.5 * PLANE_SHADOW * kmPerPx} />
         {/if}
       </g>
     {/each}

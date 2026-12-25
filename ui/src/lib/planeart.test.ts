@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboveOf, kindOf, KINDS, LIVERIES, lookOf, sideOf } from './planeart';
+import { aboveOf, kindOf, KINDS, LIVERIES, lookOf, outlineOf, sideOf } from './planeart';
 
 describe('kindOf', () => {
   it('knows every type in the owner\'s log of 2026-12, whatever size the plane sends', () => {
@@ -53,5 +53,31 @@ describe('the drawings', () => {
   it('gives every kind its own look', () => {
     expect(new Set(KINDS.map((kind) => JSON.stringify(sideOf({ kind, airline: '' })))).size).toBe(KINDS.length);
     expect(new Set(KINDS.map((kind) => JSON.stringify(aboveOf({ kind, airline: '' })))).size).toBe(KINDS.length);
+  });
+});
+
+describe('aboveOf', () => {
+  /** Twice the area inside each closed piece of a path, above 0 when it runs clockwise on screen. */
+  const turns = (d: string) =>
+    d.split(/(?=M)/).map((piece) => {
+      const pts: [number, number][] = [];
+      let [x, y] = [0, 0];
+      for (const [, c, args] of piece.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+        const v = (args.match(/-?[\d.]+/g) ?? []).map(Number);
+        if (c === 'H') x = v[0];
+        else if (c === 'V') y = v[0];
+        else if (c === 'h') x += v[0];
+        else if (c === 'v') y += v[0];
+        else if ('MLCQ'.includes(c)) {
+          for (let i = 0; i < v.length; i += 2) pts.push(([x, y] = [v[i], v[i + 1]]));
+          continue;
+        } else if (c === 'Z' || c === 'z') continue;
+        else throw new Error(`unknown ${c}`);
+        pts.push([x, y]);
+      }
+      return pts.reduce((a, [px, py], i) => a + px * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * py, 0);
+    });
+  it('runs every shape the same way round, so none cuts a hole in the outline', () => {
+    for (const kind of KINDS) for (const a of turns(outlineOf({ kind, airline: '' }))) expect(a, kind).toBeGreaterThan(0);
   });
 });

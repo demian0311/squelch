@@ -43,13 +43,15 @@ export function lightAt(lat: number, lon: number, ms: number): Light | null {
   return light.strength < FAINTEST ? null : light;
 }
 
+/** A plane's shadow is drawn this much smaller than the plane, so it is not taken for another one. */
+export const PLANE_SHADOW = 0.85;
 /** Above this a plane's shadow goes no farther. */
 const TOP_FT = 40_000;
 /** How far a plane's shadow lies from it, px, by its height above the land (above the sea while the land's is not known): the real distance is miles, among other planes. Null when its height is not known. */
 export function planeShadowPx(alt_ft: number | null | undefined, l: Light, landFt: number | null = null): number | null {
   if (alt_ft === null || alt_ft === undefined) return null;
   const high = Math.sqrt(Math.min(1, Math.max(0, alt_ft - (landFt ?? 0)) / TOP_FT));
-  return (3 + 34 * high) * Math.min(1.35, Math.max(0.7, 0.55 + 0.35 * l.stretch));
+  return (3 + 22 * high) * Math.min(1.35, Math.max(0.7, 0.55 + 0.35 * l.stretch));
 }
 
 type Point = [number, number];
