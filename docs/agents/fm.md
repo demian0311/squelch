@@ -29,3 +29,4 @@
   - Real dongle 2026-12-17 on anchor (`hd_probe 101.1`, the built-in nrsc5): KOSI synced at 0 s, programs HD1 and HD2, digital audio from 8 s, MER 3-4 dB, song titles; no picture in 40 s.
   - AppImage built on eagle 2026-12-17 (`pnpm tauri build --bundles appimage`, extracted): `usr/lib/libfftw3f.so.3` inside and nrsc5 linked in, so AppImage users install no fftw.
   - macOS 2026-12-17 on globe (`scripts/release-macos.sh` after `brew install fftw`): `Contents/Frameworks/libfftw3f.3.dylib` copied in and signed, nrsc5 linked in; `hd_bench` there: front end 18 ms, nrsc5 63 ms. Not heard live on a Mac.
+- The band starts at 87.7, not 87.8, since 2026-12-25: a few low-power TV stations on channel 6 still send FM sound at 87.75 MHz (47 CFR 74.790(o), issue "can Squelch do anything with television signals?" (#72)). `bands::widen_fm` moves an untouched 87.8 in an existing bands file. None heard yet.

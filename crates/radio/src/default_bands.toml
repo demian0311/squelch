@@ -37,7 +37,7 @@ group = "listen"
 name = "FM radio"
 icon = "radio"
 mode = "wfm"
-low_mhz = 87.8
+low_mhz = 87.7
 high_mhz = 108.0
 start_mhz = 101.1
 

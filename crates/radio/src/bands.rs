@@ -105,6 +105,10 @@ impl BandPlan {
             std::fs::write(&path, &named)?;
             text = named;
         }
+        if let Some(wider) = widen_fm(&text) {
+            std::fs::write(&path, &wider)?;
+            text = wider;
+        }
         if let Some(renamed) = rename_groups(&text, DEFAULT_BANDS) {
             std::fs::write(&path, &renamed)?;
             text = renamed;
@@ -365,6 +369,28 @@ pub fn rename_groups(user: &str, defaults: &str) -> Option<String> {
     (out != user).then_some(out)
 }
 
+/// The FM band shipped with 87.8 MHz as its lower end until 2026-12-25. A few low-power TV stations on channel 6 still
+/// send sound at 87.75 MHz (47 CFR 74.790(o)), so an untouched lower end moves to 87.7.
+/// Returns the new text, or `None` when nothing changes.
+pub fn widen_fm(user: &str) -> Option<String> {
+    let mut doc: DocumentMut = user.parse().ok()?;
+    let low = doc
+        .get_mut("band")?
+        .as_array_of_tables_mut()?
+        .iter_mut()
+        .find(|b| b.get("id").and_then(Item::as_str) == Some("fm"))?
+        .get_mut("low_mhz")?
+        .as_value_mut()?;
+    if low.as_float() != Some(87.8) {
+        return None;
+    }
+    let decor = low.decor().clone();
+    *low = 87.7.into();
+    *low.decor_mut() = decor;
+    let out = doc.to_string();
+    BandPlan::parse(&out).is_ok().then_some(out)
+}
+
 /// Add groups and bands that newer defaults have and the user's file lacks. A missing entry is
 /// added when `seen` (what earlier runs offered) does not list it; before any record exists,
 /// only whole groups the file lacks are added, since a lone missing band was likely deleted.
@@ -479,6 +505,15 @@ mod tests {
         assert!(plan.bands.iter().any(|b| b.id == "ps700" && b.group == "safety"));
         assert!(plan.bands.iter().any(|b| b.name == "Trains"), "user edits kept");
         assert_eq!(add_new_defaults(&new, DEFAULT_BANDS, None), None, "second run changes nothing");
+    }
+
+    #[test]
+    fn an_untouched_fm_band_reaches_the_channel_6_sound_and_an_edited_one_stays() {
+        let old = DEFAULT_BANDS.replace("low_mhz = 87.7\n", "low_mhz = 87.8 # mine\n");
+        let new = widen_fm(&old).unwrap();
+        assert_eq!(new, old.replace("87.8 # mine", "87.7 # mine"), "nothing else moves");
+        assert_eq!(widen_fm(&new), None);
+        assert_eq!(widen_fm(&old.replace("87.8 # mine", "88.0")), None);
     }
 
     #[test]
