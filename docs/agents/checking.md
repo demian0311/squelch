@@ -11,6 +11,7 @@
 - Checking on macOS (2026-12-13): run the second instance with `HOME=<scratch dir>` holding a copy of `~/Library/Application Support/squelch`, so it never writes the owner's `state.json`.
   - Send keys with `CGEvent.postToPid` and capture with `screencapture -l <window id>`: neither needs focus.
   - A posted key was lost twice until key down and key up were 80 ms apart, from a `CGEventSource(stateID: .hidSystemState)` (2026-12-25; which of the two mattered was not tested).
+  - Buttons can be pressed without mouse or focus through the accessibility API (2026-12-25): walk `AXUIElementCreateApplication(pid)` to an `AXButton`, `AXUIElementPerformAction(…, "AXPress")`. The page's tree appears on the second look, after `AXManualAccessibility` is set.
   - Never `osascript` keystrokes or posted mouse clicks while the owner is at the machine: on 2026-12-13 "t14.074" + Return went to whatever window was in front.
   - The app always opens on FM; `t`, the MHz, Return tunes.
 - Serve: `./run.sh [sim] serve [--port N]`.
