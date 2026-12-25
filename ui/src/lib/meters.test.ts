@@ -23,7 +23,7 @@ describe('mergeMeters', () => {
     const named: Named = { 2: keepNamed(m.get(2)!, 'Our gas') };
     m = mergeMeters(m, [msg(3, NOON + FORGET_MS)], named, NOON + FORGET_MS);
     expect([...m.keys()]).toEqual([2, 3]);
-    expect(metersSay(m, NOON + FORGET_MS)).toBe('1 meter heard in the last 30 minutes');
+    expect(metersSay(m, NOON + FORGET_MS)).toBe('Listening for meters · 1 heard in the last 30 minutes');
   });
 });
 

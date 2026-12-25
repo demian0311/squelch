@@ -5,7 +5,7 @@
   - Dropping the recorder (stop or engine exit) joins the thread and ends the stream, granule trimmed to the real length.
   - Files: `<XDG music>/squelch/` (else `~/Music/squelch`), `2026-11-01T153012Z 101.100MHz wfm.opus` (UTC).
   - State is a static read by the `recording` command;
-  - the top bar's record button (next to play, blinks red once a second off the page's clock while on, `recLit`, no animation) shows `m:ss` while recording;
+  - the top bar's record button (next to play, blinks red once a second off the page's clock while on, `recLit`, no animation) says `Rec`, and `m:ss` while recording;
   - after a stop a folder icon copies the file's path to the clipboard and "Saved m:ss" sits beside it for `SAVED_FOR_S` (the file name is never shown).
   - Test records a tone and checks length with the `ogg` reader and `ffprobe`.
   - The recorder ends with one silent frame so the encoder's lookahead flushes (before 2026-11-05 the last 6.5 ms were lost); the granule still trims it.

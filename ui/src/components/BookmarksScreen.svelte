@@ -111,7 +111,7 @@
       {/each}
     </div>
   {:else}
-    <p class="empty">{query ? 'No bookmark matches.' : 'Nothing saved yet. Tune a frequency and click the bookmark beside its name in the top bar.'}</p>
+    <p class="empty">{query ? 'No bookmark matches.' : 'Nothing saved yet. Tune a frequency and click the bookmark beside it in the top bar.'}</p>
   {/each}
 
   {#if lone.length}

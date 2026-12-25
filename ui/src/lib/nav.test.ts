@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import toml from '../../../crates/radio/src/default_bands.toml?raw';
-import { bandBlurb, railGroups, splitUnheard } from './nav';
+import { bandBlurb, headline, railGroups, splitUnheard } from './nav';
 import type { Band, BandPlan } from './api';
 
 const b = (id: string, group: string, low: number, sub?: string): Band => ({ id, group, name: id, icon: 'wave', mode: 'usb', low_mhz: low, high_mhz: low + 1, start_mhz: low, bookmarks: [], sub });
+
+describe('headline', () => {
+  it('leads with the name when something is named', () => {
+    expect(headline('KOSI', 'Wide FM · stereo')).toEqual({ title: 'KOSI', sub: 'Wide FM · stereo' });
+  });
+  it('makes the state the headline when nothing is', () => {
+    expect(headline(null, 'Hearing 2 repeaters at once · whoever talks first plays')).toEqual({ title: 'Hearing 2 repeaters at once', sub: 'Whoever talks first plays' });
+    expect(headline(undefined, 'Both AIS channels are outside the capture')).toEqual({ title: 'Both AIS channels are outside the capture', sub: '' });
+  });
+});
 
 describe('band list', () => {
   it('puts ham bands lowest first, whatever order the file lists them in', () => {

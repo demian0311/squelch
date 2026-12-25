@@ -74,6 +74,11 @@ export function localTime(t: number): string {
   return new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 }
 
+/** "4:51 PM": the top bar's clock; its tooltip has the seconds and the zone. */
+export function shortTime(t: number): string {
+  return new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 /** "16:51:07". */
 export function utcTime(t: number): string {
   return new Date(t * 1000).toISOString().slice(11, 19);

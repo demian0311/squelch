@@ -64,7 +64,7 @@ Rules:
 
 ## Names and bookmarks
 
-A name says what a frequency is for. It goes in the `names` list of any band, and it needs no action from you in the app. A bookmark is a frequency you saved. The app writes `bookmarks` when you click the bookmark icon beside the name in the top bar, and hand edits stay as written.
+A name says what a frequency is for. It goes in the `names` list of any band, and it needs no action from you in the app. A bookmark is a frequency you saved. The app writes `bookmarks` when you click the bookmark icon beside the frequency in the top bar, and hand edits stay as written.
 
 | Field | Required | Meaning |
 |---|---|---|

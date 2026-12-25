@@ -26,7 +26,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | Names, bookmarks, schedule, wake from sleep | `bookmarks.md` |
 | Config and state files, user bands file (`prefs.rs`, `store.ts`) | `prefs.md` |
 | `squelch serve`, another computer's radio, its sound | `remote.md` |
-| Rail, band bar, views, Settings | `navigation.md` |
+| Rail, top bar tabs, views, Settings | `navigation.md` |
 | UI vocabulary, channel boards, panels, map splits, mini waterfall | `ui.md` |
 | Guides and the band plan ruler | `guides.md` |
 | DSP, spectrum, waterfall, noise floor, tuning | `signal-path.md` |

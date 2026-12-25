@@ -80,7 +80,7 @@
         class:outside={sel && outside}
         class:faint={!!need && unheard === 'show'}
         onclick={() => onPick(band)}
-        title={`${marks[band.id]?.title ?? band.name} · ${bandRange(band)}${need ? ` · ${NEEDS[need]}` : ''}${key <= 9 ? ` · key ${key}` : ''}`}
+        title={`${marks[band.id]?.title ?? band.name}${open ? '' : ` · ${bandBlurb(band)}`} · ${bandRange(band)}${need ? ` · ${NEEDS[need]}` : ''}${key <= 9 ? ` · key ${key}` : ''}`}
         aria-label={marks[band.id]?.live ? `${band.name}, overhead now` : band.name}
         aria-current={sel ? 'page' : undefined}
       >

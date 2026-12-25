@@ -169,5 +169,5 @@ export function heardAgo(at: number, now: number): string {
 /** "12 meters heard in the last 30 minutes". */
 export function metersSay(map: MeterMap, now: number): string {
   const n = [...map.values()].filter((m) => now - m.at < FORGET_MS).length;
-  return n ? `${n} meter${n === 1 ? '' : 's'} heard in the last ${FORGET_MS / 60_000} minutes` : 'Listening for meters';
+  return `Listening for meters · ${n || 'none'} heard in the last ${FORGET_MS / 60_000} minutes`;
 }

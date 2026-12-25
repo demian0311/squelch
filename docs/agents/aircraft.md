@@ -28,7 +28,7 @@
   - Seen 2026-12-17 in the simulator (serve, headless Chromium, 1280×800): 19 rows near the owner's place, a unicom tile tunes and the strip says "A channel every airfield shares", 121.5 fades out of reach, a click on the DEN pin hears the airport. Ring not seen: the simulator has no air carriers.
   - "See the radio" and "Back to the map" switch to the waterfall.
   - While watching, `Command::AirTurns` alternates the dongle `AIR_TURNS` between `ADSB_CENTER_HZ` and `acars::CENTER_HZ` (`Turns` in `engine.rs`: `SETTLE_SECS` rest after a retune, a `Tune` keeps the centre, mode none);
-  - The top bar stays (title `Airplanes` or the channel; play is disabled while watching; while listening its button is a stop square (`stop` icon), and so is the card's: stopping is `stopListening`, which also quiets the radio).
+  - The top bar stays (name `Airplanes`, then `Listening for planes (ADS-B)` or the channel; play is disabled while watching; while listening its button is a stop square (`stop` icon), and so is the card's: stopping is `stopListening`, which also quiets the radio).
   - The card's play/record are the top bar's.
   - While watching, the one `Waterfall` sits under the list in the side panel (`.sidewf`, never under about two rows; the list scrolls), its view follows the capture (`status.center_hz`, so it clears at each turn: row centres are 16-bit bin offsets), the big digits show that centre and the sub-line says which turn it is;
   - rows sort by the minute of their last position, then distance (`aircraftRows(.., true)`).

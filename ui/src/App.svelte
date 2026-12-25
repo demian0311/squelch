@@ -23,7 +23,7 @@
   import { EXACT_KM, heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
   import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
-  import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
+  import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, shortTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
   import Waterfall from './components/Waterfall.svelte';
   import BandStrip from './components/BandStrip.svelte';
@@ -31,7 +31,7 @@
   import { BAND_PLANS } from './lib/bandplan';
   import EmsStrip from './components/EmsStrip.svelte';
   import { addLine, emsRanges, isEms, oneEms, railId, type LookLine } from './lib/ems';
-  import { bandBlurb, railGroups } from './lib/nav';
+  import { bandBlurb, headline, railGroups } from './lib/nav';
   import StationList from './components/StationList.svelte';
   import NowPlaying from './components/NowPlaying.svelte';
   import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, amId, amPoints, amRim, AM_LIMITS, AM_WIDEST_KM, noteCarriers, withAmNames, dialRows, localName, localStations, stationPoints, STATION_LIMITS, STATION_WIDEST_KM, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
@@ -749,7 +749,7 @@
     else if (!open && h.talking) airHearing = { ...h, talking: false };
   });
   // ── views ───────────────────────────────────────
-  // Every band has the same bar of views under the top bar: its own screen when it has one (Map, Towers, Repeaters,
+  // Every band has the same views under its name in the top bar: its own screen when it has one (Map, Towers, Repeaters,
   // FT8 map), Radio (the waterfall and its panel) and About (the guide). The view is the user's: it is remembered per
   // band and nothing switches it by itself. Esc goes from Radio back to the band's own screen.
   type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'meters' | 'ships' | 'ft8' | 'radio';
@@ -1047,7 +1047,7 @@
     repHold = heard[(i + dir + heard.length) % heard.length].p.hz;
   }
   let repSub = $derived(
-    repPlayingRow ? `${repPlayingRow.p.call} · ${repPlayingRow.p.city} · ${Math.round(repPlayingRow.p.km)} km · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
+    repPlayingRow ? `${repPlayingRow.p.city} · ${Math.round(repPlayingRow.p.km)} km · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
   );
   let airWatching = $derived(planesScreen && !airListen);
   // while watching, the waterfall shows the whole capture wherever the turns have put the dongle
@@ -1266,7 +1266,7 @@
     ft8Share = v;
     if (save) store.setState('ft8.split', v);
   }
-  // FT8 with a location is a screen: the map over `main`, like the Repeaters screen; the band bar's FT8 map tab opens it
+  // FT8 with a location is a screen: the map over `main`, like the Repeaters screen; the FT8 map tab opens it
   let ft8Screen = $derived(view === 'ft8');
 
   // ── aircraft ────────────────────────────────────
@@ -1460,7 +1460,8 @@
     const same = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
     return same ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   }
-  let nowTitle = $derived(playTitle ?? airListen?.name ?? (planesScreen ? 'Airplanes' : undefined) ?? (emsScreen ? (band?.name ?? 'EMS') : undefined) ?? (metersScreen ? 'Meters' : undefined) ?? (shipsScreen ? 'Ships' : undefined) ?? (repScreen ? (repPlayingRow?.p.call ?? band?.name ?? 'Repeaters') : undefined) ?? (rds && rdsName(rds)) ?? listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (band ? band.name : 'Tuned'));
+  // What is going on, beside the screen's name and never repeating it: with nothing to name, the state line is the headline.
+  let nowName = $derived(playTitle ?? airListen?.name ?? (airWatching || emsScreen || metersScreen || shipsScreen ? null : repScreen ? repPlayingRow?.p.call : ((rds && rdsName(rds)) || (listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (cw?.text ? 'Morse' : null)))));
   let muted = $derived(playing && status?.squelch_open === false);
   let metersLine = $derived(metersSay(meters, nowS * 1000));
   let nowSub = $derived(
@@ -1468,6 +1469,7 @@
     airWatching ? `${onPlanesTurn ? 'Listening for planes (ADS-B)' : 'Listening for messages (ACARS)'} · ${adsb?.aircraft.length ?? 0} overhead` :
     p25 && p25.state === 'searching' ? p25Summary(p25) :
     p25 && !p25.call && picks.hold !== null ? holdSay(p25, picks.hold) :
+    emsScreen && p25 ? p25Summary(p25) :
     repScreen ? repSub :
     metersScreen ? metersLine :
     shipsScreen ? shipsLine :
@@ -1478,6 +1480,7 @@
     hd?.digital && hd.title ? [hd.title, hd.artist].filter(Boolean).join(' — ') :
     rds && rdsNow(rds) ? rdsNow(rds)! : listening ? listening.sub : listeningMark ? 'Quiet right now' : 'Between stations · → finds the next',
   );
+  let now = $derived(headline(nowName, nowSub));
   // the sub-line's glyph says the state before the words do
   let nowGlyph = $derived(
     playSub ? 'tape' :
@@ -2206,125 +2209,21 @@
   {/if}
 
   <div class="right">
+    <!-- One row, each part in a fixed place: the screen and its views, what is going on (the only part that stretches),
+         then the frequency, play and record, the levels and the time, laid out from the right edge. -->
     <header>
-      <button class="play" class:on={barPlay ? !barPlay.paused : playing && !airWatching} disabled={airWatching && !barPlay} onclick={togglePlay} aria-label={barPlay ? (barPlay.paused ? 'Play' : 'Pause') : airListen && playing ? 'Stop listening' : playing ? 'Pause' : 'Play'} title={barPlay ? `${barPlay.paused ? 'Play' : 'Pause'} the recording (space)` : airWatching ? 'Pick a plane on the map and press Listen on its card' : airListen && playing ? 'Stop listening: the map comes back (space)' : `${playing ? 'Pause' : 'Play'} (space)`}>
-        <Icon name={barPlay ? (barPlay.paused ? 'play' : 'pause') : airListen && playing ? 'stop' : playing && !airWatching ? 'pause' : 'play'} size={20} />
-      </button>
-      <div class="now">
-        <span class="titleline">
-          <span class="title">{typing ? 'Type a frequency' : nowTitle}</span>
-          <button class="keep" class:on={tunedMark} aria-pressed={!!tunedMark} disabled={!tunedMark && !bandAt(plan, tuned)} onclick={toggleBookmark} aria-label={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency'} title={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency (b lists them all)'}><Icon name="bookmark" size={14} filled={!!tunedMark} /></button>
-        </span>
-        <span class="sub copy" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : undefined}><Icon name={typing ? 'arrowRight' : nowGlyph} size={13} /><span>{typing ? `Enter tunes · Esc keeps ${sayMHz(shownHz)}` : nowSub}</span></span>
-      </div>
-      <div class="freq">
-        {#if typing}
-          <input class="digits fig edit" type="text" inputmode="decimal" bind:value={typed} placeholder={sayMHz(shownHz)} style:width="{Math.max(typed.length, sayMHz(shownHz).length) + 1}ch" use:focusNow onkeydown={typedKey} onblur={() => (typing = false)} aria-label="Frequency in MHz" spellcheck="false" />
-          <span class="unit fig">MHz</span>
-          {#if typedRead.problem}<span class="outside no fig">{typedRead.problem}</span>
-          {:else if typedRead.hz !== undefined}<span class="outside fig" class:ok={!!typedBand}>{typedBand ? `${typedBand.name} · ${MODE_NAMES[typedMode!]}` : 'outside every band'}</span>{/if}
-        {:else}
-          <button class="digits fig" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}>{sayMHz(shownHz)}</button>
-          <span class="unit fig">MHz</span>
-          {#if outside}<span class="outside fig">outside {band?.name}</span>
-          {:else if antennaNeed}<button class="outside fig hint" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
-        {/if}
-      </div>
-      <button class="rec" class:on={recLit} onclick={toggleRecord} aria-label={rec?.recording ? 'Stop recording' : 'Record'} title={rec?.recording ? 'Stop recording' : 'Record what you hear to a file'}>
-        <Icon name="record" size={18} />
-      </button>
-      {#if rec?.recording}
-        <span class="rec-note fig">{Math.floor(Math.max(0, nowS - recAt) / 60)}:{String(Math.floor(Math.max(0, nowS - recAt)) % 60).padStart(2, '0')}</span>
-      {:else if rec?.error}
-        <span class="rec-note err copy" title={rec.error}>Not recording: {rec.error}</span>
-      {:else if rec?.file && nowS - recEndS < SAVED_FOR_S}
-        {#if !inApp}
-          <a class="rec-file" href={recordingUrl(rec.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={16} /></a>
-        {:else}
-          <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : served ? 'Keep a copy on this computer, and copy its path' : 'Copy the file\'s path'}>
-            <Icon name="folder" size={16} />
-          </button>
-        {/if}
-        <button class="rec-note fig link" onclick={() => openRecordings(rec!.file)} title="Open the recordings list on this one (R)">{recCopied ? 'Copied' : 'Saved'} {clockLength(rec.secs)}</button>
-      {/if}
-      <div class="levels">
-        <label class="ctl" title="Volume">
-          <Icon name="speaker" size={17} />
-          <input type="range" min="0" max="1.5" step="0.05" bind:value={volume} aria-label="Volume" style:--at="{(volume / 1.5) * 100}%" />
-        </label>
-        <div class="ctl">
-          <Icon name={squelch > 0 ? 'mute' : 'speaker'} size={17} />
-          <div
-            class="track"
-            role="slider"
-            tabindex="0"
-            aria-label="Mute line (squelch)"
-            aria-valuemin={0}
-            aria-valuemax={METER_DB}
-            aria-valuenow={squelch}
-            aria-valuetext={squelch > 0 ? `${squelch} dB` : 'Off'}
-            title="{squelch > 0 ? `Mute below the mark: ${squelch} dB.` : 'Never muted.'} The bar is the signal. Drag the mark: the sound stays off while the signal is left of it (radio calls this the squelch). Far left never mutes."
-            onpointerdown={dragSquelch}
-            onkeydown={squelchKey}
-          >
-            <div class="fillclip"><div class="fill" class:muted style:transform="translateX({meter - 100}%)"></div></div>
-            <span class="sq-mark" class:off={squelch === 0} style:left="{(squelch / METER_DB) * 100}%"></span>
-          </div>
-        </div>
-      </div>
-      <div class="corner">
-          <div class="clocks fig" title="Local time and UTC">
-            <span>{localTime(nowS)}</span>
-            <span>{utcTime(nowS)} <small>UTC</small></span>
-          </div>
-          <button class="iconbtn" onclick={toggleFull} title={full ? 'Exit full screen (F11)' : 'Full screen (F11)'} aria-label={full ? 'Exit full screen' : 'Full screen'}>
-            <Icon name={full ? 'shrink' : 'expand'} size={18} />
-          </button>
-      </div>
-    </header>
-
-    <!-- the band bar: which band, what it is for, and the same row of views on every band; or which of your own screens -->
-      <div class="bandbar" style:--c={hue}>
+      <div class="screen">
         {#if yours}
-        <h1 class="bname">{YOURS[yours][0]}</h1>
-        <span class="bblurb">{YOURS[yours][1]}</span>
+        <h1 class="sname" title={YOURS[yours][1]}>{YOURS[yours][0]}</h1>
+        <button class="back" onclick={closeYours} title="Esc"><Icon name="arrowRight" size={14} />Back to {railBand?.name ?? 'the radio'}</button>
         {:else if railBand}
-        <span class="bname">{railBand.name}</span>
-        <span class="bblurb">{bandBlurb(railBand)}</span>
-        {/if}
-        <div class="chips">
-          {#each due as r (r.key)}
-            <span class="chip warn remind">
-              <button onclick={() => followReminder(r)} title="Tune {fmtMHz(r.slot.mhz * 1e6)} MHz {MODE_NAMES[r.slot.mode]}"><Icon name="clock" size={13} />{r.slot.name || 'Time to tune in'} · {r.phase === 'now' ? 'starting now' : when(r.start, new Date(nowS * 1000))} · Tune</button>
-              <button onclick={() => (dismissed = new Set(dismissed).add(r.key))} aria-label="Dismiss" title="Dismiss">×</button>
-            </span>
-          {/each}
-          {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
-          {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
-          {#if link?.radio && lost === null}
-            {@const say = link.weak ? `${link.radio.name} · weak link, ${link.behind.toFixed(1)} s behind` : (tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`)}
-            {@const behind = link.weak ? ['The network is slow or drops out, so the sound is held back to keep it whole.'] : link.behind ? [`The sound is ${link.behind.toFixed(1)} s behind the radio.`] : []}
-            {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...behind, ...link.radio.listeners].join('\n')}
-            {#if inApp}
-              <button class="chip" class:warn={link.weak} onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
-            {:else}
-              <span class="chip" class:warn={link.weak} title={who}><Icon name="users" size={13} />{say}</span>
-            {/if}
-          {/if}
-          {#if link?.radio && lost !== null}<span class="chip warn"><Icon name="search" size={13} />{link.radio.name} · looking for it</span>{/if}
-          {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
-          {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
-        </div>
-        {#if yours}
-          <button class="back" onclick={closeYours} title="Esc"><Icon name="arrowRight" size={14} />Back to {railBand?.name ?? 'the radio'}</button>
-        {:else if railBand}
+        <h1 class="sname" title={bandBlurb(railBand)}>{railBand.name}</h1>
         <div class="views" role="tablist" aria-label="Views of {railBand.name}">
           {#each bandViews as v (v)}
             {@const on = !guideOpen && view === v}
-            <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v)`}>
+            <button role="tab" aria-selected={on} class:on onclick={() => showView(v)} title={(v === 'rep' || v === 'fm' || v === 'am' || v === 'ft8') && !iss?.site ? 'Needs where you are: opens Settings' : `${VIEW_TAB[v].tip} (v${v === homeView && view === 'radio' && homeView !== 'radio' && !guideOpen ? ', or Esc' : ''})`}>
               <Icon name={VIEW_TAB[v].icon} size={14} />{VIEW_TAB[v].name}
               {#if v === 'ft8' && ft8List.length}<span class="n fig">{ft8List.length}</span>{/if}
-              {#if v === homeView && view === 'radio' && homeView !== 'radio' && !guideOpen}<kbd title="Esc comes back here">Esc</kbd>{/if}
             </button>
           {/each}
           {#if guideDoc}
@@ -2334,6 +2233,110 @@
           {/if}
         </div>
         {/if}
+      </div>
+      <div class="now" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : typing ? undefined : [now.title, now.sub].filter(Boolean).join(' · ')}>
+        <span class="title copy">{typing ? 'Type a frequency' : now.title}</span>
+        {#if typing}
+          <span class="sub"><Icon name="arrowRight" size={13} />
+            {#if typedRead.problem}<span class="no">{typedRead.problem}</span>
+            {:else}<span>{typedRead.hz === undefined ? '' : `${typedBand ? `${typedBand.name}, ${MODE_NAMES[typedMode!]}` : 'Outside every band'} · `}Enter tunes · Esc keeps {sayMHz(shownHz)}</span>{/if}
+          </span>
+        {:else if now.sub}
+          <span class="sub copy"><Icon name={nowGlyph} size={13} /><span>{now.sub}</span></span>
+        {/if}
+      </div>
+      <div class="deck">
+        <div class="freq">
+          {#if typing}
+            <input class="digits fig edit" type="text" inputmode="decimal" bind:value={typed} placeholder={sayMHz(shownHz)} style:width="{Math.min(10, Math.max(typed.length, sayMHz(shownHz).length) + 1)}ch" use:focusNow onkeydown={typedKey} onblur={() => (typing = false)} aria-label="Frequency in MHz" spellcheck="false" />
+            <span class="unit fig">MHz</span>
+          {:else}
+            <button class="digits fig" onclick={startTyping} title={airWatching ? 'Where the radio is now; it takes turns between planes and messages. Click to type a frequency (t)' : 'Type a frequency (t); Enter alone shows this one on the waterfall'}>{sayMHz(shownHz)}</button>
+            <span class="unit fig">MHz</span>
+            <button class="keep" class:on={tunedMark} aria-pressed={!!tunedMark} disabled={!tunedMark && !bandAt(plan, tuned)} onclick={toggleBookmark} aria-label={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency'} title={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency (b lists them all)'}><Icon name="bookmark" size={14} filled={!!tunedMark} /></button>
+            {#if outside}<span class="under warn">outside {band?.name}</span>
+            {:else if antennaNeed}<button class="under warn" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
+          {/if}
+        </div>
+        <button class="play" class:on={barPlay ? !barPlay.paused : playing && !airWatching} disabled={airWatching && !barPlay} onclick={togglePlay} aria-label={barPlay ? (barPlay.paused ? 'Play' : 'Pause') : airListen && playing ? 'Stop listening' : playing ? 'Pause' : 'Play'} title={barPlay ? `${barPlay.paused ? 'Play' : 'Pause'} the recording (space)` : airWatching ? 'Pick a plane on the map and press Listen on its card' : airListen && playing ? 'Stop listening: the map comes back (space)' : `${playing ? 'Pause' : 'Play'} (space)`}>
+          <Icon name={barPlay ? (barPlay.paused ? 'play' : 'pause') : airListen && playing ? 'stop' : playing && !airWatching ? 'pause' : 'play'} size={20} />
+        </button>
+        <div class="recs">
+          <button class="rec fig" class:on={recLit} onclick={toggleRecord} aria-label={rec?.recording ? 'Stop recording' : 'Record'} title={rec?.recording ? 'Stop recording' : 'Record what you hear to a file'}>
+            <Icon name="record" size={18} />{rec?.recording ? clockLength(Math.max(0, nowS - recAt)) : 'Rec'}
+          </button>
+          {#if !rec?.recording && !rec?.error && rec?.file && nowS - recEndS < SAVED_FOR_S}
+            <span class="under">
+              {#if !inApp}
+                <a class="rec-file" href={recordingUrl(rec.file)} download aria-label="Download the recording" title="Download the recording"><Icon name="folder" size={13} /></a>
+              {:else}
+                <button class="rec-file" onclick={copyRecording} aria-label="Copy where the recording was saved" title={recCopied ? 'Copied the file\'s path' : served ? 'Keep a copy on this computer, and copy its path' : 'Copy the file\'s path'}>
+                  <Icon name="folder" size={13} />
+                </button>
+              {/if}
+              <button class="rec-note fig" onclick={() => openRecordings(rec!.file)} title="Open the recordings list on this one (R)">{recCopied ? 'Copied' : 'Saved'} {clockLength(rec.secs)}</button>
+            </span>
+          {/if}
+        </div>
+        <div class="levels">
+          <label class="ctl" title="Volume">
+            <Icon name="speaker" size={17} />
+            <input type="range" min="0" max="1.5" step="0.05" bind:value={volume} aria-label="Volume" style:--at="{(volume / 1.5) * 100}%" />
+          </label>
+          <div class="ctl">
+            <Icon name={squelch > 0 ? 'mute' : 'speaker'} size={17} />
+            <div
+              class="track"
+              role="slider"
+              tabindex="0"
+              aria-label="Mute line (squelch)"
+              aria-valuemin={0}
+              aria-valuemax={METER_DB}
+              aria-valuenow={squelch}
+              aria-valuetext={squelch > 0 ? `${squelch} dB` : 'Off'}
+              title="{squelch > 0 ? `Mute below the mark: ${squelch} dB.` : 'Never muted.'} The bar is the signal. Drag the mark: the sound stays off while the signal is left of it (radio calls this the squelch). Far left never mutes."
+              onpointerdown={dragSquelch}
+              onkeydown={squelchKey}
+            >
+              <div class="fillclip"><div class="fill" class:muted style:transform="translateX({meter - 100}%)"></div></div>
+              <span class="sq-mark" class:off={squelch === 0} style:left="{(squelch / METER_DB) * 100}%"></span>
+            </div>
+          </div>
+        </div>
+        <div class="clocks fig" title="Local time and UTC: {localTime(nowS)} · {utcTime(nowS)} UTC">
+          <span>{shortTime(nowS)}</span>
+          <span>{utcTime(nowS).slice(0, 5)} <small>UTC</small></span>
+        </div>
+        <button class="iconbtn" onclick={toggleFull} title={full ? 'Exit full screen (F11)' : 'Full screen (F11)'} aria-label={full ? 'Exit full screen' : 'Full screen'}>
+          <Icon name={full ? 'shrink' : 'expand'} size={18} />
+        </button>
+      </div>
+    </header>
+
+    <!-- notices: a thin row only while there is one -->
+      <div class="chips">
+        {#each due as r (r.key)}
+          <span class="chip warn remind">
+            <button onclick={() => followReminder(r)} title="Tune {fmtMHz(r.slot.mhz * 1e6)} MHz {MODE_NAMES[r.slot.mode]}"><Icon name="clock" size={13} />{r.slot.name || 'Time to tune in'} · {r.phase === 'now' ? 'starting now' : when(r.start, new Date(nowS * 1000))} · Tune</button>
+            <button onclick={() => (dismissed = new Set(dismissed).add(r.key))} aria-label="Dismiss" title="Dismiss">×</button>
+          </span>
+        {/each}
+        {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
+        {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
+        {#if link?.radio && lost === null}
+          {@const say = link.weak ? `${link.radio.name} · weak link, ${link.behind.toFixed(1)} s behind` : (tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`)}
+          {@const behind = link.weak ? ['The network is slow or drops out, so the sound is held back to keep it whole.'] : link.behind ? [`The sound is ${link.behind.toFixed(1)} s behind the radio.`] : []}
+          {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...behind, ...link.radio.listeners].join('\n')}
+          {#if inApp}
+            <button class="chip" class:warn={link.weak} onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
+          {:else}
+            <span class="chip" class:warn={link.weak} title={who}><Icon name="users" size={13} />{say}</span>
+          {/if}
+        {/if}
+        {#if link?.radio && lost !== null}<span class="chip warn"><Icon name="search" size={13} />{link.radio.name} · looking for it</span>{/if}
+        {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
+        {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
+        {#if rec?.error}<span class="chip err copy" title={rec.error}>Not recording: {rec.error}</span>{/if}
       </div>
 
     {#if lost !== null}
@@ -2915,23 +2918,81 @@
   .right:first-child {
     padding-left: 12px;
   }
+  /* The height never follows the text: two lines of headline and two of sub-line fit. The deck drops under the rest in a
+     narrow window. */
   header {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 18px;
-    padding: 12px 18px;
+    gap: 5px 16px;
+    min-height: 78px;
+    padding: 5px 16px;
     border-radius: var(--r-lg);
     background: var(--panel);
     box-shadow: var(--shade);
   }
+  .screen {
+    flex: none;
+    display: grid;
+    justify-items: start;
+    gap: 5px;
+    min-width: 250px;
+  }
+  .sname {
+    margin: 0;
+    padding-left: 4px;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--fg-bright);
+    white-space: nowrap;
+  }
+  .deck {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 14px;
+    max-width: 100%;
+    margin-left: auto;
+  }
   .freq {
+    position: relative;
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 5px 14px;
-    border-radius: var(--r);
-    background: var(--raise);
+    width: 204px;
+  }
+  /* a word about the thing above it, out of the flow so nothing moves when it comes */
+  .under {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-dim);
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+  .freq .under {
+    top: calc(100% - 4px);
+  }
+  .under.warn {
+    color: var(--yellow);
+  }
+  .no {
+    color: var(--red);
+  }
+  .recs {
+    position: relative;
+    flex: none;
+    width: 92px;
   }
   .digits {
     padding: 0;
@@ -2953,28 +3014,6 @@
   .digits.edit::placeholder {
     color: var(--muted);
   }
-  .outside.ok {
-    border-color: var(--green);
-    color: var(--green);
-  }
-  .outside.no {
-    border-color: var(--red);
-    color: var(--red);
-  }
-  .outside {
-    align-self: center;
-    padding: 1px 8px;
-    border: 1px solid var(--yellow);
-    border-radius: 10px;
-    color: var(--yellow);
-    font-size: 11px;
-    white-space: nowrap;
-  }
-  .outside.hint {
-    background: transparent;
-    font-family: var(--sans);
-    cursor: pointer;
-  }
   .unit {
     color: var(--fg-dim);
     font-size: 12px;
@@ -2982,19 +3021,15 @@
   .now {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    flex: 1 1 200px;
+    gap: 1px;
+    flex: 1 1 100px;
     min-width: 0;
-  }
-  .titleline {
-    display: flex;
-    align-items: center;
-    gap: 4px;
   }
   .keep {
     flex: none;
     display: grid;
     place-items: center;
+    align-self: center;
     width: 22px;
     height: 22px;
     padding: 0;
@@ -3011,20 +3046,18 @@
   .keep.on {
     color: var(--orange);
   }
-  /* the guide is open: the glyph wears a ring in the band's colour, so the way back is plain to see */
-  .keep.about.on {
-    color: var(--hue);
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--hue);
-    background: color-mix(in srgb, var(--hue) 18%, transparent);
-  }
   .keep:disabled {
     opacity: 0.35;
     cursor: default;
   }
   .now .title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
     font-weight: 800;
-    font-size: 21px;
+    font-size: 16px;
     line-height: 1.15;
     color: var(--fg-bright);
   }
@@ -3034,8 +3067,8 @@
     align-items: flex-start;
     gap: 6px;
     color: var(--fg-dim);
-    font-size: 13px;
-    line-height: 1.3;
+    font-size: 12.5px;
+    line-height: 1.25;
   }
   .now .sub > :global(svg) {
     flex: none;
@@ -3052,8 +3085,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 0;
     background: color-mix(in srgb, var(--hue) 20%, var(--panel));
@@ -3071,15 +3104,17 @@
     color: var(--on);
   }
   .rec {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    height: 38px;
     border: 0;
+    border-radius: 19px;
     background: var(--raise);
     color: var(--red);
+    font-weight: 700;
   }
   .rec :global(svg) {
     fill: currentColor;
@@ -3090,17 +3125,6 @@
     color: var(--on);
   }
   .rec-note {
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg-dim);
-    font-size: 12px;
-  }
-  .rec-note.err {
-    color: var(--red);
-  }
-  .rec-note.link {
     padding: 0;
     border: 0;
     background: none;
@@ -3112,8 +3136,9 @@
   .rec-file {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 16px;
+    height: 14px;
+    padding: 0;
     border: none;
     border-radius: var(--r-sm);
     background: transparent;
@@ -3129,7 +3154,7 @@
     grid-template-columns: 17px minmax(0, 1fr);
     align-items: center;
     gap: 9px;
-    width: 180px;
+    width: 130px;
     color: var(--fg-dim);
   }
   .ctl input {
@@ -3167,29 +3192,38 @@
     flex-direction: column;
     gap: 8px;
   }
-  /* ── band bar ── */
-  .bandbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 34px;
-    padding: 0 4px;
-    min-width: 0;
+  /* a smaller window: tighter, so three tabs still make one row; room at the foot for the word under Rec once it does wrap */
+  @media (max-width: 1380px) {
+    header {
+      padding-bottom: 14px;
+    }
+    .deck {
+      column-gap: 10px;
+    }
+    .freq {
+      width: 192px;
+    }
+    .ctl {
+      width: 96px;
+    }
   }
+  /* ── the screen's views, and notices ── */
   .chips {
-    flex: 1;
-    min-width: 0;
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px;
+  }
+  .chips:not(:has(*)) {
+    display: none;
   }
   .back {
     flex: none;
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 34px;
+    min-height: 30px;
     padding: 0 14px;
     border: 1px solid var(--muted);
     border-radius: var(--r);
@@ -3205,27 +3239,11 @@
   .back :global(svg) {
     transform: scaleX(-1);
   }
-  .bname {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 800;
-    color: var(--fg-bright);
-    white-space: nowrap;
-  }
-  .bblurb {
-    color: var(--fg-dim);
-    font-size: 12.5px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-    flex: 0 1 auto;
-  }
   .views {
     display: flex;
     gap: 2px;
-    padding: 3px;
-    border-radius: calc(var(--r) + 3px);
+    padding: 2px;
+    border-radius: calc(var(--r-sm) + 2px);
     background: var(--sel);
     flex: none;
   }
@@ -3233,8 +3251,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 28px;
-    padding: 0 12px;
+    min-height: 26px;
+    padding: 0 10px;
     border: 0;
     border-radius: var(--r-sm);
     background: transparent;
@@ -3256,10 +3274,6 @@
     padding: 0 5px;
     border-radius: var(--r-sm);
     background: var(--raise);
-  }
-  .views kbd {
-    font-size: 10px;
-    opacity: 0.7;
   }
   /* ── settings page ── */
   .setscreen {
@@ -3365,18 +3379,12 @@
   .setcard .err {
     color: var(--red);
   }
-  .corner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px 10px;
-    margin-left: auto;
-  }
   .clocks {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    min-width: 68px;
+    white-space: nowrap;
     font-size: 13px;
   }
   .clocks span + span {

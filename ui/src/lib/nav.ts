@@ -78,5 +78,14 @@ export function splitUnheard<T extends { band: Band }>(
   return { groups: out, away };
 }
 
-/** A band's own view, beside the radio: what the band bar's first tab is called. */
+/** What the top bar says is going on. With nothing to name, the state line's first part is the headline, so the screen's name is never said twice. */
+export function headline(name: string | null | undefined, state: string): { title: string; sub: string } {
+  if (name) return { title: name, sub: state };
+  const at = state.indexOf(' · ');
+  if (at < 0) return { title: state, sub: '' };
+  const sub = state.slice(at + 3);
+  return { title: state.slice(0, at), sub: sub[0].toUpperCase() + sub.slice(1) };
+}
+
+/** A band's own view, beside the radio: what its first tab is called. */
 export type BandScreen = { name: string; icon: string };

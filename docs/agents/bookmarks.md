@@ -8,7 +8,7 @@
   - `namedFrequencies` merges both, a bookmark replacing the name under it; labels, snapping and mode read that list, `saved` is bookmarks only.
   - Waterfall: slim one-row cards above the signal (`LANES`), a card meaning tuned, then on air, bookmarked, a built-in name, and an ordinary channel only once zooming fits every one of them; what has no room is a dot (click tunes).
   - Nothing clickable under the waterfall, nothing printed over it.
-  - The one bookmark control is the icon beside the top bar's name: saves under the name the frequency has, else its number; lit removes.
+  - The one bookmark control is the icon beside the top bar's frequency: saves under the name the frequency has, else its number; lit removes.
   - `BookmarksScreen.svelte` (rail entry above the groups, `b`, Esc closes): every bookmark grouped like the rail, typing saves, a frequency tunes and returns to the waterfall, covers `main` without unmounting the waterfall.
   - Rows scale by container query (mode goes first).
   - The note and clock icons light when the row has one and open under the row.
