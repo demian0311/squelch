@@ -1,5 +1,6 @@
 <script lang="ts">
   import { channelTicks } from '../lib/channels';
+  import { freqTicks } from '../lib/freqscale';
   import { binAt, fmtMHz, outOfBand } from '../lib/radio';
   // Spectrum line on top, scrolling waterfall below. Rows arrive through push();
   // the visible frequency range (view) is owned by the parent.
@@ -273,23 +274,7 @@
     onView(f - (f - vs) * k, f + (ve - f) * k);
   }
 
-  function niceStep(span: number) {
-    const raw = span / 7;
-    const p = Math.pow(10, Math.floor(Math.log10(raw)));
-    const m = raw / p;
-    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
-  }
-  let ticks = $derived.by(() => {
-    const span = ve - vs;
-    const step = niceStep(span);
-    const dec = Math.max(0, Math.min(4, 6 - Math.floor(Math.log10(step))));
-    const out: { left: number; text: string }[] = [];
-    for (let f = Math.ceil(vs / step) * step; f < ve; f += step) {
-      const left = ((f - vs) / span) * 100;
-      if (left > 2 && left < 98) out.push({ left, text: (f / 1e6).toFixed(dec) });
-    }
-    return out;
-  });
+  let ticks = $derived(freqTicks(vs, ve, width));
   let chTicks = $derived(channelTicks(bandId, vs, ve, width));
   let shade = $derived(band ? outOfBand(vs, ve, band.lo, band.hi) : { below: 0, above: 0 });
   let markerLeft = $derived(((tuned - vs) / (ve - vs)) * 100);

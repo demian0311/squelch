@@ -48,6 +48,7 @@
   - With the rows under the map (`MapSplit` stacked) it stands to the right of the list: below it, it ran off the card and left the list no room (2026-12-24).
   - A bare button covers the strip (no label, owner's call 2026-12-13): a click sets `seeRadio` and never tunes, since a waterfall click would leave the FT8 dial or the tower.
   - The strip has its own view, centred on what is tuned: on FT8 `MIN_SPAN` around the dial's passband (`tuned + 1500`), else `MINI_SPAN_HZ`; the full view is untouched and drags on the strip are ignored.
+  - The numbers under any waterfall are spaced by their own width (`lib/freqscale.ts`); a fixed seven ran together under the narrow Airplanes one (2026-12-25).
   - On FT8 the strip names what is in its view (`miniMarks`: `named` through `dialTitle`, so `FT8 · n`), nearest the middle first, a name that would cover a kept one left out. Airplanes keeps its own `.sidewf`.
   - Issue "A way back to the waterfall from the FT8 screen" (#61), mockup https://claude.ai/artifact/FkVsQR1XmEUpEu5fpqhJ5F, option 1.
   - Seen 2026-12-13 in the simulator on macOS: strip on all three screens, a click on the FT8 one opened the full waterfall and stayed on 14.074 MHz; the zoomed strip, with the label and chip gone, seen the same day (FT8 14.065–14.085, 2 m repeater names apart).
