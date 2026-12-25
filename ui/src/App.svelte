@@ -71,6 +71,7 @@
   import Icon from './components/Icon.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
   import BoardActivity from './components/BoardActivity.svelte';
+  import { HAM_BOARD_IDS, hamBoard } from './lib/hamboard';
   import { BOARDS, SHOW_AFTER_MIN, activity, boardFor, channelOn, listened, liveOn, parseHistory, record, sideView, sidesIn, spanText, type Minute } from './lib/board';
 
   const BANDWIDTH: Record<Mode, number> = { wfm: 200_000, nfm: 12_500, am: 8_000, usb: 2_800, lsb: 2_800, none: 10_000, p25: 12_500, dmr: 12_500 };
@@ -1791,12 +1792,15 @@
     if (band?.decoder === 'adsb' || band?.decoder === 'acars') own.push('flights');
     if (p25 && !emsScreen) own.push('p25');
     if (dmr) own.push('dmr');
+    // a ham band's repeaters have a screen of their own, so beside the waterfall its channels come first
+    const ham = !!board && HAM_BOARD_IDS.includes(board.id);
+    if (ham) own.push('board');
     if (repReachKm !== undefined && !repScreen && (repInBand.length || (mapLoaded && iss?.site))) own.push('repeaters');
     if (band?.mode === 'wfm' && !stScreen) own.push('stations');
     // what HD stations send besides audio, once there is some
     if (hdTraffic || hdWeather) own.push('hd');
     if (board) {
-      own.push('board');
+      if (!ham) own.push('board');
       // the history is worth a tab once there are a few minutes of it
       if (boardListened >= SHOW_AFTER_MIN) own.push('activity');
     } else if (chList.length) own.push('channels');
@@ -1808,10 +1812,11 @@
 
   // Bands of channels: tiles, and each minute's channels on air for the Activity tab (`<board id>.history` in the
   // state file, last KEEP_MIN minutes, recorded whenever a side of that band is in the capture, whichever band is open).
-  let board = $derived(boardFor(band?.id));
+  let hamBoards = $derived(HAM_BOARD_IDS.map((id) => hamBoard(id, saved.filter((m) => m.band.id === id))!));
+  let board = $derived(boardFor(band?.id) ?? hamBoards.find((b) => b.id === band?.id));
   let boardSides = $derived(board ? sidesIn(board, center - rate * 0.45, center + rate * 0.45) : []);
   let boardLive = $derived(board ? liveOn(board, status?.signals ?? []) : new Map<string, number>());
-  const boardHist = new Map<string, Minute[]>(BOARDS.map((b) => [b.id, parseHistory(store.getState(`${b.id}.history`, []), Date.now())]));
+  const boardHist = new Map<string, Minute[]>([...BOARDS.map((b) => b.id), ...HAM_BOARD_IDS].map((id) => [id, parseHistory(store.getState(`${id}.history`, []), Date.now())]));
   // bumped when a minute ends, so the grid redraws once a minute and not per status
   let boardRev = $state(0);
   let boardListened = $derived.by(() => {
@@ -1823,7 +1828,7 @@
     return board ? activity(board, boardHist.get(board.id)!, Date.now()) : { spanMin: 0, rows: [] };
   });
   function recordBoards(signals: { hz: number; snr_db?: number }[]) {
-    for (const b of BOARDS) {
+    for (const b of [...BOARDS, ...hamBoards]) {
       const sides = sidesIn(b, center - rate * 0.45, center + rate * 0.45);
       if (!sides.length) continue;
       const hist = boardHist.get(b.id)!;
@@ -1847,12 +1852,12 @@
     const t = setInterval(load, FLIGHT_REFRESH_MS);
     return () => clearInterval(t);
   });
+  const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
   const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { numbers: 'Number stations', cw: 'CW', ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
   const panelTitle = (id: PanelId) => (id === 'board' ? (board?.title ?? 'Channels') : PANEL_TITLE[id]);
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
   const panelHue = (id: PanelId) => (id === 'iss' ? issHue : hue);
   let panelSummary = $derived(
-  const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
     panel === 'numbers' ? numbersSummary(numRows, nowS, numLoaded) : panel === 'cw' ? (cw?.tone ? cwSummary(cw.wpm, cw.pitch_hz) : cwSummary(0, 0)) : panel === 'ft8' ? ft8Summary(status?.ft8?.slots ?? 0, ft8List.length) : panel === 'sondes' ? sondeLine : panel === 'acars' ? acarsSummary(status?.acars ?? null, acarsList.length) : panel === 'aircraft' ? adsbLine : panel === 'flights' ? `${flightList.length} flight${flightList.length === 1 ? '' : 's'} in the last ${FLIGHT_LOG_DAYS} days` : panel === 'stations' ? dialSummary : panel === 'hd' ? (hd?.name ?? '') : panel === 'p25' && p25 ? p25Summary(p25) : panel === 'dmr' && dmr ? dmrSummary(dmr) : panel === 'iss' ? issMapSummary : panel === 'repeaters' ? repSummary : panel === 'channels' || panel === 'board' ? chSummary : panel === 'activity' ? boardSummary : '',
   );
 
@@ -1981,20 +1986,20 @@
     // the engine starts or ends the file on its next pass
     setTimeout(readRecording, 250);
   }
+  const RECORDING_CHECK_MS = 2000;
+  let recTimer = 0;
   async function readRecording() {
     const was = rec?.recording;
     rec = await api.recording();
-    recAt = Date.now() / 1000 - rec.secs;
-    if (was && !rec.recording && rec.file) {
-      recEndS = Date.now() / 1000;
-  const RECORDING_CHECK_MS = 2000;
-  let recTimer = 0;
-      recCopied = false;
-      loadRecordings();
-    }
     // a busy disk can fail or finish the file long after the click
     clearTimeout(recTimer);
     if (rec.recording) recTimer = window.setTimeout(readRecording, RECORDING_CHECK_MS);
+    recAt = Date.now() / 1000 - rec.secs;
+    if (was && !rec.recording && rec.file) {
+      recEndS = Date.now() / 1000;
+      recCopied = false;
+      loadRecordings();
+    }
   }
   async function loadRecordings() {
     recordingsList = await api.recordings();
@@ -3735,11 +3740,6 @@
     color: var(--pane, var(--hue));
   }
   .item .dim,
-  .empty {
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
-  .item.quiet {
   .getlist {
     padding: 0;
     border: 0;
@@ -3749,6 +3749,11 @@
   .getlist:hover {
     text-decoration: underline;
   }
+  .empty {
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .item.quiet {
     opacity: 0.55;
     padding: 6px 12px;
   }

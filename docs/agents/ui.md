@@ -27,6 +27,8 @@
 - `ui/` — Vite root. `lib/radio.ts` holds pure logic (labels, card placement, snap-to-tune) with tests in `radio.test.ts`.
   - `lib/channels.ts`: fixed channel plans keyed by band id (from `board.ts`, plus AAR rail), so they apply even to an old user bands file; bookmarks and `names` still win over channel names.
   - `lib/board.ts`: bands of numbered channels as data (`BOARDS`: walkie, cb, marine, murs, wx; old files' `frs_only`/`gmrs` alias to walkie), each with `strips` by purpose, `sides` that fit one capture, a `word` and `use` per channel; `channels.ts` builds their waterfall plan from it.
+  - `lib/hamboard.ts`: the board on 2 m, 1.25 m and 70 cm, FM simplex channels plus the user's bookmarks (issue "Local ham bands" (#79), owner's pick 2026-12-25). Not in `BOARDS`, whose boards are also the band's channel plan: here the plan is the repeaters.
+  - Its channels: ARRL's simplex ranges, SERA's (southeast US coordinator) channels in them, read 2026-12-25. 70 cm is SERA's alone but for 446.0; other regions space theirs differently.
   - `ChannelBoard.svelte` draws tiles, always the whole board in the panel (`boardFit`, `boardRows`: shorter tiles, then no legend, detail, headings; checked 2026-11-03 in headless Chromium, all boards at 260-800 px tall) (a word spans two columns; a `twin` frequency is two halves with `halves`, shore and ship, else a detail-line link, walkie's repeater input +5 MHz, "18R");
   - tiles on a side outside the capture fade (462 and 467 MHz, marine ship and shore, MURS 151 and 154 MHz never fit one capture).
   - Opening one, or clicking a channel, zooms to its side (`home` is where it tunes first).
