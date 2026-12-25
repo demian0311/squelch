@@ -70,6 +70,7 @@
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
+  import OwnRepeaters from './components/OwnRepeaters.svelte';
   import Icon from './components/Icon.svelte';
   import { IM_HERE, type ImHere } from './components/MapHere.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
@@ -3022,6 +3023,7 @@
                   </span>
                   <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
                 </label>
+                <OwnRepeaters />
               </div>
               <div class="setcard">
                 <h2><Icon name="tower" size={14} />Radio and antenna</h2>

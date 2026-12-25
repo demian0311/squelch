@@ -658,6 +658,8 @@ export const airportsNear = (lat: number, lon: number) => invoke<Airport[]>('air
 export const airportsByCode = (codes: string[]) => invoke<Airport[]>('airports_by_code', { codes });
 export const fmStations = (location: string) => invoke<FmStation[]>('fm_stations', { location });
 export const amStations = (location: string) => invoke<AmStation[]>('am_stations', { location });
+/** Puts a RepeaterBook KML export into the user's repeaters file; how many repeaters it held. */
+export const addRepeaters = (name: string, kml: string) => invoke<number>('add_repeaters', { name, kml });
 export const repeatersMap = (location: string) => invoke<Repeater[]>('repeaters_map', { location });
 export const theme = () => invoke<Theme>('theme');
 export const tune = (centerHz: number, tunedHz: number) => invoke('tune', { centerHz, tunedHz });
