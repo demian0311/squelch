@@ -15,7 +15,7 @@
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
-  import { airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
+  import { antennaSay, airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -265,13 +265,6 @@
       .filter((a) => Math.abs(a.x - vx) < reach && Math.abs(a.y - vy) < reach);
   });
   let mapPins = $derived(frame ? pins.map((p) => { const [x, y] = toKm(frame!.centre, p.lon, p.lat); return { x, y }; }) : []);
-  let mapLink = $derived.by(() => {
-    const p = picked?.a;
-    if (!frame || !talk || p?.lat === null || p?.lon === null || !p) return null;
-    const [x1, y1] = toKm(frame.centre, p.lon!, p.lat!);
-    const [x2, y2] = toKm(frame.centre, talk.airport.lon, talk.airport.lat);
-    return { x1, y1, x2, y2 };
-  });
   let selected = $derived(flight?.icao ?? pickId);
 </script>
 
@@ -315,7 +308,7 @@
       {/if}
       <div class="mapbody">
       {#if frame}
-        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} link={mapLink} pins={mapPins} {palette} />
+        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
@@ -325,7 +318,6 @@
             {#each HEIGHT_BANDS as b (b.label)}<span class="sw"><i style="background:{b.color}"></i>{b.label}</span>{/each}
           </span>
         {/if}
-        {#if talk && !listening}<span><i class="dash"></i>Probably talking to {talk.name}</span>{/if}
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
         {#if flight}<span>Path of {friendlyCallsign(flightName(flight))}</span>{/if}
         {#if listening}<span>Map paused while you listen: the radio can only do one thing at a time</span>{/if}
@@ -412,7 +404,7 @@
                     <button class="play" class:on={!!listening && playing} onclick={() => { if (listening) onStopListening(); else { frozen = live; onListen(t); } }} aria-label={listening ? 'Stop listening' : 'Listen'} title={listening ? 'Stop listening: the map comes back.' : `Listen. A guess: ${t.why.toLowerCase()}; planes do not say who they talk to.`}>
                       <Icon name={listening && playing ? 'stop' : 'play'} size={16} />
                     </button>
-                    {listening ? 'Listening to' : 'Probably talking to'} {t.name} <span class="fig dim">{t.channel.mhz.toFixed(3)}</span>
+                    {listening ? 'Listening to' : 'Probably talking to'} {t.name}{listening ? '' : antennaSay(t)} <span class="fig dim">{t.channel.mhz.toFixed(3)}</span>
                   </span>
                   {#if listening}
                     <button class="rec" class:on={recLit} onclick={onRecord} aria-label={recording ? 'Stop recording' : 'Record'} title={recording ? 'Stop recording' : 'Record what you hear to a file'}>
@@ -808,13 +800,6 @@
     background: color-mix(in srgb, var(--ground) 80%, transparent);
     font-size: 11px;
     color: var(--fg-dim);
-  }
-  .dash {
-    display: inline-block;
-    width: 18px;
-    margin-right: 5px;
-    vertical-align: middle;
-    border-top: 1.5px dashed var(--yellow);
   }
   .pinkey {
     color: var(--orange);

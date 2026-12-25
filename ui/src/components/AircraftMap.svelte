@@ -34,14 +34,12 @@
     /** a click on the map away from every plane */
     onclear?: () => void;
     airports?: { id: string; label: string; name: string; x: number; y: number; big: boolean; hit: boolean; busy?: boolean }[];
-    /** a dashed line, plane to airport */
-    link?: { x1: number; y1: number; x2: number; y2: number } | null;
     /** spots a message named */
     pins?: { x: number; y: number }[];
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, fit, site, trails = {}, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], link = null, pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, trails = {}, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -216,7 +214,6 @@
     <path {d} class="casing" />
     <path {d} class="trail" class:picked={icao === selected} />
   {/each}
-  {#if link}<line {...link} class="link" />{/if}
   {#each pins as p (`${p.x},${p.y}`)}
     <circle cx={p.x} cy={p.y} r={4 * kmPerPx} class="pin" />
   {/each}
@@ -333,12 +330,6 @@
   .airport.hit text {
     fill: var(--yellow);
     font-weight: 600;
-  }
-  .link {
-    stroke: var(--yellow);
-    stroke-width: 1.5;
-    stroke-dasharray: 5 4;
-    vector-effect: non-scaling-stroke;
   }
   .pin {
     fill: var(--orange);

@@ -267,6 +267,12 @@ function centerGuess(a: Aircraft, site: Airport | undefined, ft: number): Talk |
   return { airport: site, channel: first, name: `${centre} Center`, why: `Above ${TOO_HIGH_FT.toLocaleString('en-US')} ft planes talk to ${centre} Center; its ${site.city} site is the nearest, and the radio plays whichever of its channels is busy`, follow: true };
 }
 
+/** ", by its Grand Turk antenna": a centre is heard through a radio site far from its controllers; an airport adds nothing. */
+export function antennaSay(t: Talk): string {
+  // the FAA letters sites that share a town: "El Paso/A/"
+  return t.airport.size === 'C' && t.airport.city ? `, by its ${t.airport.city.replace(/\/[A-Z]\/?$/, '')} antenna` : '';
+}
+
 /** Airports worth drawing at this map size: small fields only once zoomed in. */
 export function airportsFor(airports: Airport[], halfKm: number): Airport[] {
   const sizes = halfKm <= 60 ? 'LMS' : halfKm <= 150 ? 'LM' : 'L';
