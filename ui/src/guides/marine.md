@@ -42,6 +42,7 @@ The radio hears the ships directly, with no internet. It listens on two channels
 If you are aboard, your own ship is the loudest one. When a ship has been heard for 2 minutes and is much louder than every other, the list says "You may be on" and its name, and the map draws it in yellow. Distances are then measured from it. It is only a guess.
 
 - "My ship" ends the question. The ship stays yours, first in the list, until it is no longer heard or you quit Squelch. To undo it, click the ship and then "Not my ship".
+- If the guess is wrong or there is none, click your ship in the list or on the map, and then "My ship".
 - "Not my ship" moves the guess to another ship.
 - "I'm on land" stops the guess for 6 hours. "I'm on a ship" starts it again.
 

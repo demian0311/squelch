@@ -1181,6 +1181,7 @@
   let mineSeenMs = 0;
   function setMine(mmsi: number) {
     mineSeenMs = Date.now();
+    landUntilS = 0;
     shipsMine = mmsi;
   }
   $effect(() => {

@@ -111,10 +111,12 @@
     pickMmsi = mmsi;
     tab = 'near';
   }
-  // a pick from the map brings its row into view
+  // a pick from the map brings its row into view, and so does "My ship", which moves the row to the top
   $effect(() => {
+    void mine;
     if (pickedMmsi === null || tab !== 'near') return;
-    list_el?.querySelector('.row.picked')?.scrollIntoView({ block: 'nearest' });
+    // the card's own-ship button first, so it is not left under the edge
+    for (const part of ['.card .refused', '.row.picked']) list_el?.querySelector(part)?.scrollIntoView({ block: 'nearest' });
   });
 
   // ── earlier days ─────────────────────────────
@@ -214,6 +216,13 @@
 
 {#snippet card(s: Ship)}
   <div class="card">
+    {#if settled && s.mmsi === mine}
+      <p class="refused"><button class="no" title="Guess which ship you are on again" onclick={() => onNotMine(s.mmsi, true)}>Not my ship</button></p>
+    {:else if refused.has(s.mmsi)}
+      <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
+    {:else if s.mmsi !== own?.mmsi}
+      <p class="refused"><button class="no" title="You are on this ship" onclick={() => onMine(s.mmsi)}>My ship</button></p>
+    {/if}
     {#if looking}
       <p class="looking">Looking it up in Wikidata…</p>
     {:else if info?.known}
@@ -247,11 +256,6 @@
         <button class="linkish" onclick={() => api.openLink(l.url)} title="Opens in the browser">{l.label}<Icon name="external" size={16} /></button>
       {/each}
     </div>
-    {#if settled && s.mmsi === mine}
-      <p class="refused"><button class="no" title="Guess which ship you are on again" onclick={() => onNotMine(s.mmsi, true)}>Not my ship</button></p>
-    {:else if refused.has(s.mmsi)}
-      <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
-    {/if}
   </div>
 {/snippet}
 
@@ -579,7 +583,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 8px 0 0;
+    margin: 0 0 8px;
     font-size: 13px;
     color: var(--fg-dim);
   }
