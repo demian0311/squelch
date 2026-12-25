@@ -21,7 +21,7 @@
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
   import { EXACT_KM, heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
-  import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
+  import { ANSWER_MS, mineKept, mineStands, withMine, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, shortTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -1148,7 +1148,11 @@
   // land" stops it. All are in memory only and run out by themselves, so a click on the pier cannot spoil the cruise.
   let shipsScreen = $derived(view === 'ships');
   let shipsOn = $derived(band?.id === 'marine');
-  let shipList = $derived(status?.ships?.ships ?? NO_SHIPS);
+  let shipsHeard = $derived(status?.ships?.ships ?? NO_SHIPS);
+  // your ship as last heard with a position: it stays on the map after the engine has dropped it
+  let mineLast = $state.raw<api.Ship | null>(null);
+  let mineShown = $derived(mineKept(mineLast, nowS * 1000));
+  let shipList = $derived(status?.ships ? withMine(shipsHeard, mineShown ? mineLast : null) : NO_SHIPS);
   let shipsTape = $derived(status?.ships?.tape ?? null);
   let shipsLastTape = $derived(status?.ships?.last_tape ?? null);
   let shipsNotMine = $state.raw<Refused[]>([]);
@@ -1165,10 +1169,16 @@
     shipsMine = mmsi;
   }
   $effect(() => {
-    if (shipsMine === null) return;
+    if (shipsMine === null) {
+      mineLast = null;
+      return;
+    }
     const nowMs = Date.now();
+    const heard = shipsHeard.find((s) => s.mmsi === shipsMine);
+    if (heard?.lat != null) mineLast = heard;
+    else if (untrack(() => mineLast)?.mmsi !== shipsMine) mineLast = null;
     if (!status?.ships) mineSeenMs = 0;
-    else if (!mineSeenMs || shipList.some((s) => s.mmsi === shipsMine)) mineSeenMs = nowMs;
+    else if (!mineSeenMs || heard || untrack(() => mineShown)) mineSeenMs = nowMs;
     else if (!mineStands(mineSeenMs, nowMs)) shipsMine = null;
   });
   let landUntilS = $state(0);
@@ -1187,7 +1197,8 @@
     const was = untrack(() => shipAboard);
     if (own?.lat != null) {
       shipAboard = own;
-      if (home) setHeardLater(shipHeard(own, home.site, location));
+      // one kept from before must not replace a place heard since
+      if (home && shipsHeard.some((s) => s.mmsi === own.mmsi && s.lat !== null)) setHeardLater(shipHeard(own, home.site, location));
     } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
   });
   // "I'm here" on a map: the saved location, unless your ship already says where you are
@@ -1204,7 +1215,7 @@
   let nowMin = $derived(Math.floor(nowS / 60));
   // where the planes' distances are measured from: your ship while it is known, else the saved location
   let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? home?.site ?? null);
-  let shipsLine = $derived(shipsSay(shipList, status?.ships?.channels ?? []));
+  let shipsLine = $derived(shipsSay(shipsHeard, status?.ships?.channels ?? []));
   $effect(() => {
     api.setShips(shipsOn);
   });

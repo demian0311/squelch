@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -165,18 +165,18 @@ describe('shipRows', () => {
     ship({ mmsi: 5, name: 'Alpha', lat: null, lon: null }),
   ];
   it('sorts nearest first from the own ship, positionless last by name, own excluded', () => {
-    const r = shipRows(list, own, null);
+    const r = shipRows(list, own, null, 0);
     expect(r.map((x) => x.ship.mmsi)).toEqual([3, 2, 5, 4]);
     expect(r[0].bearing).toBeCloseTo(0, 1);
     expect(r[0].nm).toBeGreaterThan(0);
     expect(r[2].km).toBeNull();
   });
   it('measures from the site without an own ship', () => {
-    const r = shipRows(list, null, { lat: 21, lon: -87 });
+    const r = shipRows(list, null, { lat: 21, lon: -87 }, 0);
     expect(r.map((x) => x.ship.mmsi).slice(0, 3)).toEqual([2, 3, 1]);
   });
   it('has no distances without any place to measure from', () => {
-    expect(shipRows(list, null, null).every((x) => x.km === null)).toBe(true);
+    expect(shipRows(list, null, null, 0).every((x) => x.km === null)).toBe(true);
   });
 });
 
@@ -223,7 +223,7 @@ describe('measureFrom', () => {
   });
   it('drops the site when every ship is far from it: on a cruise', () => {
     expect(measureFrom([off], null, home)).toBeNull();
-    expect(shipRows([off], null, home)[0].nm).toBeNull();
+    expect(shipRows([off], null, home, 0)[0].nm).toBeNull();
   });
 });
 
@@ -259,7 +259,7 @@ describe('kindWord', () => {
 
 describe('rowGroups', () => {
   it('splits moving, still and unplaced, and leaves out the empty', () => {
-    const rows = shipRows([ship({ mmsi: 1, speed: 6 }), ship({ mmsi: 2, speed: 0 }), ship({ mmsi: 3, lat: null, lon: null })], null, null);
+    const rows = shipRows([ship({ mmsi: 1, speed: 6 }), ship({ mmsi: 2, speed: 0 }), ship({ mmsi: 3, lat: null, lon: null })], null, null, 0);
     expect(rowGroups(rows).map((g) => [g.title, g.rows.map((r) => r.ship.mmsi)])).toEqual([['Moving', [1]], ['Not moving', [2]], ['No position yet', [3]]]);
     expect(rowGroups(rows.slice(0, 1))).toHaveLength(1);
   });
@@ -381,5 +381,31 @@ describe('placeAge', () => {
   it('is nothing without a position, and never in the future', () => {
     expect(placeAge({ ...at, lat: null }, at.pos_ms)).toBeNull();
     expect(placeAge(at, at.pos_ms - 5000)!.ago).toBe('0 s ago');
+  });
+});
+
+describe('withMine', () => {
+  const last = ship({ mmsi: 1, lat: 22, lon: -71, pos_ms: 1000, speed: 18 });
+  const other = ship({ mmsi: 2 });
+  it('keeps your ship as last heard once the engine has dropped it', () => {
+    expect(withMine([other], last)).toEqual([other, last]);
+  });
+  it('leaves the list as it is while your ship is in it, or when you named none', () => {
+    const list = [other, ship({ mmsi: 1, lat: 23 })];
+    expect(withMine(list, last)).toBe(list);
+    expect(withMine(list, null)).toBe(list);
+  });
+  it('keeps the old position until the ship sends a new one', () => {
+    const [s] = withMine([ship({ mmsi: 1, name: 'BACK', lat: null, lon: null, last_ms: 9000 })], last);
+    expect([s.name, s.last_ms, s.lat, s.pos_ms, s.speed]).toEqual(['BACK', 9000, 22, 1000, 18]);
+  });
+  it('gives up when the position says nothing any more', () => {
+    expect(mineKept(last, 1000 + PLACE_MS - 1)).toBe(true);
+    expect(mineKept(last, 1000 + PLACE_MS)).toBe(false);
+    expect(mineKept(null, 0)).toBe(false);
+  });
+  it('measures no distances from an old position', () => {
+    expect(shipRows([last, other], last, null, 1000 + MEASURE_MS)[0].nm).not.toBeNull();
+    expect(shipRows([last, other], last, null, 1001 + MEASURE_MS)[0].nm).toBeNull();
   });
 });

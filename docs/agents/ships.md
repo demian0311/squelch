@@ -43,7 +43,10 @@
 - Owner, 2026-12-22: the listener may be on land, so the guess reads "You may be on", and "I'm on land" stops it. It must be reversible and not remembered long: "I'm on a ship" undoes it, it is in memory only, and it runs out after `ANSWER_MS`.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium, real log replayed: the guess, "I'm on land", "I'm on a ship" and the guess back. The 6-hour end is not tested.
 - Owner, 2026-12-23: "My ship" settles the guess (`ownShip`, #106): the box becomes a yellow first row, "Your ship"; the undo, "Not my ship", is in its card. In memory only.
-- "My ship" is forgotten once the ship is out of the list for `MINE_GONE_MS` while Marine is open (the engine drops a ship after `FORGET_MS` of silence). Time away from Marine does not count.
+- "My ship" stays on the map and in the list as last heard for `PLACE_MS` after its last position (`withMine`, `mineKept`; owner, 2026-12-25), though the engine drops it after `FORGET_MS`. A ship only guessed is not kept.
+- "My ship" is forgotten once it is too old to show and has been out of the engine's list for `MINE_GONE_MS` while Marine is open. Time away from Marine does not count.
+- Seen 2026-12-25 through `squelch serve` in headless Chromium, the drop and the clock made by the script: kept at 30 min, heard again, gone at 3 h. Not seen on the real dongle.
+- No distances are measured from your ship once its position is older than `MEASURE_MS`. A kept ship does not count as heard and does not feed `whereabouts`.
 - Seen 2026-12-23 in the simulator through `squelch serve` in headless Chromium, `first_ms` and the clock moved by the script: yes, card, undo, ship missing 2 s (kept) and 6 min (asked again). Owner, 2026-12-24: it works on the real dongle.
 - "Not my ship" works like "I'm on land" (owner, 2026-12-22): in memory only, forgotten after `ANSWER_MS`, and undone on the ship's card ("Undo"). The old `ships.notMine` in `state.json` is no longer read.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.

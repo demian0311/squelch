@@ -183,8 +183,21 @@ export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Sh
 export const ownShip = (ships: Ship[], mine: number | null, notMine: Set<number>, nowMs: number): Ship | null =>
   ships.find((s) => s.mmsi === mine) ?? guessOwn(ships, notMine, nowMs);
 
-/** How long the user's own ship may be missing from the list before "My ship" is forgotten. The list keeps a silent
- * ship 20 minutes by itself; this covers a list that starts empty again: Marine reopened after longer than that, the dongle plugged back in. */
+/** The engine's list with the user's own ship kept in it as last heard: the engine drops a ship silent for 20 minutes
+ * (`FORGET_MS`), yours stays. One that is back but has sent no position yet keeps the old one. */
+export function withMine(ships: Ship[], last: Ship | null): Ship[] {
+  if (!last) return ships;
+  const back = ships.find((s) => s.mmsi === last.mmsi);
+  if (!back) return [...ships, last];
+  if (back.lat !== null && back.lon !== null) return ships;
+  const { lat, lon, pos_ms, speed, course, heading, status } = last;
+  return ships.map((s) => (s === back ? { ...s, lat, lon, pos_ms, speed, course, heading, status } : s));
+}
+/** Whether your ship is still shown where it was last heard. */
+export const mineKept = (last: Ship | null, nowMs: number) => last !== null && nowMs - last.pos_ms < PLACE_MS;
+
+/** How long the user's own ship may be missing from the engine's list, once it is too old to show (`mineKept`), before
+ * "My ship" is forgotten: Marine reopened after hours on another band has this long to hear it again. */
 export const MINE_GONE_MS = 5 * 60_000;
 /** Whether "My ship" still stands; `seenMs` is when the ship was last in the list, or when listening began. */
 export const mineStands = (seenMs: number, nowMs: number) => nowMs - seenMs < MINE_GONE_MS;
@@ -250,9 +263,11 @@ export interface ShipRow {
   bearing: number | null;
 }
 
-/** Nearest first from `measureFrom`; ships with no position last, by name. The own ship is not a row. */
-export function shipRows(ships: Ship[], own: Ship | null, site: Point | null): ShipRow[] {
-  const from = measureFrom(ships, own, site);
+/** Your ship's position says nothing about how far the others are once it is older than this. */
+export const MEASURE_MS = 20 * 60_000;
+/** Nearest first from `measureFrom`, with no distances from an old position of your ship; ships with no position last, by name. The own ship is not a row. */
+export function shipRows(ships: Ship[], own: Ship | null, site: Point | null, nowMs: number): ShipRow[] {
+  const from = own && nowMs - own.pos_ms > MEASURE_MS ? null : measureFrom(ships, own, site);
   const rows = ships
     .filter((s) => s.mmsi !== own?.mmsi)
     .map<ShipRow>((ship) => {

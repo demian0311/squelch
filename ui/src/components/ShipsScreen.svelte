@@ -80,7 +80,7 @@
   let refused = $derived(refusedNow(notMine, clockMs));
   let own = $derived(onLand ? null : ownShip(ships, mine, refused, clockMs));
   let settled = $derived(own !== null && own.mmsi === mine);
-  let groups = $derived(rowGroups(shipRows(ships, own, site)));
+  let groups = $derived(rowGroups(shipRows(ships, own, site, clockMs)));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
 
