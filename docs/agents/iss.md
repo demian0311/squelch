@@ -16,3 +16,9 @@
   - Built 2026-11-06 (issue "Space station passes: book a recording from the pass card, wake the computer for it" (#37), mockup https://claude.ai/artifact/Jm9e1sr3S8yrcwRNoxeTJw).
   - Hovering or focusing a pass (`issHover`) zooms the map onto the listener and draws the pass's own `track` (`TRACK_MARGIN_SECS` either side), the station at its peak with the ground that hears it, rise and set times and a caption; the live track dims.
   - Seen in the release build on the simulator 2026-11-05 (issue "Space station passes: show how good each one will be" (#29)).
+- On a trip (`lib/whereabouts.ts`, #97, 2026-12-25): passes, the rail line, the map's dot and booked recordings go by where the radio was heard to be, not the saved location.
+  - `Whereabouts` is your ship from Marine, else the middle of the planes in the air when the saved location is over `SITE_FAR_KM` from them all. A ship heard within `PLACE_MS` wins over planes. A plane near the saved location ends it.
+  - It lasts `HEARD_MS`, and a location typed since wins. It is in `state.json` (`heardPlace`), because `followPasses` would move a booked pass back at a restart; never written from the simulator.
+  - Planes are up to about 400 km off. The station covers 100 km of ground in 13 s, so times are within about a minute; how high it climbs is off by more.
+  - `iss` still holds the saved location for Repeaters, stations and the rest; `sky` is the second answer, for `skyAt`.
+  - Seen 2026-12-25 through `squelch serve` with the simulator in headless Chromium, a Florida ZIP code, two planes put in by the script and the simulated ship off Cozumel: the 09:17 pass is 72° for Florida, 20° for the planes, 19° for the ship. Not seen on the real dongle; the restart is not tested.

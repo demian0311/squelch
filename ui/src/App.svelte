@@ -20,6 +20,7 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
+  import { heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
   import { ANSWER_MS, mineStands, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
@@ -571,14 +572,42 @@
 
   let iss = $state.raw<Iss | null>(null);
   let nowS = $state(Date.now() / 1000);
+  // where the radio really is, by your ship or the planes heard, while the saved location is far off; it outlives a
+  // restart, else a booked pass would move back to the saved location's times
+  let whereabouts = $state.raw<Whereabouts | null>(store.getState<Whereabouts | null>('heardPlace', null));
+  function setHeard(h: Whereabouts | null) {
+    if (h === whereabouts) return;
+    const key = (x: Whereabouts | null) => JSON.stringify([x?.from, heardPlace(x, x?.saved ?? '', x?.ms ?? 0)]);
+    // saved when the place moves, or each `HEARD_SAVE_MS` so its age is right; the simulator's ship is nowhere
+    if (!status?.simulated && (key(h) !== key(heardSaved) || (h?.ms ?? 0) - (heardSaved?.ms ?? 0) > HEARD_SAVE_MS)) store.setState('heardPlace', (heardSaved = h));
+    whereabouts = h;
+  }
+  const HEARD_SAVE_MS = 10 * 60_000;
+  let heardSaved = untrack(() => whereabouts);
+  let skyAt = $derived(heardPlace(whereabouts, location, Math.floor(nowS / 60) * 60_000));
+  let skyKey = $derived(skyAt ? `${skyAt.lat}, ${skyAt.lon}` : null);
+  // the station's passes over that place; null while the saved location stands
+  let sky = $state.raw<Iss | null>(null);
+  $effect(() => {
+    void iss;
+    const key = skyKey;
+    if (!key) {
+      sky = null;
+      return;
+    }
+    let stale = false;
+    api.iss(key).then((s) => { if (!stale) sky = s; }, () => {});
+    return () => (stale = true);
+  });
+  let passes = $derived((skyKey ? sky?.passes : iss?.passes) ?? []);
   // the record button blinks once a second while recording: a steady style per tick, not an animation
   let recLit = $derived(!!rec?.recording && Math.floor(nowS) % 2 === 0);
   let issAge = $derived(ageDays(iss?.tle_epoch ?? null, nowS));
-  let issUp = $derived(overhead(iss?.passes ?? [], nowS, issAge));
-  let issNext = $derived(upcoming(iss?.passes ?? [], nowS).slice(0, 8));
+  let issUp = $derived(overhead(passes, nowS, issAge));
+  let issNext = $derived(upcoming(passes, nowS).slice(0, 8));
   let issNote = $derived(freshnessNote(issAge));
   let railMarks = $derived<Record<string, { live: boolean; title: string; line?: string }>>(
-    iss?.passes.length ? { iss: { live: issUp !== null, title: issTitle(iss.passes, nowS, issAge), line: issRailLine(iss.passes, nowS, issAge) } } : {},
+    passes.length ? { iss: { live: issUp !== null, title: issTitle(passes, nowS, issAge), line: issRailLine(passes, nowS, issAge) } } : {},
   );
 
   // Ground track for the map; it covers 100 min ahead, so it is reloaded well before it runs out.
@@ -587,12 +616,11 @@
   let issHover = $state.raw<IssPass | null>(null);
   // a booked pass recording follows its pass: fresh orbit data moves the slot, old data widens it
   $effect(() => {
-    const passes = iss?.passes;
-    if (!passes?.length) return;
+    if (!passes.length) return;
     const next = followPasses(slots, passes, issAge, nowS);
     if (next) setSlots(next);
   });
-  let anyBooked = $derived(iss?.passes.some((p) => bookingOf(slots, p)) ?? false);
+  let anyBooked = $derived(passes.some((p) => bookingOf(slots, p)));
   let issHere = $derived(groundAt(issTrack, nowS));
   // Zoom the map to the listener only while a pass is under way and its channel has signal.
   let issLocal = $derived(issUp !== null && (status?.channel_snr_db ?? 0) >= RECEPTION_DB);
@@ -1138,9 +1166,12 @@
     const refused = refusedNow(shipsNotMine, nowMs);
     const own = onLand ? null : ownShip(shipList.filter((s) => !isStation(s.mmsi)), shipsMine, refused, nowMs);
     const was = untrack(() => shipAboard);
-    if (own?.lat != null) shipAboard = own;
-    else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null;
+    if (own?.lat != null) {
+      shipAboard = own;
+      setHeardLater(shipHeard(own, location));
+    } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
   });
+  const setHeardLater = (h: Whereabouts | null) => untrack(() => setHeard(h));
   let nowMin = $derived(Math.floor(nowS / 60));
   // where the planes' distances are measured from: your ship while it is known, else the saved location
   let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? iss?.site ?? null);
@@ -1238,6 +1269,11 @@
     return f;
   });
   let adsbLine = $derived(adsbSummary(adsb));
+  $effect(() => {
+    const list = adsb?.aircraft;
+    // the saved location is not known yet while the page starts
+    if (list?.length && iss) setHeardLater(planesHeard(untrack(() => whereabouts), list, iss.site, location, Date.now()));
+  });
   $effect(() => {
     api.setAdsb(adsbOn);
   });
@@ -2558,15 +2594,15 @@
           {:else if panel === 'iss'}
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}<div class="mapbox">
-                <IssMap track={issTrack} now={nowS} site={iss?.site ?? null} local={issLocal} pass={issHover} />
+                <IssMap track={issTrack} now={nowS} site={skyAt ?? iss?.site ?? null} local={issLocal} pass={issHover} />
                 {#if issHover}<span class="mapcap">{issHover === issUp ? 'Overhead now' : `${dayLabel(issHover.rise, nowS)} ${clock(issHover.rise)}`} · {Math.round(issHover.max_elevation)}° high</span>{/if}
                 <span class="maplabel" class:warn={freshness(issAge) === 'aging'} class:err={freshness(issAge) === 'stale' || freshness(issAge) === 'none'}>{ageLabel(issAge)}</span>
               </div>
               {/snippet}{#snippet rows()}<div class="list passes">
-                {#if iss?.bad_location}<p class="empty err">Your location in Settings is not a US ZIP code, state or “lat, lon”.</p>{/if}
-                {#if iss?.approximate}<p class="empty">Times are for the middle of the state: within a minute nearby, a few minutes off in a far corner of a big state. A ZIP code is closer.</p>{/if}
+                {#if !skyAt && iss?.bad_location}<p class="empty err">Your location in Settings is not a US ZIP code, state or “lat, lon”.</p>{/if}
+                {#if skyAt}<p class="empty">{whereabouts?.from === 'ship' ? 'Times for where your ship is.' : 'Times for where the planes you heard are.'}</p>{:else if iss?.approximate}<p class="empty">Times are for the middle of the state: within a minute nearby, a few minutes off in a far corner of a big state. A ZIP code is closer.</p>{/if}
                 {#if issNote || freshness(issAge) !== 'fresh'}<p class="empty" class:warn={freshness(issAge) === 'aging'} class:err={freshness(issAge) === 'stale'}>{issNote || `${ageLabel(issAge)}.`}</p>{/if}
-                {#if !location}
+                {#if !location && !skyAt}
                   <p class="empty">Set your location in Settings (S) to see when the station passes over.</p>
                 {:else}
                   {#each issNext as p (p.rise)}
