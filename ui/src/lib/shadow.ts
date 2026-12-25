@@ -43,6 +43,12 @@ export function lightAt(lat: number, lon: number, ms: number): Light | null {
   return light.strength < FAINTEST ? null : light;
 }
 
+/** The nearest a shadow lies, px: its far side clears the dark edge round what casts it. */
+const LEAST_PX = 3;
+/** How much the light's height moves a shadow, the same for planes and ships: less than it really does, so a low sun does not
+ * throw them across the map. */
+const reach = (l: Light) => Math.min(1.35, Math.max(0.7, 0.55 + 0.35 * l.stretch));
+
 /** A plane's shadow is drawn this much smaller than the plane, so it is not taken for another one. */
 export const PLANE_SHADOW = 0.85;
 /** Above this a plane's shadow goes no farther. */
@@ -51,28 +57,14 @@ const TOP_FT = 40_000;
 export function planeShadowPx(alt_ft: number | null | undefined, l: Light, landFt: number | null = null): number | null {
   if (alt_ft === null || alt_ft === undefined) return null;
   const high = Math.sqrt(Math.min(1, Math.max(0, alt_ft - (landFt ?? 0)) / TOP_FT));
-  return (3 + 22 * high) * Math.min(1.35, Math.max(0.7, 0.55 + 0.35 * l.stretch));
+  return (LEAST_PX + 22 * high) * reach(l);
 }
 
 type Point = [number, number];
-/** Ships do not send their height. A guess, as a share of the length: the hull, then what stands on it as half its width,
- * where it starts and ends on the deck (`DECK` units) and how high its top is. */
-const TALL: Record<Family, { hull: number; on: [half: number, from: number, to: number, top: number][] }> = {
-  passenger: { hull: 0.06, on: [[10.5, -33, 44, 0.15], [5, 21, 31, 0.18]] },
-  fast: { hull: 0.1, on: [[9, -26, 38, 0.2]] },
-  cargo: { hull: 0.05, on: [[11, -34, 25, 0.11], [13, 27, 35, 0.16]] },
-  tanker: { hull: 0.05, on: [[12, 27, 36, 0.15]] },
-  tug: { hull: 0.12, on: [[8, -26, 2, 0.4]] },
-  patrol: { hull: 0.08, on: [[8, -20, 14, 0.2], [1, -2, 0, 0.35]] },
-  sail: { hull: 0.08, on: [[1.5, -38, 40, 0.3], [1.5, -9, -6, 1.1]] },
-  motor: { hull: 0.1, on: [[9, -20, 32, 0.25]] },
-  service: { hull: 0.1, on: [[9, -20, 32, 0.25]] },
-  fishing: { hull: 0.12, on: [[8, -28, -8, 0.3], [1, -2, 0, 0.5]] },
-  other: { hull: 0.06, on: [[11, -44, -30, 0.2], [2, -14, 26, 0.3]] },
-  unknown: { hull: 0.08, on: [] },
+/** Ships do not send their height: a guess by kind, as a share of the length. */
+const TALL: Record<Family, number> = {
+  passenger: 0.17, fast: 0.18, cargo: 0.14, tanker: 0.11, tug: 0.3, patrol: 0.18, sail: 0.35, motor: 0.22, service: 0.22, fishing: 0.25, other: 0.15, unknown: 0.1,
 };
-/** With the sun lower than this makes it, a ship's shadow grows no longer. */
-const MOST_STRETCH = 2.2;
 
 /** Straight steps a hull's curve is cut into: smooth at the map's closest zoom. */
 const STEPS = 8;
@@ -130,15 +122,16 @@ const HULL = Object.fromEntries(
   }),
 ) as Record<Family, Point[][]>;
 
-/** A ship's shadow as one path in px, its middle at 0, 0 and its bow up, so it is turned as the ship is. */
+/** A ship's shadow as one path in px, its middle at 0, 0 and its bow up, so it is turned as the ship is: the hull's own
+ * outline, as a plane's is, drawn out from the hull because a ship stands on the water. */
 export function shipShadow(art: Family, size: { long: number; wide: number }, facing: number, l: Light): string {
   const a = (l.bearing - facing) * RAD;
-  const reach = size.long * Math.min(MOST_STRETCH, l.stretch);
-  const cast = (pts: Point[], top: number) => {
-    const px = pts.map(([x, y]): Point => [(x * size.wide) / DECK_WIDE, (y * size.long) / DECK_LONG]);
-    const far = px.map(([x, y]): Point => [x + Math.sin(a) * reach * top, y - Math.cos(a) * reach * top]);
-    return `M${around([...px, ...far]).map((p) => p.map((v) => Math.round(v * 100) / 100).join(' ')).join('L')}Z`;
-  };
-  const { hull, on } = TALL[art];
-  return HULL[art].map((part) => cast(part, hull)).join('') + on.map(([half, from, to, top]) => cast([[-half, from], [half, from], [half, to], [-half, to]], top)).join('');
+  const far = (LEAST_PX + size.long * TALL[art]) * reach(l);
+  return HULL[art]
+    .map((part) => {
+      const hull = part.map(([x, y]): Point => [(x * size.wide) / DECK_WIDE, (y * size.long) / DECK_LONG]);
+      const cast = hull.map(([x, y]): Point => [x + Math.sin(a) * far, y - Math.cos(a) * far]);
+      return `M${around([...hull, ...cast]).map((p) => p.map((v) => Math.round(v * 100) / 100).join(' ')).join('L')}Z`;
+    })
+    .join('');
 }

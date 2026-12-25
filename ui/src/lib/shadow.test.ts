@@ -82,13 +82,16 @@ describe('shipShadow', () => {
   it('shows nothing past the hull on the side of the sun', () => {
     for (const [f, layers] of Object.entries(DECK)) {
       const hull = outline(layers[0].d);
-      const flat = shipShadow(f as Family, { long: 100, wide: 28 }, 0, { ...noon, stretch: 0 });
-      for (const part of flat.split('Z').filter(Boolean)) {
+      const d = shipShadow(f as Family, { long: 100, wide: 28 }, 0, { ...noon, bearing: 0 });
+      const far = box(layers[0].d).n - box(d).n;
+      // every point of it is the hull moved some of the way from the sun, none is off the hull the other way
+      const off = ([x, y]: number[]) => Math.min(...Array.from({ length: 101 }, (_, k) => outside([x, y + (far * k) / 100], hull)));
+      for (const part of d.split('Z').filter(Boolean)) {
         const pts = outline(part);
         pts.forEach((p, i) => {
           const q = pts.at(i - 1)!;
-          expect(outside(p, hull), f).toBeLessThan(0.05);
-          expect(outside([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], hull), f).toBeLessThan(0.05);
+          expect(off(p), f).toBeLessThan(0.15);
+          expect(off([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]), f).toBeLessThan(0.15);
         });
       }
     }
@@ -111,8 +114,13 @@ describe('shipShadow', () => {
     expect(beam.w).toBeLessThan(-20);
     expect(beam.e).toBeLessThan(15);
   });
-  it('stops growing with the sun at the horizon', () => {
-    const b = box(shipShadow('sail', size, 0, { ...noon, bearing: 0, stretch: 1000 }));
-    expect(b.n).toBeGreaterThan(-300);
+  it('answers to the sun as a plane does', () => {
+    const out = (stretch: number) => -50 - box(shipShadow('passenger', size, 0, { ...noon, bearing: 0, stretch })).n;
+    const plane = (stretch: number) => planeShadowPx(20000, { ...noon, stretch })!;
+    for (const stretch of [0.1, 2, 1000]) expect(out(stretch) / out(1)).toBeCloseTo(plane(stretch) / plane(1), 2);
+  });
+  it('shows past the edge of the smallest ship', () => {
+    const b = box(shipShadow('unknown', { long: 23, wide: 7 }, 0, { ...noon, bearing: 0 }));
+    expect(-11.5 - b.n).toBeGreaterThan(3);
   });
 });

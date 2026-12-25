@@ -103,8 +103,8 @@
 - Owner, 2026-12-25: at night the moon casts them, from its real place (`lib/moon.ts`). Fainter than the sun's, by how much of the moon is lit, and full strength only once the sun is `DUSK_DEG` down. None with both down or a thin moon (`FAINTEST`).
 - Checked against the astronomy-engine library at 400 places and times, 2026-12-25: the moon within 0.4 degrees, the sun within 0.01.
 - `lightAt` (from `sunAt` in `lib/sun.ts`) is asked for the map's centre once a minute, not per status. A sun near the horizon casts a fainter shadow.
-- AIS sends no height. `TALL` guesses it by kind as a share of the drawn length; it is for the shadow only, never shown as a number. `MOST_STRETCH` caps the length.
-- A ship's shadow is one path: the hull and each block on it swept away from the sun, all wound the same way so overlaps fill as one. No blur (page cost).
+- AIS sends no height. `TALL` guesses it by kind as a share of the drawn length; it is for the shadow only, never shown as a number.
+- Owner, 2026-12-25: ship and plane shadows are consistent. Both are the thing's own outline, with the same tone, least distance (`LEAST_PX`) and answer to a low sun (`reach`). A ship's is the hull drawn out from itself, as it stands on the water. Before, it also cast each block and the mast, and stretched more at a low sun. No blur (page cost).
 - The swept hull is cut from its curves (`outline`), never from their handles: owner saw dark corners past the hull on the sun's side, 2026-12-25. `around` fills hollows, so the fast ferry's two hulls are cast apart. Tested for every kind.
 - It is made in the ship's own frame and turned with the hull, so a turned map needs nothing more. All shadows lie in one group under every ship.
 - Owner, 2026-12-25: "a shadow is a shadow", so two that overlap are no darker. The shapes are solid `--map-shadow` and their one group is made faint (`--map-shadow-depth` times the light's strength); never put the opacity on each shape.
