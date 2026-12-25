@@ -190,8 +190,10 @@
     {@const pick = () => (onsquare ? onsquare(m.s.grid) : onpick(m.s.call))}
     {#if m.mid.far}
       <!-- past the horizon: a dot on the rim in its direction -->
+      <circle cx={m.mid.x} cy={m.mid.y} r={RIM_PX * kmPerPx} class="edge fresh{fresh(m)}" style:opacity={look(m)} />
       <circle cx={m.mid.x} cy={m.mid.y} r={RIM_PX * kmPerPx} class="square fresh{fresh(m)}" class:sel style:--c={m.colour} style:opacity={look(m)} onclick={pick} onpointerenter={(e) => enter(m.s.call, e)} onpointermove={move} onpointerleave={leave} role="presentation" />
     {:else}
+      <path d={m.square} class="edge fresh{fresh(m)}" style:opacity={look(m)} />
       <path d={m.square} class="square fresh{fresh(m)}" class:sel style:--c={m.colour} style:opacity={look(m)} onclick={pick} onpointerenter={(e) => enter(m.s.call, e)} onpointermove={move} onpointerleave={leave} role="presentation" />
     {/if}
   {/each}
@@ -298,15 +300,30 @@
     stroke: var(--fg);
     stroke-width: 2;
   }
+  /* under each square, wider than its outline: the green of a CQ is near the green of the land */
+  .edge {
+    fill: none;
+    stroke: var(--well);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  .edge.fresh2 {
+    stroke-width: 6;
+  }
+  .edge.fresh1 {
+    stroke-width: 5;
+  }
   .square {
-    fill: color-mix(in srgb, var(--c) 30%, transparent);
+    fill: color-mix(in srgb, var(--c) 40%, var(--well));
     stroke: var(--c);
-    stroke-width: 1;
+    stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
     cursor: pointer;
   }
   .square.sel {
-    fill: color-mix(in srgb, var(--c) 60%, transparent);
+    fill: color-mix(in srgb, var(--c) 80%, var(--well));
   }
   .square.fresh2 {
     stroke-width: 3;
