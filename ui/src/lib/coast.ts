@@ -3,10 +3,22 @@
 import { toKm, type Site } from './terrain';
 
 type Ring = [number, number][];
+/** A ring over the date line without the jump from 180 to -180, which is a line right round the world: it made land of
+ * the sea and sea of the land at every place as far north (65° to 69° N, by Russia). One round the pole stays as it is. */
+export function unwrap(ring: Ring): Ring {
+  let turn = 0;
+  const out = ring.map(([lon, lat], i): [number, number] => {
+    const step = i ? lon - ring[i - 1][0] : 0;
+    if (Math.abs(step) > 180) turn -= Math.sign(step) * 360;
+    return [lon + turn, lat];
+  });
+  return turn ? ring : out;
+}
+
 /** The rings of a GeoJSON feature or collection, holes too: the path is filled even-odd. */
 export function ringsOf(shape: { type: string; features?: { geometry: unknown }[]; geometry?: unknown }): Ring[] {
   const geometries = (shape.features?.map((f) => f.geometry) ?? [shape.geometry]) as { type: string; coordinates: Ring[] | Ring[][] }[];
-  return geometries.flatMap((g) => (g.type === 'Polygon' ? [g.coordinates as Ring[]] : (g.coordinates as Ring[][])).flat());
+  return geometries.flatMap((g) => (g.type === 'Polygon' ? [g.coordinates as Ring[]] : (g.coordinates as Ring[][])).flat().map(unwrap));
 }
 
 /** Cuts a ring to the square ±`half` (Sutherland-Hodgman). */

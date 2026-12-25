@@ -39,4 +39,4 @@
   - `lib/ground.ts` shades them over the coastline (`ui.md`) and the result is saved in `~/.cache/squelch/ground/` under `groundKey` (`ground` / `save_ground`). Until it is there the land is flat.
   - Both caches prune least-recently-used past `MAX_TILES` / `MAX_GROUNDS` and anything unused for `MAX_AGE`. Best effort: no tiles, no shading.
   - State lines and highways are bundled in `lib/maplines.json`, written by `python3 -I ui/scripts/maplines.py` (us-atlas states + Natural Earth roads).
-  - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). Lake shores and the borders with Canada and Mexico are in it, because the maps' land has no lakes. `--states` redoes them without the slow road download.
+  - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). The same for the shores of the lakes in `lakes.json`. The borders with Canada and Mexico are in it. `--states` redoes them without the slow road download.

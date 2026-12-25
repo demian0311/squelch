@@ -2,8 +2,8 @@
 """Writes ui/src/lib/maplines.json: US state lines and highways for the local map.
 
 States: us-atlas 3.0.1 states-10m (Census cartographic boundaries, ISC), without their sea coast: the maps draw that
-themselves from world-atlas land-10m, and two coasts that differ by a mile look untidy. Lake shores and the borders with
-Canada and Mexico stay.
+themselves from world-atlas land-10m, and two coasts that differ by a mile look untidy. The same for the shores of the
+lakes in lakes.json (`lakes.py`, run it first). The borders with Canada and Mexico stay.
 Highways: Natural Earth 10m roads (public domain), major and secondary, inside US boxes.
 Coordinates are rounded to 0.01 degrees (about 1 km), which is all a 400 km map shows.
 Run: python3 -I ui/scripts/maplines.py [--states]   (--states keeps the roads the file has; they take minutes to fetch)
@@ -18,7 +18,8 @@ STATES = "https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json"
 ROADS = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_roads.geojson"
 OUT = pathlib.Path(__file__).resolve().parent.parent / "src" / "lib" / "maplines.json"
 LAND = OUT.parents[3] / "node_modules" / "world-atlas" / "land-10m.json"
-# a state's outer edge this near the sea coast is that coast, km
+LAKES = OUT.parent / "lakes.json"
+# a state's outer edge this near the coast or a lake shore is that shore, km
 COAST_KM = 10
 # what is left of an outer edge is a bay or an islet, not a border, when shorter than this, km
 LEAST_KM = 60
@@ -77,11 +78,11 @@ class Coast:
 
     def __init__(self):
         self.cells = {}
-        for line in arcs(json.loads(LAND.read_text())):
+        for line in [*arcs(json.loads(LAND.read_text())), *json.loads(LAKES.read_text())]:
             if not any(-180 <= x <= -60 and 15 <= y <= 73 for x, y in line):
                 continue
             for p in dense(line):
-                self.cells.setdefault(self.cell(p), []).append(p)
+                self.cells.setdefault(self.cell(p), []).append(tuple(p))
 
     def cell(self, p):
         return math.floor(p[0] / self.CELL), math.floor(p[1] / self.CELL)
