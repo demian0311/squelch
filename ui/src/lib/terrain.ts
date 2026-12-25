@@ -3,7 +3,7 @@
 
 export const TILE = 256;
 // bump when the shading changes, so saved maps are drawn again
-const SHADE_VERSION = 5;
+const SHADE_VERSION = 6;
 const EARTH_KM = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -61,7 +61,7 @@ export function tilesFor(f: Frame, z: number): { x: number; y: number }[] {
 
 /** A file-name-safe key for a shaded map: place (to ~100 m), frame and colours. */
 export function groundKey(f: Frame, p: Palette): string {
-  const text = [SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.shadow, p.light].join('|');
+  const text = [SHADE_VERSION, f.site.lat.toFixed(3), f.site.lon.toFixed(3), f.halfWKm, f.halfHKm, p.shadow, p.light, ...p.heights.flat()].join('|');
   // two FNV-1a passes with different seeds: 64 bits, as hex
   const fnv = (seed: number) => {
     let h = seed;
@@ -79,6 +79,8 @@ export interface Palette {
   shadow: string;
   /** slopes facing the light */
   light: string;
+  /** the land's colour by height, rising: metres, colour, how much it covers the land's own (0..1) */
+  heights: [number, string, number][];
 }
 
 function rgb(hex: string): [number, number, number] {
@@ -93,12 +95,13 @@ const EXAGGERATION = 2.2;
 const LIGHT = [Math.sin(AZIMUTH) * Math.cos(ALTITUDE), Math.cos(AZIMUTH) * Math.cos(ALTITUDE), Math.sin(ALTITUDE)];
 
 /**
- * Shaded relief for a `w` × `h` grid of heights in metres, `kmPerPx` apart, to lay over land of one colour.
- * Flat ground, and NaN heights (sea, no tile), come out transparent; the steeper the slope, the less so. Returns RGBA bytes.
+ * Height colours and shaded relief for a `w` × `h` grid of heights in metres, `kmPerPx` apart, to lay over land of one
+ * colour. Flat ground at sea level, and NaN heights (sea, no tile), come out transparent. Returns RGBA bytes.
  */
 export function shade(heights: Float32Array, w: number, h: number, kmPerPx: number, p: Palette): Uint8ClampedArray<ArrayBuffer> {
   const [dark, lite] = [rgb(p.shadow), rgb(p.light)];
   const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
+  const tints = p.heights.map(([m, c, a]) => [m, ...rgb(c), a]);
   const step = kmPerPx * 1000;
   const flat = Math.sin(ALTITUDE);
   for (let y = 0; y < h; y++) {
@@ -116,7 +119,17 @@ export function shade(heights: Float32Array, w: number, h: number, kmPerPx: numb
       const lit = Math.max(0, (-dzdx * LIGHT[0] + dzdy * LIGHT[1] + LIGHT[2]) / Math.hypot(dzdx, dzdy, 1));
       const d = (lit - flat) / flat;
       const c = d > 0 ? lite : dark;
-      out.set([c[0], c[1], c[2], 255 * Math.min(1, Math.abs(d) * 1.6) * (d > 0 ? 0.55 : 0.9)], i * 4);
+      const slope = Math.min(1, Math.abs(d) * 1.6) * (d > 0 ? 0.55 : 0.9);
+      let k = 0;
+      while (k < tints.length - 2 && e > tints[k + 1][0]) k++;
+      const [lo, hi] = [tints[k], tints[k + 1]];
+      const t = Math.min(1, Math.max(0, (e - lo[0]) / (hi[0] - lo[0])));
+      // the slope's colour over the height's
+      const under = (lo[4] + (hi[4] - lo[4]) * t) * (1 - slope);
+      const alpha = slope + under;
+      if (!alpha) continue;
+      for (let j = 0; j < 3; j++) out[i * 4 + j] = (c[j] * slope + (lo[j + 1] + (hi[j + 1] - lo[j + 1]) * t) * under) / alpha;
+      out[i * 4 + 3] = 255 * alpha;
     }
   }
   return out;

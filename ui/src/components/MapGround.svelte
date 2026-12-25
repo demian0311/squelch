@@ -1,33 +1,28 @@
 <script lang="ts">
-  // The ground of every local map, inside its svg: land with a shoreline (Natural Earth 10 m), hills shaded over it.
+  // The ground of every local map, inside its svg: land with a shoreline and shallow water along it (Natural Earth
+  // 10 m), colours by height and shaded hills over it (#93).
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
   import { untrack } from 'svelte';
-  import { coastPath } from '../lib/coast';
-  import { hillsFor, hillsNow, loadHills } from '../lib/ground';
-  import { kmBetween } from '../lib/repeaters';
-  import { toKm, type Box, type Frame, type Palette, type Site } from '../lib/terrain';
+  import { coastFor, hillsFor, hillsNow, loadHills } from '../lib/ground';
+  import { toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { type Land, loadLand, world } from '../lib/world';
 
   interface Props {
     /** the place at 0, 0 km */
     lat: number;
     lon: number;
-    /** land is drawn this far out, km */
-    reach: number;
     /** what the map shows */
     box: Box;
-    /** shades the hills; without it, none */
+    /** colours the hills; without it, no hills and no shallow water */
     palette?: Palette;
     /** the coastline is too coarse for this view: faint and dashed */
     rough?: boolean;
     /** hills are on the map, for its credit */
     hills?: boolean;
   }
-  let { lat, lon, reach, box, palette, rough = false, hills = $bindable(false) }: Props = $props();
+  let { lat, lon, box, palette, rough = false, hills = $bindable(false) }: Props = $props();
 
-  /** land is drawn again only once the zero point has moved this far from where it was projected */
-  const DRIFT_KM = 25;
   /** a drag or a wheel passes many views: hills are fetched for the one it stops at */
   const SETTLE_MS = 150;
   /** tiles that did not come are asked for again */
@@ -37,27 +32,34 @@
   $effect(() => {
     if (!land) loadLand().then((l) => (land = l));
   });
-  let anchor = $state.raw<Site | null>(null);
-  $effect.pre(() => {
-    const c = { lat, lon };
-    if (!anchor || kmBetween(anchor, c) > DRIFT_KM) anchor = c;
-  });
-  let landPath = $derived(land && anchor ? coastPath(land, anchor, reach + 2 * DRIFT_KM) : '');
-  let landAt = $derived(anchor ? toKm({ lat, lon }, anchor.lon, anchor.lat) : [0, 0]);
+  /** strokes under the land, widest first, px: their outer halves are the shallow water */
+  const SHALLOWS = [[24, 0.22], [11, 0.36]];
+  /** they are full size up to a view this tall, km, and thinner beyond it, else small islands are blots */
+  const FULL_KM = 150;
+  let near = $derived(Math.min(1, Math.sqrt(FULL_KM / ((box.north - box.south) * 111))));
 
   let want = $derived(hillsFor(box));
   // the box is new on every status; its picture seldom is
   let place = $derived(`${want.level.zoom} ${want.frame.site.lat} ${want.frame.site.lon}`);
+  let landPath = $derived.by(() => {
+    place;
+    return land ? coastFor(untrack(() => want).frame, land) : '';
+  });
+  // the path's km are true at its own middle: a degree east is as wide here as this map has it
+  let landAt = $derived.by(() => {
+    const { site } = want.frame;
+    const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
+    const wide = toKm({ lat, lon }, site.lon + 1, site.lat)[0] - x;
+    return `translate(${x} ${y}) scale(${wide / toKm(site, site.lon + 1, site.lat)[0]} 1)`;
+  });
   let shown = $state.raw<{ url: string; frame: Frame } | null>(null);
-  let shadow = $derived(palette?.shadow);
-  let light = $derived(palette?.light);
   let tries = $state(0);
   $effect(() => {
     place;
     tries;
     const l = land;
-    if (!l || !shadow || !light) return;
-    const p = { shadow, light };
+    const p = palette;
+    if (!l || !p) return;
     const { frame, level } = untrack(() => want);
     const now = hillsNow(frame, p);
     if (now) {
@@ -92,11 +94,23 @@
   });
 </script>
 
-{#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="land" class:rough />{/if}
+{#if landPath && palette}
+  {#each SHALLOWS as [px, opacity] (px)}
+    <path d={landPath} transform={landAt} class="shallow" style:stroke-width={px * near} style:stroke-opacity={opacity} />
+  {/each}
+{/if}
+{#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
 {#if visible && at}<image href={visible.url} x={at.x} y={at.y} width={at.w} height={at.h} preserveAspectRatio="none" />{/if}
-{#if landPath}<path d={landPath} transform="translate({landAt[0]} {landAt[1]})" class="shore" class:rough />{/if}
+{#if landPath}<path d={landPath} transform={landAt} class="shore" class:rough />{/if}
 
 <style>
+  .shallow {
+    fill: none;
+    stroke: var(--map-shallow);
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
   .land {
     fill: var(--map-land);
     fill-rule: evenodd;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromKm, groundKey, linePaths, mercator, shade, terrarium, tilesFor, toKm } from './terrain';
 
 const boulder = { lat: 40.015, lon: -105.27 };
-const palette = { shadow: '#0c1014', light: '#9aa5b1' };
+const palette = { shadow: '#0c1014', light: '#9aa5b1', heights: [[0, '#406040', 0], [2000, '#806040', 0.8]] as [number, string, number][] };
 
 describe('terrain', () => {
   it('decodes terrarium heights', () => {
@@ -30,16 +30,24 @@ describe('terrain', () => {
     expect(tiles.length).toBeLessThanOrEqual(12);
   });
 
-  it('leaves flat ground, sea and missing ground clear', () => {
-    const px = shade(new Float32Array([1000, 1000, 1000, 1000, 1000, 1000, NaN, 1000, 1000]), 3, 3, 0.5, palette);
+  it('colours flat ground by its height', () => {
+    const at = (m: number) => [...shade(new Float32Array(9).fill(m), 3, 3, 0.5, palette).slice(16, 20)];
+    expect(at(1000)).toEqual([0x60, 0x60, 0x40, 102]);
+    expect(at(2000)).toEqual([0x80, 0x60, 0x40, 204]);
+    expect(at(4000)).toEqual(at(2000));
+  });
+
+  it('leaves flat ground at the sea and missing ground clear', () => {
+    const px = shade(new Float32Array([0, 0, 0, 0, 0, 0, NaN, 0, 0]), 3, 3, 0.5, palette);
     expect(px.filter((_, i) => i % 4 === 3 && px[i] > 0).length).toBe(0);
   });
 
   it('lights slopes facing north-west and darkens the others', () => {
+    const bare = { ...palette, heights: palette.heights.map(([m, c]): [number, string, number] => [m, c, 0]) };
     // rises to the south-east, so the slope faces north-west, into the light
     const h = new Float32Array(9).map((_, i) => 1000 + ((i % 3) + Math.floor(i / 3)) * 40);
-    const facing = shade(h, 3, 3, 0.5, palette).slice(16, 20);
-    const away = shade(h.map((v) => 2000 - v), 3, 3, 0.5, palette).slice(16, 20);
+    const facing = shade(h, 3, 3, 0.5, bare).slice(16, 20);
+    const away = shade(h.map((v) => 2000 - v), 3, 3, 0.5, bare).slice(16, 20);
     expect([...facing.slice(0, 3)]).toEqual([0x9a, 0xa5, 0xb1]);
     expect([...away.slice(0, 3)]).toEqual([0x0c, 0x10, 0x14]);
     expect(facing[3]).toBeGreaterThan(0);

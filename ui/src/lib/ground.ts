@@ -42,6 +42,22 @@ export function hillsFor(b: Box): { frame: Frame; level: Level } {
   return last;
 }
 
+const coasts = new Map<string, string>();
+const COASTS = 12;
+/** the coast goes this much past the picture, so its cut edge stays out of view */
+const PAST = 1.1;
+/** steps along the coast smaller than this share of the picture's half height are less than a pixel */
+const STEP = 1 / 1500;
+/** The land round a picture's middle as an SVG path in km from it. All of it is far more than a view shows, and slow to draw. */
+export function coastFor({ site, halfWKm, halfHKm }: Frame, land: Land): string {
+  const key = `${site.lat} ${site.lon} ${halfHKm}`;
+  const d = coasts.get(key) ?? coastPath(land, site, halfWKm * PAST, halfHKm * STEP);
+  coasts.delete(key);
+  coasts.set(key, d);
+  if (coasts.size > COASTS) coasts.delete(coasts.keys().next().value!);
+  return d;
+}
+
 const memory = new Map<string, string>();
 /** The hills if they are in memory. */
 export const hillsNow = (f: Frame, p: Palette) => memory.get(groundKey(f, p)) ?? null;
@@ -72,7 +88,7 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land): Promise<
     return c.getContext('2d', { willReadFrequently: true })!;
   };
   const g = canvas(w, h);
-  const coast = new Path2D(coastPath(land, f.site, f.halfWKm));
+  const coast = new Path2D(coastFor(f, land));
   g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
   g.fill(coast, 'evenodd');
   const isLand = g.getImageData(0, 0, w, h).data;

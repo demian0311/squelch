@@ -129,9 +129,8 @@
       user = clampView({ x: user.x + x, y: user.y + y, halfKm: user.halfKm }, LIMITS);
     });
   });
-  /** how far the state lines and roads go, and the land, whose edge must stay out of view */
+  /** how far the state lines and roads go */
   const LINES_KM = 800;
-  const LAND_KM = 3200;
   let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
   let hills = $state(false);
   let attrib = $derived(`${hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
@@ -164,7 +163,7 @@
   ondblclick={g.ondblclick}
   onclick={(e) => pick(() => { if (!(e.target as Element).closest('.plane')) onclear?.(); })}
 >
-  <MapGround {lat} {lon} reach={LAND_KM} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills />
+  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills />
   {#if paths}
     {#if palette}<path d={paths.minor} class="road minor" />{/if}
     <path d={paths.major} class="road" />

@@ -2,7 +2,7 @@ import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import land from 'world-atlas/land-10m.json';
 import { describe, expect, it } from 'vitest';
-import { coastPath, cut, ringsOf } from './coast';
+import { coastPath, cut, ringsOf, thin } from './coast';
 import lakes from './lakes.json';
 import { toKm } from './terrain';
 
@@ -28,6 +28,14 @@ describe('cut', () => {
     const c = cut([[-5, -5], [50, -5], [50, 5], [-5, 5]], 10);
     expect([Math.max(...c.map((p) => p[0])), Math.min(...c.map((p) => p[0]))]).toEqual([10, -5]);
     expect(cut([[20, 20], [30, 20], [30, 30]], 10)).toEqual([]);
+  });
+});
+
+describe('thin', () => {
+  it('drops points too close together, but no small island', () => {
+    expect(thin([[0, 0], [0.1, 0], [1, 0], [1, 1], [0, 1]], 0.5)).toEqual([[0, 0], [1, 0], [1, 1], [0, 1]]);
+    const islet: [number, number][] = [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0]];
+    expect(thin(islet, 0.5)).toEqual(islet);
   });
 });
 

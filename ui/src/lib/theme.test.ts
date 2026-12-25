@@ -85,6 +85,12 @@ describe('terrainColours', () => {
   });
 });
 
+describe('height colours', () => {
+  it('are by night no brighter than the land, so planes stand out over mountains', () => {
+    for (const x of [t, DARK]) for (const [, c] of terrainColours(x).heights) expect(luminance(c)).toBeLessThanOrEqual(luminance(chartColours(x).land));
+  });
+});
+
 describe('seaName', () => {
   it('reads on the water by night and by day', () => {
     for (const x of [t, LIGHT]) {
