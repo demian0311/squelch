@@ -36,3 +36,5 @@
   - Near you open, simulator, M-series Mac, release, two alternating 9 s runs, % of one core, 2026-12-25: page 9.0-15.2 -> 5.6, WebKit's GPU process 5.4 -> 1.0-1.1. Not measured on eagle.
   - Views whose waterfall is the small strip rebuild it when a screen opens, so the strip starts empty on return, as before.
 - `airlog::flights` keeps the finished days folded (`PAST`) and reads only the newest file again: 5.5 ms -> 0.8 ms on a 0.5 MB log, 2026-12-25.
+- Sun and moon shadows (#125), test page with the real map components, 60 planes and 40 ships all moved 10 times a second, M-series Mac, 2026-12-25, CPU per update in three 5 s runs each, alternating.
+  - Playwright's WebKit: 20.0, 28.2, 24.0 ms with shadows, 22.7, 24.8, 23.9 without: no difference seen. Chromium: 48.6, 56.9, 50.6 with, 45.9, 52.4, 46.5 without: about 4 ms more. Not measured on eagle (WebKitGTK).

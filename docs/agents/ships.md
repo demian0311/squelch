@@ -99,13 +99,15 @@
 - A new family needs `FAMILIES`, `FAMILY_WORD`, `FAMILY_COLOUR`, `DECK`, `DECK_RATIO` and `SIDE`. The Marine guide's key is built from them (`shipMarks`), so it cannot go stale.
 
 ## Shadows from the sun (2026-12-25, issue "Airplanes and Ships maps: shadows from the sun, to show altitude and ship height" (#125))
-- `lib/shadow.ts`, for this map and the Airplanes map. Owner picked option 1 of https://claude.ai/artifact/Q86i6zXcdGzWtedq6FA1tb: the real direction, the distance shortened. No shadow while the sun is down.
+- `lib/shadow.ts`, for this map and the Airplanes map. Owner picked option 1 of https://claude.ai/artifact/Q86i6zXcdGzWtedq6FA1tb: the real direction, the distance shortened.
+- Owner, 2026-12-25: at night the moon casts them, from its real place (`lib/moon.ts`). Fainter than the sun's, by how much of the moon is lit, and full strength only once the sun is `DUSK_DEG` down. None with both down or a thin moon (`FAINTEST`).
+- Checked against the astronomy-engine library at 400 places and times, 2026-12-25: the moon within 0.4 degrees, the sun within 0.01.
 - `lightAt` (from `sunAt` in `lib/sun.ts`) is asked for the map's centre once a minute, not per status. A sun near the horizon casts a fainter shadow.
 - AIS sends no height. `TALL` guesses it by kind as a share of the drawn length; it is for the shadow only, never shown as a number. `MOST_STRETCH` caps the length.
 - A ship's shadow is one path: the hull and each block on it swept away from the sun, all wound the same way so overlaps fill as one. No blur and no group opacity (page cost).
 - It is made in the ship's own frame and turned with the hull, so a turned map needs nothing more. All shadows lie in one group under every ship.
 - `--map-shadow` is see-through and stronger by night, where the water is already dark.
-- Seen 2026-12-25 on a test page with the real map components and made-up planes and ships, headless Chromium: afternoon light, morning dark, night, a picked plane, a turned ships map. Not seen: the running app, real signals, WKWebView or WebKitGTK; CPU not measured.
+- Seen 2026-12-25 on a test page with the real map components and made-up planes and ships, headless Chromium: afternoon light, morning dark, night, a picked plane, a turned ships map; the same day by moonlight, light and dark. Not seen: the running app, real signals, WKWebView or WebKitGTK.
 
 ## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))
 - Owner, 2026-12-22: a harbour map, and it must all work well offline. Mockup: https://claude.ai/artifact/GCUN89s2WjsyPnZs12hhbX.

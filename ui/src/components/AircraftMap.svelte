@@ -12,8 +12,10 @@
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
+  import { terrainTile } from '../lib/api';
+  import { LandHeights } from '../lib/landheight';
   import { lightAt, MINUTE_MS, planeShadowPx } from '../lib/shadow';
-  import { linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
+  import { fromKm, linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
     planes: MapPlane[];
@@ -130,18 +132,24 @@
       user = clampView({ x: user.x + x, y: user.y + y, halfKm: user.halfKm }, LIMITS);
     });
   });
-  // ---- shadows from the sun: the higher a plane, the farther off its shadow (#125) ----
+  // ---- shadows from the sun or the moon: the higher a plane is over the land, the farther off its shadow (#125) ----
   let minute = $state(Date.now());
   $effect(() => {
     const t = setInterval(() => (minute = Date.now()), MINUTE_MS);
     return () => clearInterval(t);
   });
-  let sunlight = $derived(lightAt(lat, lon, minute));
+  let skylight = $derived(lightAt(lat, lon, minute));
+  let came = $state(0);
+  const land = new LandHeights(terrainTile, () => came++);
+  $effect(() => {
+    if (skylight) land.want(planes.flatMap((p) => (p.ground || p.alt_ft == null ? [] : [fromKm({ lat, lon }, p.x, p.y)])));
+  });
   let shadows = $derived.by(() => {
-    const l = sunlight;
+    came;
+    const l = skylight;
     if (!l) return [];
     return drawn.flatMap((p) => {
-      const px = p.ground ? null : planeShadowPx(p.alt_ft, l);
+      const px = p.ground ? null : planeShadowPx(p.alt_ft, l, land.feet(...fromKm({ lat, lon }, p.x, p.y)));
       if (px === null) return [];
       const far = px * (p.icao === selected ? PICKED_SCALE : 1) * kmPerPx;
       return [{ p, x: p.x + l.x * far, y: p.y + l.y * far }];
@@ -221,7 +229,7 @@
     </g>
   {/each}
   <!-- under every plane, so none darkens its neighbour -->
-  <g class="shadows" fill-opacity={sunlight?.strength}>
+  <g class="shadows" fill-opacity={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
       <g transform="translate({x} {y})" class:stale={p.stale} class:dim={selected && p.icao !== selected}>
         {#if p.heading !== null}

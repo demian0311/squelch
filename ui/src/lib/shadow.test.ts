@@ -20,9 +20,22 @@ describe('lightAt', () => {
     expect(noon.y).toBeLessThan(-0.99);
     expect(at('2026-12-25T21:00:00Z')!.x).toBeGreaterThan(0);
   });
-  it('stretches them as the sun drops, and ends them at sunset', () => {
+  it('stretches them as the sun drops', () => {
     expect(morning.stretch).toBeGreaterThan(noon.stretch);
-    expect(at('2026-12-26T01:00:00Z')).toBeNull();
+  });
+  it('takes the moon at night: two days past full it rises in the east and casts them west', () => {
+    const night = at('2026-12-26T04:00:00Z')!;
+    expect(night.x).toBeLessThan(-0.5);
+    expect(night.strength).toBeGreaterThan(0.5);
+    expect(night.strength).toBeLessThan(noon.strength);
+  });
+  it('has none with both down, or with a new moon', () => {
+    expect(at('2026-12-25T23:30:00Z')).toBeNull();
+    // new moon on 8 January 2027
+    for (let h = 0; h < 24; h++) {
+      const l = at(new Date(Date.parse('2027-01-08T00:00:00Z') + h * 3_600_000).toISOString());
+      if (h < 11) expect(l).toBeNull();
+    }
   });
   it('points them south below the equator', () => {
     expect(lightAt(-33.9, 151.2, Date.parse('2026-06-21T02:00:00Z'))!.y).toBeGreaterThan(0.95);
@@ -36,6 +49,11 @@ describe('planeShadowPx', () => {
     expect(planeShadowPx(60000, noon)).toBe(px[4]);
     expect(planeShadowPx(40000, { ...noon, stretch: 1000 })).toBeLessThan(51);
     expect(planeShadowPx(null, noon)).toBeNull();
+  });
+  it('counts from the land, and from the sea until its height is known', () => {
+    expect(planeShadowPx(7300, noon, 5300)).toBe(planeShadowPx(2000, noon));
+    expect(planeShadowPx(5200, noon, 5300)).toBe(planeShadowPx(0, noon));
+    expect(planeShadowPx(7300, noon, null)).toBe(planeShadowPx(7300, noon, 0));
   });
 });
 

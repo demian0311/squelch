@@ -1,12 +1,13 @@
-// The shadows planes and ships cast on their maps: they point away from the sun and grow with height.
+// The shadows planes and ships cast on their maps: they point away from the sun, at night from the moon, and grow with height.
 // Issue "Airplanes and Ships maps: shadows from the sun, to show altitude and ship height" (#125),
 // mockup https://claude.ai/artifact/Q86i6zXcdGzWtedq6FA1tb, option 1: the real direction, the distance shortened.
+import { moonAt } from './moon';
 import { DECK, DECK_LONG, DECK_WIDE } from './shipart';
 import type { Family } from './ships';
-import { sunAt } from './sun';
+import { sunAt, type InSky } from './sun';
 
 const RAD = Math.PI / 180;
-/** The sun is asked for again this often: it moves a quarter of a degree in the time. */
+/** The sun and the moon are asked for again this often: they move a quarter of a degree in the time. */
 export const MINUTE_MS = 60_000;
 
 export interface Light {
@@ -17,24 +18,37 @@ export interface Light {
   y: number;
   /** a real shadow's length over the height of what casts it */
   stretch: number;
-  /** 0 to 1: a low sun casts a faint one */
+  /** 0 to 1: a low sun casts a faint one, and the moon a fainter one, by how much of it is lit */
   strength: number;
 }
 
-/** The sun's light at a place and time; null once it is down, and nothing has a shadow. */
+function from({ altitude, bearing: at }: InSky, bright: number): Light {
+  const bearing = (at + 180) % 360;
+  return { bearing, x: Math.sin(bearing * RAD), y: -Math.cos(bearing * RAD), stretch: 1 / Math.tan(altitude * RAD), strength: bright * Math.min(1, 0.35 + altitude / 14) };
+}
+
+/** A full moon's shadow against the sun's: far stronger than the real one, which would not show. */
+const MOON = 0.8;
+/** The moon takes over by the time the sun is this far down, degrees: before that the sky is too bright for its shadows. */
+const DUSK_DEG = 8;
+/** A shadow fainter than this is not drawn: a thin crescent. */
+const FAINTEST = 0.05;
+/** The light at a place and time: the sun while it is up, then the moon. Null with both down or the moon new: no shadows. */
 export function lightAt(lat: number, lon: number, ms: number): Light | null {
   const sun = sunAt(lat, lon, ms);
-  if (sun.altitude <= 0) return null;
-  const bearing = (sun.bearing + 180) % 360;
-  return { bearing, x: Math.sin(bearing * RAD), y: -Math.cos(bearing * RAD), stretch: 1 / Math.tan(sun.altitude * RAD), strength: Math.min(1, 0.35 + sun.altitude / 14) };
+  if (sun.altitude > 0) return from(sun, 1);
+  const moon = moonAt(lat, lon, ms);
+  if (moon.altitude <= 0) return null;
+  const light = from(moon, MOON * moon.lit * Math.min(1, -sun.altitude / DUSK_DEG));
+  return light.strength < FAINTEST ? null : light;
 }
 
 /** Above this a plane's shadow goes no farther. */
 const TOP_FT = 40_000;
-/** How far a plane's shadow lies from it, px: the real distance is miles, among other planes. Null when its height is not known. */
-export function planeShadowPx(alt_ft: number | null | undefined, l: Light): number | null {
+/** How far a plane's shadow lies from it, px, by its height above the land (above the sea while the land's is not known): the real distance is miles, among other planes. Null when its height is not known. */
+export function planeShadowPx(alt_ft: number | null | undefined, l: Light, landFt: number | null = null): number | null {
   if (alt_ft === null || alt_ft === undefined) return null;
-  const high = Math.sqrt(Math.min(1, Math.max(0, alt_ft) / TOP_FT));
+  const high = Math.sqrt(Math.min(1, Math.max(0, alt_ft - (landFt ?? 0)) / TOP_FT));
   return (3 + 34 * high) * Math.min(1.35, Math.max(0.7, 0.55 + 0.35 * l.stretch));
 }
 

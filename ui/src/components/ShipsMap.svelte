@@ -241,11 +241,11 @@
     const n = Math.min(12, Math.ceil(end / r));
     return { r, spots: Array.from({ length: 2 * n + 1 }, (_, i) => ((i - n) / n) * end * kmPerPx).map((t) => ({ id: '', text: '', r, x: d.x + t * Math.sin(a), y: d.y - t * Math.cos(a) })) };
   }
-  // ---- shadows from the sun: the taller a ship, the longer (#125) ----
+  // ---- shadows from the sun or the moon: the taller a ship, the longer (#125) ----
   let minute = $derived(Math.floor(nowMs / MINUTE_MS));
-  let sunlight = $derived(placed.length ? lightAt(lat, lon, minute * MINUTE_MS) : null);
+  let skylight = $derived(placed.length ? lightAt(lat, lon, minute * MINUTE_MS) : null);
   let shadows = $derived.by(() => {
-    const l = sunlight;
+    const l = skylight;
     if (!l) return [];
     return drawn.map((d) => {
       const k = hullSize(d.s, kmPerPx);
@@ -314,7 +314,7 @@
     <circle cx={at.x} cy={at.y} r={3 * kmPerPx} class="site" />
   {/if}
   <!-- under every ship, so none darkens its neighbour -->
-  <g class="shadows" fill-opacity={sunlight?.strength}>
+  <g class="shadows" fill-opacity={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
       <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:old={isOld(d.s)} class:dim={picked !== null && d.s.mmsi !== picked} />
     {/each}
