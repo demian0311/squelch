@@ -51,3 +51,5 @@
   - Ids are `<state FIPS>-h<id>`, so a state location works; one whose town names no US state is `hearham-h<id>` and shows only around a ZIP code or position.
   - Coverage is uneven, against a 2023 RepeaterBook export (2 m and 70 cm within 80 km, 2026-12-25, before the drops above): Miami 248 to 131, Chicago 42 to 180.
   - Seen 2026-12-25 through `squelch serve` with the simulator and an empty home, headless Chromium: 18,070 kept, about 25 s to arrive (their server is slow and sends 10 MB uncompressed), the open 2 m screen in Seattle filled by itself. Until it lands the screen says none is listed. Not seen in the app window or on the dongle.
+- `keepRows` (`lib/repscreen.ts`) leaves a row the same object while it looks the same (level within `SNR_STEP_DB`), and the list the same array when every row does, so a status redraws only the rows that changed (#121, 2026-12-25).
+  - Checked by unit tests. CPU in the simulator with 28 quiet repeaters on an M-series Mac: 4-8% of a core after, 5-12% before, too noisy to call a gain; not measured with busy repeaters or on eagle.

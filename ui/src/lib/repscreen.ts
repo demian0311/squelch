@@ -86,9 +86,6 @@ export interface RepRow {
   facts: RepFacts;
 }
 
-/** A row's live state from the engine. */
-const stateOf = (scan: RepeaterScan | null, hz: number): RepeaterState | null => scan?.channels.find((c) => Math.abs(c.hz - hz) < 1) ?? null;
-
 /** The call a DMR repeater carries now: the playing slot's, else the first. */
 function dmrCall(st: RepeaterState) {
   const slots = st.dmr?.slots ?? [];
@@ -114,11 +111,13 @@ export function shortAgo(secs: number): string {
 }
 
 export function repRows(points: RepeaterPoint[], scan: RepeaterScan | null, memory: Record<string, number>, nowMs: number, levels: Map<number, number> = new Map()): RepRow[] {
+  // the engine names each channel by the frequency it was given
+  const states = new Map<number, RepeaterState>(scan?.channels.map((c) => [Math.round(c.hz), c]));
   return points
     .filter((p) => !undecoded(p))
     .map((p) => {
       const dmr = p.digital === PLAYS;
-      const st = stateOf(scan, p.hz);
+      const st = states.get(Math.round(p.hz)) ?? null;
       const held = scan?.hold !== null && scan?.hold !== undefined && Math.abs(scan.hold - p.hz) < 1;
       const playing = scan?.playing !== null && scan?.playing !== undefined && Math.abs(scan.playing - p.hz) < 1;
       const remembered = memory[String(p.hz)];
@@ -144,6 +143,40 @@ export function repRows(points: RepeaterPoint[], scan: RepeaterScan | null, memo
       }
       return { p, dmr, heard: true, held, state: 'quiet' as const, say: playing ? 'Quiet · ready to play' : 'Quiet', detail: lastSay(dmr, remembered, nowMs), snr, facts: quietFacts };
     });
+}
+
+/** A level moving less than this moves its bar by under a pixel. */
+const SNR_STEP_DB = 0.5;
+
+const agoSay = (secs: number | null) => (secs === null ? null : shortAgo(secs));
+
+/** Both rows look the same on screen. */
+function sameRow(a: RepRow, b: RepRow): boolean {
+  const [f, g] = [a.facts, b.facts];
+  return (
+    a.p === b.p &&
+    a.heard === b.heard &&
+    a.held === b.held &&
+    a.state === b.state &&
+    a.say === b.say &&
+    a.detail === b.detail &&
+    (a.snr === null || b.snr === null ? a.snr === b.snr : Math.abs(a.snr - b.snr) < SNR_STEP_DB) &&
+    agoSay(f.lastSecs) === agoSay(g.lastSecs) &&
+    f.to === g.to &&
+    f.length === g.length &&
+    f.slots.length === g.slots.length &&
+    f.slots.every((s, i) => s.call === g.slots[i].call && s.encrypted === g.slots[i].encrypted)
+  );
+}
+
+/** `next` with every row that looks as it did in `prev` left as the same object, or `prev` itself when all do, so the page redraws only the rows that changed. */
+export function keepRows(prev: RepRow[], next: RepRow[]): RepRow[] {
+  const was = new Map(prev.map((r) => [r.p.id, r]));
+  const rows = next.map((r) => {
+    const old = was.get(r.p.id);
+    return old && sameRow(old, r) ? old : r;
+  });
+  return rows.length === prev.length && rows.every((r, i) => r === prev[i]) ? prev : rows;
 }
 
 /** Per output frequency, the wall-clock time it last carried something; `null` when nothing changed. */

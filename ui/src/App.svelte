@@ -67,7 +67,7 @@
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
   import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
-  import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
+  import { bestCentre, keepRows, rememberHeard, repRows, scanChannels, type RepRow } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
   import Icon from './components/Icon.svelte';
@@ -976,7 +976,8 @@
   let repMemory = $state.raw<Record<string, number>>(store.getState('repeaters.heard', {}));
   /** Every detected carrier on a repeater's output, no squelch: the rows show a carrier under the mark too. */
   let repLevels = $derived(liveOutputs(repShown, status?.signals ?? []));
-  let repRowList = $derived(repRows(repShown, status?.repeaters ?? null, repMemory, nowS * 1000, repLevels));
+  let repRowsWas: RepRow[] = [];
+  let repRowList = $derived((repRowsWas = keepRows(repRowsWas, repRows(repShown, status?.repeaters ?? null, repMemory, nowS * 1000, repLevels))));
   // the map's arc to the tuned repeater is solid while someone talks on it, dashed while it is quiet
   let repTunedTalking = $derived.by(() => {
     const r = repTuned ? repRowList.find((x) => x.p.id === repTuned!.id) : undefined;

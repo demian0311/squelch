@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DmrCall, DmrSlot, RepeaterScan } from './api';
 import type { RepeaterPoint } from './repeaters';
-import { REMEMBER_MS, bestCentre, rememberHeard, repRows, scanChannels, shortAgo } from './repscreen';
+import { REMEMBER_MS, bestCentre, keepRows, rememberHeard, repRows, scanChannels, shortAgo } from './repscreen';
 
 const pt = (hz: number, call: string, digital: string | null = null, reach = true): RepeaterPoint => ({ id: call, hz, call, city: 'Miami', x: 0, y: 0, km: reach ? 3 : 60, reach, digital });
 const points = [pt(443_075_000, 'KZ4TI', 'DMR'), pt(443_550_000, 'WA4SRL'), pt(444_900_000, 'W2GGI', 'DMR'), pt(444_900_000, 'K7HJE', 'DMR'), pt(446_000_000, 'W4ABC', 'D-STAR'), pt(449_000_000, 'N2GKG', null, false)];
@@ -95,5 +95,34 @@ describe('rememberHeard', () => {
     expect(rememberHeard({ '1': now - 1000 }, scan, now)).toBeNull();
     expect(rememberHeard({ '1': now - 6000, '9': now - REMEMBER_MS - 1 }, scan, now)).toEqual({ '1': now });
     expect(rememberHeard({ '1': now }, null, now)).toBeNull();
+  });
+});
+
+describe('keepRows', () => {
+  const chan = (hz: number, on_air: boolean) => ({ hz, heard: true, on_air, last_on_secs: null, dmr: null });
+  const scan = (on: boolean) => ({ now_secs: 10, playing: null, hold: null, channels: [chan(443_550_000, on), chan(449_000_000, false)] }) as unknown as RepeaterScan;
+  const at = (on: boolean, nowMs: number, snr: number) => repRows([points[1], points[5]], scan(on), { '449000000': 0 }, nowMs, new Map([[443_550_000, snr]]));
+  const HOUR = 3_600_000;
+
+  it('is the same list while nothing shown changes', () => {
+    const prev = at(true, HOUR, 20);
+    expect(keepRows(prev, at(true, HOUR + 5_000, 20.3))).toBe(prev);
+  });
+  it('replaces only the row that changed', () => {
+    const prev = at(false, HOUR, 20);
+    const next = keepRows(prev, at(true, HOUR, 20));
+    expect(next).not.toBe(prev);
+    expect(next[0].state).toBe('talking');
+    expect(next[1]).toBe(prev[1]);
+  });
+  it('follows a level that creeps', () => {
+    let rows = at(true, HOUR, 20);
+    for (let db = 20; db <= 23; db += 0.1) rows = keepRows(rows, at(true, HOUR, db));
+    expect(Math.abs(rows[0].snr! - 23)).toBeLessThan(0.6);
+  });
+  it('drops a row that left and keeps the time current', () => {
+    const prev = at(false, HOUR, 20);
+    expect(keepRows(prev, at(false, HOUR, 20).slice(1))).toEqual([prev[1]]);
+    expect(keepRows(prev, at(false, 2 * HOUR, 20))[1].detail).toContain('120 min');
   });
 });
