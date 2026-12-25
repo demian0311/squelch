@@ -2,13 +2,14 @@
 export const ADSB_CENTRE_HZ = 1_090_000_000;
 import type { Adsb, Aircraft, Flight, TrackPoint } from './api';
 import type { Look } from './planeart';
+import type { MapView } from './mapview';
 import { kmBetween } from './repeaters';
 import { toKm, type Site } from './terrain';
 
 /** A position older than this is drawn faded: the aircraft has moved on since. */
 export const STALE_POS_S = 30;
 /** Map half-heights to choose from, km: the smallest that holds every aircraft. */
-export const MAP_STEPS_KM = [50, 100, 200, 400];
+export const MAP_STEPS_KM = [50, 100, 150, 200, 300, 400, 600, 800];
 
 export interface AircraftRow {
   a: Aircraft;
@@ -83,28 +84,53 @@ export interface MapPlane {
   look?: Look;
 }
 
-/**
- * Where the map is centred and how far it reaches: on the listener when the location is set,
- * else on the aircraft (rounded, so the map holds still as they move).
- */
-export function mapFrame(list: Aircraft[], site: Site | null, extra: TrackPoint[] = []): { centre: Site; halfKm: number; planes: MapPlane[] } | null {
+/** Past this from every plane in the air, the saved location is not where the radio is: nothing on 1090 MHz carries so far. */
+export const SITE_FAR_KM = 500;
+/** The listener's location while the planes heard agree with it, else null: a ZIP code does not follow you on a trip. */
+export function nearSite(list: Aircraft[], site: Site | null): Site | null {
+  if (!site) return null;
+  // a plane on the ground is placed with the help of the location, so it says nothing about it
+  const up = list.filter((a) => a.lat !== null && a.lon !== null && !a.on_ground);
+  return !up.length || up.some((a) => kmBetween(site, { lat: a.lat!, lon: a.lon! }) < SITE_FAR_KM) ? site : null;
+}
+
+/** The map keeps its zero point until the planes' middle is this far from it, so a view the user chose holds still. */
+const ANCHOR_KM = 150;
+/** Room round the outermost plane, as a share of its distance from the middle. */
+const FRAME_ROOM = 1.2;
+
+export interface PlaneFrame {
+  /** the place at 0, 0 km; near the planes, not their middle */
+  centre: Site;
+  /** the view that holds every plane, its middle in the middle, in km from `centre` */
+  view: MapView;
+  planes: MapPlane[];
+}
+
+/** The map round the planes and any `extra` points, wherever the listener is. `was` is the last frame's `centre`. */
+export function mapFrame(list: Aircraft[], extra: TrackPoint[] = [], was: Site | null = null): PlaneFrame | null {
   const placed = list.filter((a): a is Aircraft & { lat: number; lon: number } => a.lat !== null && a.lon !== null);
-  if (!site && !placed.length && !extra.length) return null;
   const spots = [...placed.map((a) => ({ lat: a.lat, lon: a.lon })), ...extra.map((p) => ({ lat: p.la, lon: p.lo }))];
-  const centre = site ?? {
-    lat: Math.round((spots.reduce((s, a) => s + a.lat, 0) / spots.length) * 2) / 2,
-    lon: Math.round((spots.reduce((s, a) => s + a.lon, 0) / spots.length) * 2) / 2,
-  };
+  if (!spots.length) return null;
+  const span = (v: number[]) => [Math.min(...v), Math.max(...v)];
+  const [s, n] = span(spots.map((p) => p.lat));
+  const [w, e] = span(spots.map((p) => p.lon));
+  const middle = { lat: (s + n) / 2, lon: (w + e) / 2 };
+  // rounded, so the shaded ground saved for a place is found again
+  const half = (v: number) => Math.round(v * 2) / 2;
+  const centre = was && kmBetween(was, middle) < ANCHOR_KM ? was : { lat: half(middle.lat), lon: half(middle.lon) };
+  const [x0, y0] = toKm(centre, w, n);
+  const [x1, y1] = toKm(centre, e, s);
+  const need = (Math.max(x1 - x0, y1 - y0) / 2) * FRAME_ROOM;
+  const halfKm = MAP_STEPS_KM.find((k) => k >= need) ?? MAP_STEPS_KM[MAP_STEPS_KM.length - 1];
+  // on a grid, so the map does not creep with every position
+  const grid = halfKm / 8;
+  const view = { x: Math.round((x0 + x1) / 2 / grid) * grid || 0, y: Math.round((y0 + y1) / 2 / grid) * grid || 0, halfKm };
   const planes = placed.map((a) => {
     const [x, y] = toKm(centre, a.lon, a.lat);
     return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, stale: (a.pos_age_s ?? Infinity) > STALE_POS_S, alarm: isAlarm(a), alt_ft: a.alt_ft };
   });
-  const far = Math.max(0, ...planes.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) * 1.1), ...extra.map((p) => {
-    const [x, y] = toKm(centre, p.lo, p.la);
-    return Math.max(Math.abs(x), Math.abs(y)) * 1.1;
-  }));
-  const halfKm = MAP_STEPS_KM.find((k) => k >= far) ?? MAP_STEPS_KM[MAP_STEPS_KM.length - 1];
-  return { centre, halfKm, planes };
+  return { centre, view, planes };
 }
 
 export const isAlarm = (a: Aircraft) => a.emergency !== null || a.advisory || a.alert || ['7500', '7600', '7700'].includes(a.squawk ?? '');

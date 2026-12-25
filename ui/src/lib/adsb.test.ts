@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, pickedFirst, trackPath, trailPath } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, trackPath, trailPath } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -78,18 +78,28 @@ describe('aircraft list', () => {
 });
 
 describe('aircraft map', () => {
-  it('centres on the listener and grows to hold the farthest', () => {
-    const f = mapFrame([plane('A', { lat: 40.5, lon: -104.99, pos_age_s: 40, heading_deg: 90 })], home)!;
-    expect(f.centre).toEqual(home);
-    expect(f.halfKm).toBe(100);
-    expect(f.planes[0].y).toBeLessThan(-80);
+  it('puts the planes in the middle and holds them all', () => {
+    const f = mapFrame([plane('A', { lat: 40.5, lon: -104, pos_age_s: 40 }), plane('B', { lat: 39.5, lon: -106, pos_age_s: 1 })])!;
+    expect(f.centre).toEqual({ lat: 40, lon: -105 });
+    expect(f.view).toEqual({ x: 0, y: 0, halfKm: 150 });
+    expect(f.planes[0].x).toBeCloseTo(-f.planes[1].x, 5);
     expect(f.planes[0].stale).toBe(true);
+    expect(mapFrame([plane('B')])).toBeNull();
   });
-  it('without a location, centres on the aircraft, rounded', () => {
-    const f = mapFrame([plane('A', { lat: 52.26, lon: 3.92, pos_age_s: 1 })], null)!;
-    expect(f.centre).toEqual({ lat: 52.5, lon: 4 });
-    expect(f.halfKm).toBe(50);
-    expect(mapFrame([plane('B')], null)).toBeNull();
+  it('keeps its zero point while the planes stay near it, and the view follows them', () => {
+    const was = { lat: 40, lon: -105 };
+    const f = mapFrame([plane('A', { lat: 41, lon: -105 })], [], was)!;
+    expect(f.centre).toBe(was);
+    expect(Math.abs(f.view.y + 111)).toBeLessThan(f.view.halfKm / 16 + 1);
+    expect(mapFrame([plane('A', { lat: 22, lon: -72 })], [], was)!.centre).toEqual({ lat: 22, lon: -72 });
+  });
+  it('drops a location far from every plane in the air', () => {
+    const cape = { lat: 28.4, lon: -80.6 };
+    const far = plane('A', { lat: 22.1, lon: -72 });
+    expect(nearSite([far], cape)).toBeNull();
+    expect(nearSite([far, plane('B', { lat: 28, lon: -80 })], cape)).toBe(cape);
+    expect(nearSite([far, plane('B', { lat: 28.3, lon: -80.6, on_ground: true })], cape)).toBeNull();
+    expect(nearSite([plane('C')], cape)).toBe(cape);
   });
 });
 
@@ -136,8 +146,8 @@ describe('logged flights and trails', () => {
     expect(flightLine(flight({ points: 0, max_alt_ft: null }))).toBe('no position');
   });
   it('holds a logged track in the frame', () => {
-    const f = mapFrame([], { lat: 25.7, lon: -80.2 }, [{ t: 0, la: 27, lo: -80.2 }])!;
-    expect(f.halfKm).toBe(200);
+    const f = mapFrame([], [{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 27, lo: -80.2 }])!;
+    expect(f.view.halfKm).toBe(100);
   });
 });
 

@@ -14,7 +14,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
   import { airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -85,7 +85,9 @@
     });
     return [...named, ...carried.filter((c) => carriedIds.has(c.icao))];
   });
-  let rows = $derived(aircraftRows(list, site, true));
+  // null on a trip, when the planes heard are nowhere near the saved location
+  let here = $derived(nearSite(list, site));
+  let rows = $derived(aircraftRows(list, here, true));
   // each plane's kind and airline, for the list and the map; a type is asked for once, when the plane is first heard
   planeKinds.load();
   let icaos = $derived(list.map((a) => a.icao).sort().join(' '));
@@ -108,7 +110,7 @@
   // where the airports are looked up from: the user, else the first plane placed
   let at = $derived.by(() => {
     const first = list.find((a) => a.lat !== null);
-    return site ?? (first ? { lat: first.lat!, lon: first.lon! } : null);
+    return here ?? (first ? { lat: first.lat!, lon: first.lon! } : null);
   });
   $effect(() => {
     if (!at) return;
@@ -218,7 +220,12 @@
 
   // ── the map ─────────────────────────────────────
   let pinPoints = $derived<TrackPoint[]>(pins.map((p) => ({ la: p.lat, lo: p.lon, t: 0 })));
-  let frame = $derived(mapFrame(flight ? [] : list, site, [...track, ...pinPoints]));
+  let zero: Site | null = null;
+  let frame = $derived.by(() => {
+    const f = mapFrame(flight ? [] : list, [...track, ...pinPoints], zero);
+    if (f) zero = f.centre;
+    return f;
+  });
   let mapPlanes = $derived(frame ? frame.planes.map((p) => ({ ...p, name: shortName(list.find((a) => a.icao === p.icao)) ?? p.name, look: looks.get(p.icao) })) : []);
   function shortName(a: Aircraft | undefined): string | undefined {
     return a?.callsign ? friendlyCallsign(a.callsign) : undefined;
@@ -247,14 +254,15 @@
   let mapAirports = $derived.by(() => {
     if (!frame) return [];
     const c = frame.centre;
-    const reach = frame.halfKm * 2;
-    return airportsFor(airports, frame.halfKm)
+    const { x: vx, y: vy, halfKm } = frame.view;
+    const reach = halfKm * 2;
+    return airportsFor(airports, halfKm)
       .map((a) => {
         const [x, y] = toKm(c, a.lon, a.lat);
         const busy = channelRows(a, capture, signals, {}).some((r) => r.busy);
         return { id: a.ident, label: airportLabel(a), name: a.name, x, y, big: a.size === 'L', hit: talk?.airport.ident === a.ident || listening?.airport.ident === a.ident, busy };
       })
-      .filter((a) => Math.abs(a.x) < reach && Math.abs(a.y) < reach);
+      .filter((a) => Math.abs(a.x - vx) < reach && Math.abs(a.y - vy) < reach);
   });
   let mapPins = $derived(frame ? pins.map((p) => { const [x, y] = toKm(frame!.centre, p.lon, p.lat); return { x, y }; }) : []);
   let mapLink = $derived.by(() => {
@@ -307,7 +315,7 @@
       {/if}
       <div class="mapbody">
       {#if frame}
-        <AircraftMap planes={mapPlanes} centre={frame.centre} halfKm={frame.halfKm} here={!!site} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} link={mapLink} pins={mapPins} {palette} />
+        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} link={mapLink} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}

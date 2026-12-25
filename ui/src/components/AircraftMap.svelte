@@ -1,24 +1,26 @@
 <script lang="ts">
-  // Aircraft with a position, around the listener (or around themselves without a location): state lines,
-  // highways, distance rings and an arrow per aircraft along its track. The map frames its planes by itself;
+  // Aircraft with a position, the planes in the middle: state lines, highways, distance rings round the listener and
+  // an arrow per aircraft along its track. The map frames its planes by itself;
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
+  import { untrack } from 'svelte';
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
-  import { mapGestures, ringKm, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { GROUNDS, loadGround } from '../lib/ground';
-  import { linePaths, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
+  import { linePaths, toKm, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
     planes: MapPlane[];
+    /** the place at 0, 0 km */
     centre: Site;
-    /** half-height that holds every plane, km: the view while the user has not zoomed */
-    halfKm: number;
-    /** the listener sits at the centre */
-    here: boolean;
+    /** holds every plane: the view while the user has not zoomed */
+    fit: MapView;
+    /** the listener, for the dot and the distance rings; null when not known or far from every plane */
+    site: Site | null;
     /** where aircraft have been, an SVG path in km per address */
     trails?: Record<string, string>;
     /** where aircraft have been, coloured by height and fading with age; takes the place of `trails` */
@@ -37,7 +39,7 @@
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, halfKm: fitKm, here, trails = {}, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], link = null, pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, trails = {}, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], link = null, pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -57,10 +59,12 @@
   // ---- zoom and pan, like a street map; null = the map frames its planes by itself ----
   const LIMITS: MapLimits = { nearestKm: 1.5, widestKm: MAP_STEPS_KM[MAP_STEPS_KM.length - 1] };
   let user = $state<MapView | null>(null);
-  let view = $derived(user ?? viewOf(fitKm));
+  let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
+  // a map taller than wide needs more height to hold the same width
+  let view = $derived(user ?? { x: fit.x, y: fit.y, halfKm: Math.min(LIMITS.widestKm, fit.halfKm / Math.min(1, aspect)) });
   const setView = (v: MapView) => (user = v);
   let halfKm = $derived(view.halfKm);
-  let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : 1));
+  let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
@@ -69,7 +73,7 @@
   const pick = (go: () => void) => {
     if (!g.dragged()) go();
   };
-  // the rings: the widest step that fits, and half of it (while the map frames itself, the frame's own edge)
+  // the rings: the widest step that fits, and half of it
   let rings = $derived.by(() => {
     const d = ringKm(halfKm);
     return [d / 2, d];
@@ -84,9 +88,9 @@
   // the picked plane's name first, then the nearest: what has no room goes without. Symbols, the ring distances and
   // the attribution are in the way; with `meet` the visible top right corner is half the box out from the middle
   let inWay = $derived.by((): { id: string; x: number; y: number; text: string; r?: number; fixed?: boolean }[] => {
-    const order = [...planes].sort((a, b) => Number(b.icao === selected) - Number(a.icao === selected) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    const order = [...planes].sort((a, b) => Number(b.icao === selected) - Number(a.icao === selected) || Math.hypot(a.x - view.x, a.y - view.y) - Math.hypot(b.x - view.x, b.y - view.y));
     const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: (a.big ? 6 : 4.5) + 1 }));
-    const ringLabels = here ? rings.map((d) => ({ id: `#${d}`, x: d * 0.71 + 2 * kmPerPx, y: -d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
+    const ringLabels = you ? rings.map((d) => ({ id: `#${d}`, x: you.x + d * 0.71 + 2 * kmPerPx, y: you.y - d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
     const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
     return [...ringLabels, ...corner, ...spots, ...names];
@@ -109,6 +113,24 @@
   // so the lines are drawn again only when the map has moved
   let lat = $derived(centre.lat);
   let lon = $derived(centre.lon);
+  let you = $derived.by(() => {
+    if (!site) return null;
+    const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
+    return { x, y };
+  });
+  // when the zero point moves, the user's view stays on its place
+  let was: Site | null = null;
+  $effect.pre(() => {
+    const now = { lat, lon };
+    const old = was;
+    was = now;
+    if (!old || (old.lat === now.lat && old.lon === now.lon)) return;
+    untrack(() => {
+      if (!user) return;
+      const [x, y] = toKm(now, old.lon, old.lat);
+      user = clampView({ x: user.x + x, y: user.y + y, halfKm: user.halfKm }, LIMITS);
+    });
+  });
   // wider than tall, like the repeater map's, so a wide panel has ground to its edges; the smallest ground the view fits in
   const GROUND_RATIO = 8 / 3;
   let need = $derived(Math.max(Math.abs(view.y) + halfKm, (Math.abs(view.x) + halfW) / GROUND_RATIO));
@@ -164,12 +186,12 @@
     <path d={paths.states} class="state" />
   {/if}
   {#if box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {taken} />{/if}
-  {#if here}
+  {#if you}
     {#each rings as d (d)}
-      <circle r={d} class="distance" />
-      <text x={d * 0.71 + 2 * kmPerPx} y={-d * 0.71 - 2 * kmPerPx} font-size={LABEL_PX * 0.9 * kmPerPx} class="distlabel">{d} km</text>
+      <circle cx={you.x} cy={you.y} r={d} class="distance" />
+      <text x={you.x + d * 0.71 + 2 * kmPerPx} y={you.y - d * 0.71 - 2 * kmPerPx} font-size={LABEL_PX * 0.9 * kmPerPx} class="distlabel">{d} km</text>
     {/each}
-    <circle r={SITE_PX * kmPerPx} class="site" />
+    <circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />
   {/if}
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, pieces] (icao)}
     <g class:dim={selected && icao !== selected}>

@@ -61,7 +61,7 @@
   import { numberNames, numberRows, numbersSummary } from './lib/numbers';
   import RepeaterMap from './components/RepeaterMap.svelte';
   import AircraftMap from './components/AircraftMap.svelte';
-  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, trailPath, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, pickedFirst, trackPath, type Trails } from './lib/adsb';
+  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, trailPath, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, trackPath, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
@@ -1214,8 +1214,14 @@
 
   let adsbOn = $derived(band?.decoder === 'adsb' || airWatching);
   let adsb = $derived(status?.adsb ?? null);
-  let planeRows = $derived(aircraftRows(adsb?.aircraft ?? [], iss?.site ?? null));
-  let planeMap = $derived(mapFrame(adsb?.aircraft ?? [], iss?.site ?? null));
+  let planeSite = $derived(nearSite(adsb?.aircraft ?? [], iss?.site ?? null));
+  let planeRows = $derived(aircraftRows(adsb?.aircraft ?? [], planeSite));
+  let planeZero: { lat: number; lon: number } | null = null;
+  let planeMap = $derived.by(() => {
+    const f = mapFrame(adsb?.aircraft ?? [], [], planeZero);
+    if (f) planeZero = f.centre;
+    return f;
+  });
   let adsbLine = $derived(adsbSummary(adsb));
   $effect(() => {
     api.setAdsb(adsbOn);
@@ -1252,7 +1258,7 @@
   let flightShown = $derived(flightDays(filterFlights(flightList, flightQuery), Date.now()));
   let flightPick = $state.raw<api.Flight | null>(null);
   let flightTrack = $state.raw<api.TrackPoint[]>([]);
-  let flightMap = $derived(flightPick && flightTrack.length ? mapFrame([], iss?.site ?? null, flightTrack) : null);
+  let flightMap = $derived(flightPick && flightTrack.length ? mapFrame([], flightTrack) : null);
   let flightPath = $derived(flightPick && flightMap ? { [flightPick.icao]: trackPath(flightTrack, flightMap.centre) } : {});
   function pickFlight(f: api.Flight) {
     if (flightPick && flightPick.icao === f.icao && flightPick.first_ms === f.first_ms) {
@@ -2427,8 +2433,8 @@
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}{#if planeMap}
                 <div class="mapbox">
-                  <AircraftMap planes={planeMap.planes} centre={planeMap.centre} halfKm={planeMap.halfKm} here={!!iss?.site} trails={trailPaths} selected={planePick} onpick={pickPlane} />
-                  <span class="maplabel">{iss?.site ? 'Arrows point along the track; faded: no position for 30 s' : 'Centred on the aircraft; set your location to see distances'}</span>
+                  <AircraftMap planes={planeMap.planes} centre={planeMap.centre} fit={planeMap.view} site={planeSite} trails={trailPaths} selected={planePick} onpick={pickPlane} />
+                  <span class="maplabel">{iss?.site ? 'Arrows point along the track; faded: no position for 30 s' : 'Set your location to see distances'}</span>
                 </div>
               {/if}{/snippet}
               {#snippet rows()}<div class="list" bind:this={planeList}>
@@ -2463,7 +2469,7 @@
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}{#if flightMap}
                 <div class="mapbox">
-                  <AircraftMap planes={[]} centre={flightMap.centre} halfKm={flightMap.halfKm} here={!!iss?.site} trails={flightPath} selected={flightPick?.icao ?? null} />
+                  <AircraftMap planes={[]} centre={flightMap.centre} fit={flightMap.view} site={iss?.site ?? null} trails={flightPath} selected={flightPick?.icao ?? null} />
                   <span class="maplabel">{flightPick ? flightName(flightPick) : ''}: where it was heard</span>
                 </div>
               {/if}{/snippet}
