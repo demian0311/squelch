@@ -160,6 +160,7 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "recordings" => out(radio::playback::list(&radio::record::dir())),
         "delete_recording" => crate::delete_recording(get(a, "file")?).and_then(out),
         "repeaters" => out(block_on(crate::repeaters(get(a, "location")?))),
+        "add_repeaters" => block_on(crate::add_repeaters(get(a, "name")?, get(a, "kml")?)).and_then(out),
         "repeaters_map" => out(block_on(crate::repeaters_map(get(a, "location")?))),
         "fm_stations" => out(crate::fm_stations(get(a, "location")?)),
         "am_stations" => out(crate::am_stations(get(a, "location")?)),

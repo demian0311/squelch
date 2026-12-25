@@ -43,6 +43,9 @@
 - Owner, 2026-12-22: the listener may be on land, so the guess reads "You may be on", and "I'm on land" stops it. It must be reversible and not remembered long: "I'm on a ship" undoes it, it is in memory only, and it runs out after `ANSWER_MS`.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium, real log replayed: the guess, "I'm on land", "I'm on a ship" and the guess back. The 6-hour end is not tested.
 - Owner, 2026-12-23: "My ship" settles the guess (`ownShip`, #106): the box becomes a yellow first row, "Your ship"; the undo, "Not my ship", is in its card. In memory only.
+- Owner, 2026-12-25: any listed ship can be made yours: "My ship" is in its card (#122). It replaces an earlier pick and ends "I'm on land" (`setMine`).
+- The card's own-ship line is at its top and is scrolled into view on a pick: at the bottom it was under the fold.
+- Seen 2026-12-25 in the simulator through `squelch serve` in headless Chromium: "My ship" from the card while "On land", a second ship picked, "Not my ship". Not seen on the real dongle.
 - "My ship" stays on the map and in the list as last heard for `PLACE_MS` after its last position (`withMine`, `mineKept`; owner, 2026-12-25), though the engine drops it after `FORGET_MS`. A ship only guessed is not kept.
 - "My ship" is forgotten once it is too old to show and has been out of the engine's list for `MINE_GONE_MS` while Marine is open. Time away from Marine does not count.
 - Seen 2026-12-25 through `squelch serve` in headless Chromium, the drop and the clock made by the script: kept at 30 min, heard again, gone at 3 h. Not seen on the real dongle.

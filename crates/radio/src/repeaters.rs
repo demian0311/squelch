@@ -1,12 +1,13 @@
 //! Ham repeaters: the user's own file, made from RepeaterBook's Google Earth (KML) exports, plus Hearham's list (`hearham`).
 //! The `repeaters` example converts the KML; the UI names repeater outputs from the file.
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
+use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Repeater {
@@ -162,6 +163,96 @@ pub fn in_state<'a>(list: &'a [Repeater], state_id: &'a str) -> impl Iterator<It
 
 /// Two entries on one output frequency within this many km are taken to be one repeater: lists place them loosely.
 pub const SAME_KM: f64 = 40.0;
+
+const HEADER: &str = "# Your own repeaters, from RepeaterBook KML files added in Settings. They win over Hearham's list.
+# The data is RepeaterBook's: please do not publish this file.
+";
+
+fn fill(t: &mut Table, r: &Repeater) {
+    let mut set = |k: &str, v: toml_edit::Value| t[k] = toml_edit::value(v);
+    set("call", r.call.as_str().into());
+    set("city", r.city.as_str().into());
+    set("mhz", r.mhz.into());
+    set("shift", r.shift.as_str().into());
+    set("tone", r.tone.as_str().into());
+    set("lat", r.lat.into());
+    set("lon", r.lon.into());
+    set("modes", r.modes.iter().map(String::as_str).collect::<Array>().into());
+    set("id", r.id.as_str().into());
+}
+
+/// The repeaters file with a RepeaterBook KML export put in, and how many repeaters it brought. One already there is
+/// updated in place, keeping its comments and the modes other exports gave it; one now off the air goes.
+pub fn add_export(text: &str, name: &str, kml: &str) -> Result<(String, usize)> {
+    let old = toml::from_str::<Repeaters>(text).context("your repeaters file does not parse, so it was left alone")?.list;
+    let lists = parse_export(name, kml);
+    let gone: HashSet<String> = lists.iter().flat_map(|(_, l)| l).filter(|r| !r.on_air).map(|r| r.id.clone()).collect();
+    let new = merge(lists);
+    if new.is_empty() {
+        bail!("no repeaters in that file");
+    }
+    let mut doc: DocumentMut = text.parse()?;
+    let mut tables: Vec<Table> = doc.get("repeater").and_then(Item::as_array_of_tables).map(|a| a.iter().cloned().collect()).unwrap_or_default();
+    if tables.len() != old.len() {
+        bail!("your repeaters file is not written as [[repeater]] tables, so it was left alone");
+    }
+    // the same repeater, by its id or, in a file made another way, by its call and output
+    let key = |r: &Repeater| (r.call.clone(), (r.mhz * 1e3).round() as u64);
+    let by_id: HashMap<&str, usize> = old.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
+    let mut by_call: HashMap<_, Vec<usize>> = HashMap::new();
+    for (i, r) in old.iter().enumerate() {
+        by_call.entry(key(r)).or_default().push(i);
+    }
+    let twin = |r: &Repeater| by_call.get(&key(r))?.iter().copied().find(|&i| !old[i].id.starts_with(|c: char| c.is_ascii_digit()) && km_between((old[i].lat, old[i].lon), (r.lat, r.lon)) <= SAME_KM);
+    for r in &new {
+        match by_id.get(r.id.as_str()).copied().or_else(|| twin(r)) {
+            Some(i) => {
+                let mut r = r.clone();
+                r.modes.extend(old[i].modes.iter().filter(|m| !r.modes.contains(m)).cloned().collect::<Vec<_>>());
+                fill(&mut tables[i], &r);
+            }
+            None => {
+                let mut t = Table::new();
+                t.decor_mut().set_prefix("\n");
+                fill(&mut t, r);
+                tables.push(t);
+            }
+        }
+    }
+    // the comment heading the file sits on its first table, or at the end while there is none: it stays at the head
+    let head = match old.first() {
+        Some(_) => tables[0].decor().prefix().and_then(|p| p.as_str()).unwrap_or("").to_string(),
+        None => format!("{}\n", doc.trailing().as_str().unwrap_or("")),
+    };
+    if old.is_empty() {
+        doc.set_trailing("");
+    }
+    let mut out = ArrayOfTables::new();
+    for (i, mut t) in tables.into_iter().enumerate() {
+        if old.get(i).is_some_and(|r| gone.contains(&r.id)) {
+            continue;
+        }
+        if out.is_empty() {
+            t.decor_mut().set_prefix(head.as_str());
+        }
+        t.set_position(None);
+        out.push(t);
+    }
+    doc["repeater"] = Item::ArrayOfTables(out);
+    Ok((doc.to_string(), new.len()))
+}
+
+/// Puts a RepeaterBook KML export into the user's repeaters file; `shared` reads it from then on.
+pub fn add_file(name: &str, kml: &str) -> Result<usize> {
+    let path = Repeaters::path().context("no config directory")?;
+    let text = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => HEADER.to_string(),
+        t => t?,
+    };
+    let (new, n) = add_export(&text, name, kml)?;
+    crate::prefs::write_file(&path, &new)?;
+    Ok(n)
+}
 
 /// The user's own list, plus what only `extra` has.
 pub fn combine(mut own: Vec<Repeater>, extra: Vec<Repeater>) -> Vec<Repeater> {
@@ -358,6 +449,30 @@ mod tests {
         let r = combine(own, extra.clone());
         assert_eq!(r.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["08-185", "08-2", "08-3"]);
         assert_eq!(combine(vec![], extra).len(), 3);
+    }
+
+    #[test]
+    fn an_added_export_joins_the_file() {
+        let pm = |call, freq, air, id| placemark(call, "Denver", freq, air, id, -104.99, 39.74);
+        let (first, n) = add_export(HEADER, "Colorado All.kml", &[pm("K0ML", "147.04500+ 123.0", "Yes", 1), pm("W0X", "449.30000-", "Yes", 2), pm("W0Y", "145.25000-", "Yes", 3)].concat()).unwrap();
+        assert_eq!(n, 3);
+        assert!(first.starts_with(HEADER));
+        let mine = first.replace("[[repeater]]\ncall = \"W0X\"", "# the club's\n[[repeater]]\ncall = \"W0X\"") + "\n[[repeater]]\ncall = \"N0T\"\ncity = \"Denver\"\nmhz = 146.94\nshift = \"-\"\nlat = 39.7\nlon = -105.0\nid = \"CO-N0T-146.940\"\n";
+        // the DMR list tags W0X, an update changes K0ML's tone, W0Y left the air, N0T was made by hand from a CSV
+        let (text, _) = add_export(&mine, "Colorado DMR.kml", &pm("W0X", "449.30000-", "Yes", 2)).unwrap();
+        let (text, n) = add_export(&text, "Colorado All.kml", &[pm("K0ML", "147.04500+ 88.5", "Yes", 1), pm("W0X", "449.30000-", "Yes", 2), pm("W0Y", "145.25000-", "No", 3), pm("N0T", "146.94000- 103.5", "Yes", 4)].concat()).unwrap();
+        assert_eq!(n, 3);
+        assert!(text.starts_with(HEADER) && text.contains("# the club's\n[[repeater]]\ncall = \"W0X\""), "{text}");
+        let mut r = toml::from_str::<Repeaters>(&text).unwrap().list;
+        r.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(r.iter().map(|r| (r.id.as_str(), r.tone.as_str(), r.modes.len())).collect::<Vec<_>>(), [("08-1", "88.5", 0), ("08-2", "", 1), ("08-4", "103.5", 0)]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_an_export_changes_nothing() {
+        assert!(add_export(HEADER, "x.kml", "<gpx><wpt lat='1' lon='2'/></gpx>").is_err());
+        let one = placemark("K0ML", "Northglenn", "147.04500+", "Yes", 185, -104.987, 39.8856);
+        assert!(add_export("[[repeater]\n", "x.kml", &one).unwrap_err().to_string().contains("left alone"));
     }
 
     #[test]
