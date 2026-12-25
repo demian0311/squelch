@@ -104,9 +104,9 @@
 - Checked against the astronomy-engine library at 400 places and times, 2026-12-25: the moon within 0.4 degrees, the sun within 0.01.
 - `lightAt` (from `sunAt` in `lib/sun.ts`) is asked for the map's centre once a minute, not per status. A sun near the horizon casts a fainter shadow.
 - AIS sends no height. `TALL` guesses it by kind as a share of the drawn length; it is for the shadow only, never shown as a number. `MOST_STRETCH` caps the length.
-- A ship's shadow is one path: the hull and each block on it swept away from the sun, all wound the same way so overlaps fill as one. No blur and no group opacity (page cost).
+- A ship's shadow is one path: the hull and each block on it swept away from the sun, all wound the same way so overlaps fill as one. No blur (page cost).
 - It is made in the ship's own frame and turned with the hull, so a turned map needs nothing more. All shadows lie in one group under every ship.
-- `--map-shadow` is see-through and stronger by night, where the water is already dark.
+- Owner, 2026-12-25: "a shadow is a shadow", so two that overlap are no darker. The shapes are solid `--map-shadow` and their one group is made faint (`--map-shadow-depth` times the light's strength); never put the opacity on each shape.
 - Seen 2026-12-25 on a test page with the real map components and made-up planes and ships, headless Chromium: afternoon light, morning dark, night, a picked plane, a turned ships map; the same day by moonlight, light and dark. Not seen: the running app, real signals, WKWebView or WebKitGTK.
 
 ## Map ground (2026-12-22, issue "Ships in port are drawn on land and in one pile" (#98))

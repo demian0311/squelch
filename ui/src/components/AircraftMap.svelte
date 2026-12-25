@@ -234,8 +234,8 @@
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
   {/each}
-  <!-- under every plane, so none darkens its neighbour -->
-  <g class="shadows" fill-opacity={skylight?.strength}>
+  <!-- under every plane; solid shapes made faint as one layer, so two that overlap are no darker -->
+  <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
       <g transform="translate({x} {y})" class:stale={p.stale} class:dim={selected && p.icao !== selected}>
         {#if p.heading !== null}
@@ -400,6 +400,7 @@
   }
   .shadows {
     fill: var(--map-shadow);
+    opacity: calc(var(--map-shadow-depth) * var(--light, 0));
     pointer-events: none;
   }
   .plane {

@@ -184,9 +184,10 @@ export function seaName(t: Theme, water: string): string {
   return c;
 }
 
-/** The shadow of a plane or a ship, see-through (#125). Night water is dark already, so there it is nearly black and
- * a little stronger. Faint on purpose: at twice this the shadows crowded the planes (owner, 2026-12-25). */
-export const shadowColour = (t: Theme): string => (t.mode === 'light' ? `${t.bright_foreground}3d` : `${mix(t.darker_background, '#000000', 0.6)}52`);
+/** The shadow of a plane or a ship and how much of the map it hides (#125). Night water is dark already, so there it is nearly
+ * black and a little stronger. Faint on purpose: at twice this the shadows crowded the planes (owner, 2026-12-25). */
+export const mapShadow = (t: Theme): { colour: string; depth: number } =>
+  t.mode === 'light' ? { colour: t.bright_foreground, depth: 0.24 } : { colour: mix(t.darker_background, '#000000', 0.6), depth: 0.32 };
 
 /** The colour of a band group; groups from a user's bands file take spare colours in order. */
 export function groupHue(t: Theme, groupId: string | undefined, groupIds: string[]): string {
@@ -262,7 +263,8 @@ export function apply(t: Theme) {
     '--map-pier': chart.pier,
     '--map-rain': rainColour(t),
     '--map-sea': seaName(t, chart.water),
-    '--map-shadow': shadowColour(t),
+    '--map-shadow': mapShadow(t).colour,
+    '--map-shadow-depth': String(mapShadow(t).depth),
   };
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val);
   r.setProperty('color-scheme', t.mode === 'light' ? 'light' : 'dark');

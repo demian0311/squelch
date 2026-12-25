@@ -324,8 +324,8 @@
     {@const at = spot(site.lon, site.lat)}
     <circle cx={at.x} cy={at.y} r={3 * kmPerPx} class="site" />
   {/if}
-  <!-- under every ship, so none darkens its neighbour -->
-  <g class="shadows" fill-opacity={skylight?.strength}>
+  <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
+  <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
       <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:old={isOld(d.s)} class:dim={picked !== null && d.s.mmsi !== picked} />
     {/each}
@@ -469,6 +469,7 @@
   }
   .shadows {
     fill: var(--map-shadow);
+    opacity: calc(var(--map-shadow-depth) * var(--light, 0));
     pointer-events: none;
   }
   .ship {
