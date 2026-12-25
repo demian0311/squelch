@@ -134,7 +134,7 @@ const GREY = 0.1;
 /** The night and day chart of the Ships and world maps: green land in blue water with a brighter or darker shoreline (#111).
  * Only the hue comes from the theme. Mixing its colours together turned the land grey, so how strong and how light each part is
  * is fixed here. By night the land stays dark enough that what is drawn on the map is the brightest thing there (#101). */
-export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string } {
+export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string; pier: string } {
   const light = t.mode === 'light';
   const own = light ? LIGHT : DARK;
   const hue = (a: 'green' | 'blue', b: 'yellow' | 'green' | 'magenta', k: number) => {
@@ -150,7 +150,9 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   const sea = () => fromHsl(b, light ? 0.67 : 0.47, deep);
   while (contrast(land, sea()) < LAND_CONTRAST && deep > 0.02) deep -= 0.01;
   const shore = light ? fromHsl(g, 0.28, 0.56) : fromHsl(g, 0.52, 0.77);
-  return { water: sea(), land, shore, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
+  // by day the shoreline is about as bright as the water, and a thin pier in it is lost
+  const pier = light ? land : shore;
+  return { water: sea(), land, shore, pier, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
@@ -231,6 +233,7 @@ export function apply(t: Theme) {
     '--map-land': chart.land,
     '--map-shore': chart.shore,
     '--map-road': chart.road,
+    '--map-pier': chart.pier,
     '--map-sea': seaName(t, chart.water),
   };
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val);

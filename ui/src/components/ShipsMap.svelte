@@ -364,7 +364,7 @@
     vector-effect: non-scaling-stroke;
   }
   .pier {
-    fill: var(--map-shore);
+    fill: var(--map-pier);
   }
   .note {
     position: absolute;

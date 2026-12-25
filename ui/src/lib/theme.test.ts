@@ -59,6 +59,7 @@ describe('chartColours', () => {
     for (const x of themes) {
       const c = chartColours(x);
       expect(contrast(c.land, c.water)).toBeGreaterThanOrEqual(LAND_CONTRAST);
+      expect(contrast(c.pier, c.water)).toBeGreaterThanOrEqual(LAND_CONTRAST);
     }
   });
   it('draws green land in blue water, also from a theme with no hue', () => {

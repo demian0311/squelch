@@ -89,6 +89,7 @@
 - The file is `data/harbours.json`, read from the main branch on GitHub, so a push updates it. A new layout needs a new file name. It is kept as `harbours.json` in the state folder.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: Download (547 KB on the wire), Remove, the error with the network blocked, then a restart with the network blocked and the real log replayed on the downloaded Port Canaveral.
 - `ui/scripts/harbours.py` writes it from OpenStreetMap through Overpass, ODbL. To add a port, add it to `PORTS` there and run the script for it; the others stay. Each is a box `HALF_KM` each way. Ports in `PORTS` but not in the file got no answer yet.
+- Piers are `--map-pier`: the land colour by day, because the green shoreline is as bright as the water and hid thin piers (#111); the shoreline colour by night. Seen 2026-12-25 on a test page with the real map (Nassau, Port Canaveral, St Thomas, a rough coast), headless Chromium, light and dark; not with OpenFreeMap tiles.
 - Colours: the night chart in `ui.md` (#101). The shoreline (`.shore`) is drawn under the water so only its land side shows, and cut at each box (`.cut`); a thin stroke on `.water` hides the hairline where two boxes meet.
 - Ships stand out from land (#101, 2026-12-22): never shorter than `LEAST_PX`, fills lightened towards `--fg-bright` (`hullFill`), a thick dark edge.
 - Regional files (`--pbf`) are the way round a busy Overpass; an island can be in two (St Maarten), so give them in one run. Look at every new port drawn: a missing half shows as open sea.
