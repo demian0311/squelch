@@ -6,6 +6,7 @@
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
+  import MapHere from './MapHere.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
@@ -21,9 +22,7 @@
     fit: MapView;
     /** the listener, for the dot and the distance rings; null when not known or far from every plane */
     site: Site | null;
-    /** where aircraft have been, an SVG path in km per address */
-    trails?: Record<string, string>;
-    /** where aircraft have been, coloured by height and fading with age; takes the place of `trails` */
+    /** where aircraft have been, coloured by height and fading with age */
     tracks?: Record<string, TrailPiece[]>;
     selected?: string | null;
     onpick?: (icao: string) => void;
@@ -37,7 +36,7 @@
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, fit, site, trails = {}, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -66,6 +65,7 @@
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
+  let hereAt = $state<ReturnType<typeof MapHere>>();
   const g = mapGestures({ view: () => view, kmPerPx: () => kmPerPx, svg: () => svg, limits: () => LIMITS, onView: setView, onDragging: (d) => (dragging = d) });
   // the click that ends a drag picks nothing
   const pick = (go: () => void) => {
@@ -161,7 +161,7 @@
   onpointerup={g.onpointerup}
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
-  onclick={(e) => pick(() => { if (!(e.target as Element).closest('.plane')) onclear?.(); })}
+  onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.toggle(g.kmAt(e)); })}
 >
   <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills />
   {#if paths}
@@ -185,10 +185,6 @@
       {/each}
     </g>
   {/each}
-  {#each Object.entries(trails) as [icao, d] (icao)}
-    <path {d} class="casing" />
-    <path {d} class="trail" class:picked={icao === selected} />
-  {/each}
   {#each pins as p (`${p.x},${p.y}`)}
     <circle cx={p.x} cy={p.y} r={4 * kmPerPx} class="pin" />
   {/each}
@@ -196,7 +192,7 @@
     {@const l = labels.get(`@${a.id}`)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="airport" class:hit={a.hit} class:busy={a.busy} class:big={a.big} class:clickable={!!onairport} onclick={(e) => { e.stopPropagation(); pick(() => onairport?.(a.id)); }}>
-      <title>{a.name}{a.busy ? ': someone is talking on one of its channels' : ''}. Click to hear it</title>
+      <title>{a.name}{a.busy ? ': someone is talking on one of its channels' : ''}{onairport ? '. Click to hear it' : ''}</title>
       {#if a.busy}<circle cx={a.x} cy={a.y} r={(a.big ? 11 : 9) * kmPerPx} class="blip" />{/if}
       <!-- a ring crossed by a runway, the way aviation charts draw an airport -->
       <g transform="translate({a.x} {a.y}) scale({(a.big ? 6 : 4.5) * kmPerPx})">
@@ -226,6 +222,7 @@
     </g>
   {/each}
 </svg>
+<MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
 
@@ -355,18 +352,6 @@
   }
   .track.picked {
     stroke-width: 2.5;
-  }
-  .trail {
-    fill: none;
-    stroke: var(--accent);
-    stroke-opacity: 0.8;
-    stroke-width: 1.4;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-  }
-  .trail.picked {
-    stroke-opacity: 1;
-    stroke-width: 2;
   }
   .plane {
     cursor: pointer;

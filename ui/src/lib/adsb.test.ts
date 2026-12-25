@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, trackPath, trailPath } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -119,9 +119,8 @@ describe('logged flights and trails', () => {
     expect(extendTrails(one, [], 1000 + TRAIL_KEEP_MS + 1)).toEqual({});
   });
   it('lifts the pen over a long gap', () => {
-    const d = trackPath([{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 25.71, lo: -80.2 }, { t: 2, la: 27, lo: -80.2 }], { lat: 25.7, lon: -80.2 });
-    expect(d.match(/M/g)?.length).toBe(2);
-    expect(d.match(/L/g)?.length).toBe(1);
+    const d = trailPieces([{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 25.71, lo: -80.2 }, { t: 2, la: 27, lo: -80.2 }, { t: 3, la: 27.01, lo: -80.2 }], { lat: 25.7, lon: -80.2 }, 3);
+    expect(d.map((p) => p.d.match(/L/g)?.length)).toEqual([1, 1]);
   });
   it('flags emergencies, by state or by squawk', () => {
     expect(isAlarm(plane({ emergency: 'Minimum fuel' }))).toBe(true);
@@ -148,23 +147,6 @@ describe('logged flights and trails', () => {
   it('holds a logged track in the frame', () => {
     const f = mapFrame([], [{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 27, lo: -80.2 }])!;
     expect(f.view.halfKm).toBe(100);
-  });
-});
-
-describe('trailPath', () => {
-  const pts = [{ t: 0, la: 25, lo: -80 }, { t: 1, la: 25.1, lo: -80.1 }];
-  it('draws what trackPath draws', () => {
-    expect(trailPath(pts, { lat: 25, lon: -80 })).toBe(trackPath(pts, { lat: 25, lon: -80 }));
-  });
-  it('redraws when the map centre moves', () => {
-    const a = trailPath(pts, { lat: 25, lon: -80 });
-    expect(trailPath(pts, { lat: 26, lon: -80 })).not.toBe(a);
-  });
-  it('redraws a new track and keeps the old one', () => {
-    const a = trailPath(pts, { lat: 25, lon: -80 });
-    const longer = [...pts, { t: 2, la: 25.2, lo: -80.2 }];
-    expect(trailPath(longer, { lat: 25, lon: -80 })).not.toBe(a);
-    expect(trailPath(pts, { lat: 25, lon: -80 })).toBe(a);
   });
 });
 

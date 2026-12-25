@@ -1,5 +1,6 @@
 // The Airplanes screen's logic: one plane, with what is known about it from each source, in plain words.
 import type { AcarsMessage, Aircraft, Airport, AirportChannel, BandPlan } from './api';
+import { toKm } from './terrain';
 import { acarsPosition, labelName } from './acars';
 import airlines from './airlines.json';
 import { kmBetween } from './repeaters';
@@ -277,6 +278,18 @@ export function antennaSay(t: Talk): string {
 export function airportsFor(airports: Airport[], halfKm: number): Airport[] {
   const sizes = halfKm <= 60 ? 'LMS' : halfKm <= 150 ? 'LM' : 'L';
   return airports.filter((a) => sizes.includes(a.size));
+}
+
+export interface AirportPin { id: string; label: string; name: string; x: number; y: number; big: boolean; hit: boolean; busy?: boolean }
+/** The airports to draw on a map with this middle and view, in km from `centre`. */
+export function airportPins(airports: Airport[], centre: { lat: number; lon: number }, view: { x: number; y: number; halfKm: number }): AirportPin[] {
+  const reach = view.halfKm * 2;
+  return airportsFor(airports, view.halfKm)
+    .map((a) => {
+      const [x, y] = toKm(centre, a.lon, a.lat);
+      return { id: a.ident, label: airportLabel(a), name: a.name, x, y, big: a.size === 'L', hit: false };
+    })
+    .filter((p) => Math.abs(p.x - view.x) < reach && Math.abs(p.y - view.y) < reach);
 }
 
 /** "St. Louis → Fort Lauderdale" with the airports' cities, or their codes when unknown. */

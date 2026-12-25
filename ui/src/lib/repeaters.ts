@@ -2,6 +2,9 @@
 import type { Band, Repeater } from './api';
 import { clampView as clampMapView, viewOf, zoomView as zoomMapView, type MapLimits, type MapView } from './mapview';
 
+/** How to make a repeater list: the steps, a prompt for an AI and the file's format. */
+export const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
+
 /**
  * Typical reach per band, in km. The RepeaterBook export has no power or antenna height,
  * so one figure per band stands in; a mountaintop site reaches much further.

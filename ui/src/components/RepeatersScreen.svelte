@@ -2,6 +2,8 @@
   // The Repeaters screen: who is talking near you, FM or DMR, and one click to listen. No sentence says
   // what goes on: the ruler shows where the capture sits, the row's place says whether it is heard, the
   // glyph and the level bar say what it carries, and the open row holds the squelch mark and the facts.
+  import { openLink } from '../lib/api';
+  import { REPEATER_HELP } from '../lib/repeaters';
   import MapSplit from './MapSplit.svelte';
   import MiniWaterfall from './MiniWaterfall.svelte';
   import type { Snippet } from 'svelte';
@@ -143,7 +145,7 @@
           {#if farOpen}{#each far as r (r.p.id)}{@render row(r)}{/each}{/if}
         {/if}
         {#if !rows.length}
-          <p class="empty">No repeater this radio can play is listed near you on this band.</p>
+          <p class="empty">No repeater this radio can play is listed near you on this band. <button class="getlist" onclick={() => openLink(REPEATER_HELP)}>Add a repeater list</button></p>
         {/if}
       </div>
       {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} onOpen={onSeeRadio} />{/if}
@@ -490,6 +492,15 @@
     font-size: 12px;
     text-align: left;
     cursor: pointer;
+  }
+  .getlist {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+  }
+  .getlist:hover {
+    text-decoration: underline;
   }
   .empty {
     color: var(--fg-dim);

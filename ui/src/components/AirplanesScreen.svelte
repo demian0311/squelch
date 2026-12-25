@@ -15,7 +15,7 @@
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
-  import { antennaSay, airportLabel, airportsFor, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
+  import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -61,6 +61,9 @@
   let moreOpen = $state(false);
   // while listening the map is what it was when the radio left: nothing here is passed off as live
   let frozen = $state<Aircraft[]>([]);
+  let frozenAt = $state(0);
+  const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const agoShort = (at: number, now: number) => (now - at < 60_000 ? 'just now' : `${Math.round((now - at) / 60_000)} min`);
   // after listening, the planes from before stay until heard again or `CARRY_MS` passes, so the screen is as it was
   const CARRY_MS = 120_000;
   let carried = $state<Aircraft[]>([]);
@@ -72,7 +75,10 @@
       setTimeout(() => (carried = []), CARRY_MS);
     }
     wasListening = on;
-    if (!on) frozen = live;
+    if (!on) {
+      frozen = live;
+      frozenAt = Date.now();
+    }
   });
   let carriedIds = $derived(new Set(carried.filter((c) => !live.some((a) => a.icao === c.icao)).map((c) => c.icao)));
   // a plane heard again starts with no name until it says it; what it said before fills the gap
@@ -95,7 +101,7 @@
     if (planeKinds.saved && icaos) planeKinds.ask(icaos.split(' '));
   });
   let looks = $derived(new Map<string, Look>(list.map((a) => [a.icao, lookOf(a, planeKinds.known[a.icao])])));
-  // the strip's "last call N s ago" ticks while listening
+  // "the last N s ago" ticks while listening
   let nowMs = $state(Date.now());
   $effect(() => {
     if (!listening) return;
@@ -253,16 +259,8 @@
   });
   let mapAirports = $derived.by(() => {
     if (!frame) return [];
-    const c = frame.centre;
-    const { x: vx, y: vy, halfKm } = frame.view;
-    const reach = halfKm * 2;
-    return airportsFor(airports, halfKm)
-      .map((a) => {
-        const [x, y] = toKm(c, a.lon, a.lat);
-        const busy = channelRows(a, capture, signals, {}).some((r) => r.busy);
-        return { id: a.ident, label: airportLabel(a), name: a.name, x, y, big: a.size === 'L', hit: talk?.airport.ident === a.ident || listening?.airport.ident === a.ident, busy };
-      })
-      .filter((a) => Math.abs(a.x - vx) < reach && Math.abs(a.y - vy) < reach);
+    const lit = new Set(airports.filter((a) => channelRows(a, capture, signals, {}).some((r) => r.busy)).map((a) => a.ident));
+    return airportPins(airports, frame.centre, frame.view).map((p) => ({ ...p, hit: talk?.airport.ident === p.id || listening?.airport.ident === p.id, busy: lit.has(p.id) }));
   });
   let mapPins = $derived(frame ? pins.map((p) => { const [x, y] = toKm(frame!.centre, p.lon, p.lat); return { x, y }; }) : []);
   let selected = $derived(flight?.icao ?? pickId);
@@ -277,35 +275,42 @@
   </span>
 {/snippet}
 
-{#snippet chips(a: Airport)}
-  <!-- the airport's channels: a light while a carrier is on one, the calls counted since the band opened -->
-  <div class="chips">
-    {#each channelRows(a, capture, signals, callLog) as r (r.channel.mhz)}
-      {@const on = listening?.channel.mhz === r.channel.mhz}
-      <button class="chip" class:busy={r.busy} class:on={on} class:far={!r.inReach} onclick={() => onListen({ airport: a, channel: r.channel, name: `${r.word === 'traffic channel' ? r.word : `${a.name} ${r.word}`}`, why: 'You picked it' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
-        <i></i>{r.word} <span class="fig">{r.channel.mhz.toFixed(r.channel.mhz * 1000 % 10 ? 3 : 2)}</span>{#if r.calls}<small>{r.calls}</small>{/if}
+{#snippet now(t: Talk, word: string)}
+  <!-- what plays, what was heard on it, and the way out: the same row in an airport's card and a plane's -->
+  <div class="now">
+    <button class="play" class:on={playing} onclick={onStopListening} aria-label="Stop listening" title="Stop listening: the planes come back"><Icon name="stop" size={16} /></button>
+    <div class="said" title={t.why}>
+      <b>{t.follow && !hearing.talking ? 'Waiting for a call' : word}</b>
+      <span class="dim">{hearingSay(hearing, nowMs)}</span>
+    </div>
+    <button class="rec" class:on={recLit} onclick={onRecord} aria-label={recording ? 'Stop recording' : 'Record'} title={recording ? 'Stop recording' : 'Record what you hear to a file'}><Icon name="record" size={16} /></button>
+  </div>
+{/snippet}
+
+{#snippet board(a: Airport)}
+  <!-- the airport's channels: a light while a carrier is on one, and when it was last heard -->
+  {@const rs = channelRows(a, capture, signals, callLog)}
+  {@const mine = listening?.airport.ident === a.ident ? listening : null}
+  <div class="board">
+    {#if mine}
+      {@render now(mine, rs.find((r) => r.channel.mhz === mine.channel.mhz)?.word ?? mine.name)}
+    {:else}
+      <div class="now">
+        <button class="play" onclick={() => onListenAirport(a)} aria-label="Listen" title="Play whichever of its channels is busy"><Icon name="play" size={16} /></button>
+        <div class="said"><b>{a.size === 'C' ? 'Hear the centre site' : 'Hear the airport'}</b></div>
+      </div>
+    {/if}
+    {#each rs as r (r.channel.mhz)}
+      <button class="chan" class:busy={r.busy} class:on={mine?.channel.mhz === r.channel.mhz && (!mine.follow || hearing.talking)} class:far={!r.inReach} onclick={() => onListen({ airport: a, channel: r.channel, name: `${r.word === 'traffic channel' ? r.word : `${a.name} ${r.word}`}`, why: 'You picked it' })} title={r.inReach ? (r.busy ? 'Someone is on it now' : r.calls ? `${r.calls} ${r.calls === 1 ? 'call' : 'calls'} heard` : 'Quiet now') : 'Out of the radio\'s reach where it sits; click to move there'}>
+        <i></i><span>{r.word}</span><span class="fig">{r.channel.mhz.toFixed(3)}</span><span class="fig dim ago">{r.busy ? 'now' : r.lastAt ? agoShort(r.lastAt, nowMs) : ''}</span>
       </button>
     {/each}
-    {#if !listening?.follow || listening.airport.ident !== a.ident}
-      <button class="chip hear" onclick={() => onListenAirport(a)} title="Play whichever of its channels is busy">{a.size === 'C' ? 'Hear the centre site' : 'Hear the airport'}</button>
-    {/if}
+    {#if mine && !mine.follow}<button class="linkish all" onclick={() => onListenAirport(a)} title="Play whichever of its channels is busy">{a.size === 'C' ? 'Hear the centre site' : 'Hear the airport'}</button>{/if}
   </div>
 {/snippet}
 
 {#snippet mapCell()}
     <div class="map" class:paused={!!listening}>
-      {#if listening}
-        <!-- the listening strip: who, why, what has been heard, and the one way out -->
-        <div class="strip">
-          <i class="level" class:on={hearing.talking}></i>
-          <div class="what">
-            <b><Icon name="headphones" size={16} /> Listening to {listening.name} <span class="fig dim">{listening.channel.mhz.toFixed(3)} MHz</span></b>
-            <span>{listening.why}. {listening.follow ? '' : 'Every plane on this channel, not only that one. '}{hearingSay(hearing, nowMs)}.</span>
-            {#if listening.follow}{@render chips(listening.airport)}{/if}
-          </div>
-          <button class="stop" onclick={onStopListening}><Icon name="stop" size={16} /> Stop listening</button>
-        </div>
-      {/if}
       <div class="mapbody">
       {#if frame}
         <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
@@ -320,7 +325,7 @@
         {/if}
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
         {#if flight}<span>Path of {friendlyCallsign(flightName(flight))}</span>{/if}
-        {#if listening}<span>Map paused while you listen: the radio can only do one thing at a time</span>{/if}
+        {#if listening}<span title="The radio can only do one thing at a time">Planes as of {timeOfDay(frozenAt)}</span>{/if}
         {#if !site}<button class="linkish" onclick={onSettings}>Set your location to see distances</button>{/if}
       </div>
       </div>
@@ -346,7 +351,7 @@
               </button>
               <div class="card">
                 {#if pickedAirport.channels.length}
-                  {@render chips(pickedAirport)}
+                  {@render board(pickedAirport)}
                 {:else}
                   <span class="dim">No channels listed for this airport</span>
                 {/if}
@@ -398,18 +403,13 @@
               {#if isAlarm(a)}<p class="alarm">{a.emergency ?? 'Alert from this plane'}</p>{/if}
               <!-- the foot line: the channel (a guess, as loud as a link), the messages, and the rest folded under "More" -->
               <div class="foot">
-                {#if listening || talk}
-                  {@const t = (listening ?? talk)!}
-                  <span class="ch">
-                    <button class="play" class:on={!!listening && playing} onclick={() => { if (listening) onStopListening(); else { frozen = live; onListen(t); } }} aria-label={listening ? 'Stop listening' : 'Listen'} title={listening ? 'Stop listening: the map comes back.' : `Listen. A guess: ${t.why.toLowerCase()}; planes do not say who they talk to.`}>
-                      <Icon name={listening && playing ? 'stop' : 'play'} size={16} />
-                    </button>
-                    {listening ? 'Listening to' : 'Probably talking to'} {t.name}{listening ? '' : antennaSay(t)} <span class="fig dim">{t.channel.mhz.toFixed(3)}</span>
-                  </span>
-                  {#if listening}
-                    <button class="rec" class:on={recLit} onclick={onRecord} aria-label={recording ? 'Stop recording' : 'Record'} title={recording ? 'Stop recording' : 'Record what you hear to a file'}>
-                      <Icon name="record" size={16} />
-                    </button>
+                {#if talk}
+                  {#if listening?.airport.ident !== talk.airport.ident}
+                    {@const t = talk}
+                    <span class="ch">
+                      <button class="play" onclick={() => onListen(t)} aria-label="Listen" title="Listen. A guess: {t.why.toLowerCase()}; planes do not say who they talk to."><Icon name="play" size={16} /></button>
+                      Probably talking to {t.name} <span class="fig dim">{t.channel.mhz.toFixed(3)}</span>
+                    </span>
                   {/if}
                 {:else}
                   <span class="dim" title={(a.alt_ft ?? 0) > 18000 ? 'Planes this high talk to a centre, and no centre site is within reach of here' : 'No channel known for here'}><Icon name="tower" size={13} />no channel known</span>
@@ -421,7 +421,7 @@
                 {/if}
                 <button class="fold more" class:on={moreOpen} onclick={() => (moreOpen = !moreOpen)}>More<Icon name={moreOpen ? 'chevronDown' : 'chevronRight'} size={16} /></button>
               </div>
-              {#if talk}{@render chips(talk.airport)}{/if}
+              {#if talk && listening?.airport.ident === talk.airport.ident}{@render board(talk.airport)}{/if}
               {#if msgsOpen && itsMessages.length}
               <div class="sec">
                 {#each itsMessages as m (m.at_ms + ':' + m.id)}
@@ -456,7 +456,7 @@
               <span class="chev"><Icon name={placeOpen === n.a.ident ? 'chevronDown' : 'chevronRight'} size={16} /></span>
               <small class="dim">{n.km.toFixed(0)} km · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
             </button>
-            {#if placeOpen === n.a.ident}<div class="fold">{@render chips(n.a)}</div>{/if}
+            {#if placeOpen === n.a.ident}<div class="fold">{@render board(n.a)}</div>{/if}
           {:else}
             <p class="empty">{at ? `No airport with a channel within ${NEAR_LIST_KM} km.` : 'Set your location to list the airports near you.'}</p>
           {/each}
@@ -468,6 +468,7 @@
           </button>
           {#if everyOpen}
             <div class="fold">
+              {#if listening?.airport.ident === EVERY_AIRFIELD.ident}{@render now(listening, listening.name)}{/if}
               {#each COMMON_CHANNELS as s (s.name)}
                 <p class="sect">{s.name}</p>
                 <div class="tiles">
@@ -546,85 +547,79 @@
     flex: 1;
     min-height: 0;
   }
-  .map.paused :global(svg) {
-    opacity: 0.45;
+  /* only the planes are old while the radio is elsewhere */
+  .map.paused :global(.plane),
+  .map.paused :global(.track) {
+    opacity: 0.4;
   }
-  /* the listening strip sits across the top of the paused map: who, why, what was heard, Stop */
-  .strip {
+  .side:not(.watching) .row.drawn:not(.picked) {
+    opacity: 0.55;
+  }
+  .now {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 14px;
+    gap: 10px;
     align-items: center;
-    padding: 10px 14px;
-    background: color-mix(in srgb, var(--accent) 22%, var(--ground));
-    border-bottom: 1px solid var(--accent);
+    padding: 2px 0 6px;
   }
-  .strip .level {
-    width: 10px;
-    height: 36px;
-    border-radius: var(--r-sm);
-    background: var(--muted);
-  }
-  .strip .level.on {
-    background: var(--green);
-  }
-  .strip .what {
+  .now .said {
     display: grid;
-    gap: 2px;
     min-width: 0;
   }
-  .strip .what b {
-    display: flex;
-    flex-wrap: wrap;
+  .now .said .dim {
+    font-size: 12.5px;
+  }
+  .now .play {
+    width: 34px;
+    height: 34px;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chan {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto 56px;
+    gap: 9px;
     align-items: center;
-    gap: 6px;
-    font-size: 15px;
-  }
-  .strip .what span {
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    margin-top: 6px;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
-    border: 1px solid var(--muted);
+    padding: 4px 8px;
+    border: 0;
     border-radius: var(--r-sm);
-    background: var(--ground);
+    background: none;
     color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
+    font-size: 13px;
+    text-align: left;
   }
-  .chip i {
-    width: 7px;
-    height: 7px;
+  .chan span:first-of-type::first-letter {
+    text-transform: uppercase;
+  }
+  .chan:hover {
+    background: var(--panel);
+  }
+  .chan i {
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--muted);
   }
-  .chip.busy i {
+  .chan.busy i {
     background: var(--green);
   }
-  .chip.on {
-    border-color: var(--accent);
+  .chan.on {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    font-weight: 700;
   }
-  .chip.far {
+  .chan.far {
     opacity: 0.55;
   }
-  .chip small {
-    color: var(--fg-dim);
-    font-size: 11px;
+  .chan .ago {
+    text-align: right;
+    font-size: 12px;
+    font-weight: 500;
   }
-  .chip.hear {
-    border-color: var(--accent);
-    color: var(--accent);
+  .all {
+    justify-self: start;
+    margin: 4px 8px 0;
   }
   .lamp {
     display: inline-block;
@@ -686,26 +681,6 @@
   }
   .aircard .card {
     padding-top: 4px;
-  }
-  .strip .stop {
-    font: inherit;
-    font-weight: 600;
-    font-size: 13px;
-    color: var(--fg);
-    background: var(--ground);
-    border: 1px solid var(--muted);
-    border-radius: var(--r);
-    padding: 6px 12px;
-    min-height: 28px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-  .strip .stop:hover,
-  .strip .stop:focus-visible {
-    border-color: var(--accent);
-    outline: none;
   }
   .play,
   .rec {
@@ -967,10 +942,6 @@
     height: 28px;
     border: 1.5px solid var(--accent);
     color: var(--accent);
-  }
-  .foot .ch .play.on {
-    background: var(--accent);
-    color: var(--on);
   }
   .foot .rec {
     width: 28px;

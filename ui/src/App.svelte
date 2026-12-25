@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, setContext, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import * as api from './lib/api';
   import { inApp, keepRecording } from './lib/away';
@@ -53,7 +53,7 @@
   import { isDark } from './lib/sun';
   import { viewOf } from './lib/mapview';
   import MapSplit from './components/MapSplit.svelte';
-  import { AIR_TURNS, airportTalk, airportWindow, followChannel, hearingSay, oneAirplanes, type Hearing, type Talk } from './lib/airplanes';
+  import { AIR_TURNS, airportPins, airportTalk, airportWindow, followChannel, hearingSay, oneAirplanes, type Hearing, type Talk } from './lib/airplanes';
   import { awakeUntil, newId, nextWake, openWindows, reminders, when, withIds, type Slot, type Window } from './lib/schedule';
   import { bookingOf, earlyMinutes, followPasses, passWindow, recordSpan, slotWindow, toggleBooking, VOICE_MHZ } from './lib/passbook';
   import * as store from './lib/store';
@@ -62,13 +62,14 @@
   import { numberNames, numberRows, numbersSummary } from './lib/numbers';
   import RepeaterMap from './components/RepeaterMap.svelte';
   import AircraftMap from './components/AircraftMap.svelte';
-  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, trailPath, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, trackPath, type Trails } from './lib/adsb';
+  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
-  import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
+  import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, rememberHeard, repRows, scanChannels } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
   import Icon from './components/Icon.svelte';
+  import { IM_HERE, type ImHere } from './components/MapHere.svelte';
   import ChannelBoard from './components/ChannelBoard.svelte';
   import BoardActivity from './components/BoardActivity.svelte';
   import { HAM_BOARD_IDS, hamBoard } from './lib/hamboard';
@@ -1074,15 +1075,17 @@
     airHearing = { talking: false, calls: 0, lastAt: null };
     tuned = Math.round(t.channel.mhz * 1e6);
     mode = 'am';
+    // a view wider than the capture would win over the channel, and nothing would be heard
+    const wide = Math.min(span, rate * 0.9);
     if (t.follow) {
       // the view covers every channel the capture holds, so the radio can move between them without retuning the dongle
       const w = airportWindow(t.airport, rate * 0.45).map((c) => c.mhz * 1e6);
-      const pad = Math.max(50_000, (span - (Math.max(...w) - Math.min(...w))) / 2);
+      const pad = Math.max(50_000, (wide - (Math.max(...w) - Math.min(...w))) / 2);
       vs = Math.min(...w) - pad;
       ve = Math.max(...w) + pad;
     } else {
-      vs = tuned - span / 2;
-      ve = tuned + span / 2;
+      vs = tuned - wide / 2;
+      ve = tuned + wide / 2;
     }
     if (!playing) togglePlay();
   }
@@ -1184,6 +1187,16 @@
       shipAboard = own;
       if (home) setHeardLater(shipHeard(own, home.site, location));
     } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
+  });
+  // "I'm here" on a map: the saved location, unless your ship already says where you are
+  setContext<ImHere>(IM_HERE, {
+    get offered() {
+      return !shipAboard;
+    },
+    set(lat, lon) {
+      setHeard(null);
+      setLocation(`${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+    },
   });
   const setHeardLater = (h: Whereabouts | null) => untrack(() => setHeard(h));
   let nowMin = $derived(Math.floor(nowS / 60));
@@ -1300,12 +1313,8 @@
     const list = adsb?.aircraft;
     if (list) trails = extendTrails(untrack(() => trails), list, Date.now());
   });
-  let trailPaths = $derived.by(() => {
-    if (!planeMap) return {};
-    const c = planeMap.centre;
-    return Object.fromEntries(Object.entries(trails).map(([k, v]) => [k, trailPath(v, c)]));
-  });
   let planePick = $state<string | null>(null);
+  let planeTracks = $derived(planeMap ? tracksToDraw(trails, planeMap.planes, planePick, planeMap.centre, Date.now()) : {});
   let pickedPlane = $derived(planeRows.find((r) => r.a.icao === planePick)?.a ?? null);
   // messages from the same airframe, matched on the registration both carry
   let pickedMessages = $derived(pickedPlane?.registration ? acarsList.filter((m) => m.registration === pickedPlane?.registration).slice(0, 5) : []);
@@ -1324,7 +1333,7 @@
   let flightPick = $state.raw<api.Flight | null>(null);
   let flightTrack = $state.raw<api.TrackPoint[]>([]);
   let flightMap = $derived(flightPick && flightTrack.length ? mapFrame([], flightTrack) : null);
-  let flightPath = $derived(flightPick && flightMap ? { [flightPick.icao]: trackPath(flightTrack, flightMap.centre) } : {});
+  let flightPath = $derived(flightPick && flightMap ? { [flightPick.icao]: trailPiecesKept(flightTrack, flightMap.centre, Date.now(), Infinity) } : {});
   function pickFlight(f: api.Flight) {
     if (flightPick && flightPick.icao === f.icao && flightPick.first_ms === f.first_ms) {
       flightPick = null;
@@ -1842,9 +1851,24 @@
     const busiest = boardAct.rows.map((r) => ({ key: r.channel.name ?? r.channel.key, sum: r.cells.reduce<number>((a, v) => a + (v ?? 0), 0) })).sort((a, b) => b.sum - a.sum)[0];
     return `Last ${spanText(boardAct.spanMin)}${busiest?.sum ? ` · busiest: ${busiest.key}` : ' · nothing heard'}`;
   });
-  let chLive = $derived(chList.reduce((n, s) => n + s.channels.filter((c) => c.live).length, 0));
-  let chSummary = $derived(chLive ? `${chLive} on air` : 'Nothing on air right now');
   let panel = $derived(panelPick && panels.includes(panelPick) ? panelPick : (panels[0] ?? null));
+  let chLive = $derived(chList.reduce((n, s) => n + s.channels.filter((c) => c.live).length, 0));
+  let chOn = $derived(panel === 'board' ? boardLive.size : chLive);
+  let chSummary = $derived(chOn ? `${chOn} on air` : 'Nothing on air right now');
+  // the airports round whichever of the two panel maps shows
+  let panelAirports = $state.raw<Airport[]>([]);
+  let panelAirportsAt = '';
+  let panelMap = $derived(panel === 'aircraft' ? planeMap : panel === 'flights' ? flightMap : null);
+  $effect(() => {
+    if (!panelMap) return;
+    const { lat, lon } = panelMap.centre;
+    const key = `${lat.toFixed(0)},${lon.toFixed(0)}`;
+    if (key === panelAirportsAt) return;
+    panelAirportsAt = key;
+    // the small fields would fill a map this size
+    api.airportsNear(lat, lon).then((a) => (panelAirports = a.filter((x) => x.size !== 'S')));
+  });
+  let panelPins = $derived(panelMap ? airportPins(panelAirports, panelMap.centre, panelMap.view) : []);
   $effect(() => {
     if (panel !== 'flights') return;
     const load = () => api.airFlights(FLIGHT_LOG_DAYS).then((f) => (flightList = f));
@@ -1852,7 +1876,6 @@
     const t = setInterval(load, FLIGHT_REFRESH_MS);
     return () => clearInterval(t);
   });
-  const REPEATER_HELP = 'https://github.com/demian0311/squelch/blob/main/docs/repeaters.md';
   const PANEL_TITLE: Record<Exclude<PanelId, 'board'>, string> = { numbers: 'Number stations', cw: 'CW', ft8: 'FT8', activity: 'Activity', sondes: 'Weather balloons', acars: 'Aircraft messages', aircraft: 'Aircraft', flights: 'Flights log', stations: 'Stations', hd: 'Traffic and weather', p25: 'EMS', dmr: 'DMR', iss: 'Space station', repeaters: 'Repeaters', channels: 'Channels' };
   const panelTitle = (id: PanelId) => (id === 'board' ? (board?.title ?? 'Channels') : PANEL_TITLE[id]);
   let issHue = $derived(hues[plan.bands.find((b) => b.id === 'iss')?.group ?? ''] ?? hue);
@@ -2516,7 +2539,7 @@
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}{#if planeMap}
                 <div class="mapbox">
-                  <AircraftMap planes={planeMap.planes} centre={planeMap.centre} fit={planeMap.view} site={planeSite} trails={trailPaths} selected={planePick} onpick={pickPlane} />
+                  <AircraftMap planes={planeMap.planes} centre={planeMap.centre} fit={planeMap.view} site={planeSite} tracks={planeTracks} airports={panelPins} selected={planePick} onpick={pickPlane} />
                   <span class="maplabel">{planesFrom ? 'Arrows point along the track; faded: no position for 30 s' : 'Set your location to see distances'}</span>
                 </div>
               {/if}{/snippet}
@@ -2552,7 +2575,7 @@
             <MapSplit share={panelSplit} onShare={setPanelSplit} inset={10}>
               {#snippet map()}{#if flightMap}
                 <div class="mapbox">
-                  <AircraftMap planes={[]} centre={flightMap.centre} fit={flightMap.view} site={iss?.site ?? null} trails={flightPath} selected={flightPick?.icao ?? null} />
+                  <AircraftMap planes={[]} centre={flightMap.centre} fit={flightMap.view} site={iss?.site ?? null} tracks={flightPath} airports={panelPins} selected={flightPick?.icao ?? null} />
                   <span class="maplabel">{flightPick ? flightName(flightPick) : ''}: where it was heard</span>
                 </div>
               {/if}{/snippet}
@@ -3739,7 +3762,6 @@
     font-weight: 600;
     color: var(--pane, var(--hue));
   }
-  .item .dim,
   .getlist {
     padding: 0;
     border: 0;
@@ -3749,6 +3771,7 @@
   .getlist:hover {
     text-decoration: underline;
   }
+  .item .dim,
   .empty {
     font-size: 12px;
     color: var(--fg-dim);

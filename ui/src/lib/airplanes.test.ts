@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AcarsMessage, Aircraft, Airport, BandPlan } from './api';
 import { planeKind } from './adsb';
-import { antennaSay, airportLabel, airportShort, airportTalk, airportWindow, airportsFor, channelRows, EVERY_AIRFIELD, nearYou, countCalls, followChannel, hearingSay, lookupLinks, flightOf, friendlyCallsign, isFrom, messageReading, messageSender, messageTitle, oneAirplanes, placeLabels, positionsIn, routeIn, routeText, talkGuess } from './airplanes';
+import { airportPins, antennaSay, airportLabel, airportShort, airportTalk, airportWindow, airportsFor, channelRows, EVERY_AIRFIELD, nearYou, countCalls, followChannel, hearingSay, lookupLinks, flightOf, friendlyCallsign, isFrom, messageReading, messageSender, messageTitle, oneAirplanes, placeLabels, positionsIn, routeIn, routeText, talkGuess } from './airplanes';
 
 const plane = (o: Partial<Aircraft> = {}): Aircraft => ({ icao: 'A00001', callsign: null, alt_ft: null, speed_kt: null, heading_deg: null, airspeed: false, vrate_fpm: null, lat: null, lon: null, age_s: 0, pos_age_s: 0, messages: 1, snr_db: 10, registration: null, country: null, category: null, squawk: null, emergency: null, advisory: false, alert: false, spi: false, on_ground: null, gnss_alt_ft: null, selected_alt_ft: null, selected_alt_fms: false, selected_heading_deg: null, baro_hpa: null, modes: [], adsb_version: null, ...o } as Aircraft);
 const msg = (o: Partial<AcarsMessage>): AcarsMessage => ({ id: 1, at_ms: 1, hz: 1, mode: '2', registration: 'N1', ack: null, label: 'H1', block_id: '1', more: false, msn: 'M01A', flight: 'XX1', text: '', ...o });
@@ -291,5 +291,16 @@ describe('the Channels tab', () => {
   it('fits every unicom in one capture', () => {
     const u = EVERY_AIRFIELD.channels.filter((c) => c.kind === 'UNIC').map((c) => c.mhz);
     expect((Math.max(...u) - Math.min(...u)) * 1e6).toBeLessThan(2_400_000 * 0.9);
+  });
+});
+
+describe('airportPins', () => {
+  const field = (ident: string, size: Airport['size'], lat: number, lon: number): Airport => ({ ident, iata: '', size, lat, lon, name: ident, city: '', channels: [] });
+  const all = [field('BIG', 'L', 40, -105), field('TINY', 'S', 40.1, -105), field('AWAY', 'L', 45, -105)];
+  const centre = { lat: 40, lon: -105 };
+  it('draws small fields only close in, and none far outside the view', () => {
+    expect(airportPins(all, centre, { x: 0, y: 0, halfKm: 30 }).map((p) => p.id)).toEqual(['BIG', 'TINY']);
+    expect(airportPins(all, centre, { x: 0, y: 0, halfKm: 200 }).map((p) => p.id)).toEqual(['BIG']);
+    expect(airportPins(all, centre, { x: 0, y: 0, halfKm: 200 })[0]).toMatchObject({ x: 0, y: 0, big: true, hit: false });
   });
 });

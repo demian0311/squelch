@@ -8,6 +8,7 @@
   import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
+  import MapHere from './MapHere.svelte';
   import MapZoom from './MapZoom.svelte';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { linePaths, viewBox, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
@@ -175,8 +176,11 @@
     else onView(clampView({ x: m.from?.x ?? m.x, y: m.from?.y ?? m.y, halfKm: openHalfKm(m.points, kmPerPx, halfKm) }, limits));
   }
   // a click on the map itself, or Esc, folds an opened tower
+  let hereAt = $state<ReturnType<typeof MapHere>>();
   function fold(e: MouseEvent) {
-    if (fanned && !g.dragged() && !(e.target as Element).closest('[role=button]')) fanned = null;
+    if (g.dragged() || (e.target as Element).closest('[role=button]')) return;
+    if (fanned) fanned = null;
+    else hereAt?.toggle(g.kmAt(e));
   }
   function foldKey(e: KeyboardEvent) {
     if (e.key !== 'Escape' || !fanned) return;
@@ -290,6 +294,7 @@
     {/each}
   </svg>
 {/if}
+<MapHere bind:this={hereAt} centre={site} {view} {kmPerPx} {box} />
 <MapZoom {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
 <span class="attrib">{hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>

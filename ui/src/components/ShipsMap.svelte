@@ -20,6 +20,7 @@
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
+  import MapHere from './MapHere.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
 
@@ -96,6 +97,7 @@
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
+  let hereAt = $state<ReturnType<typeof MapHere>>();
   const g = mapGestures({ view: () => view, kmPerPx: () => kmPerPx, svg: () => svg, limits: () => LIMITS, onView: (v) => (user = v), onDragging: (d) => (dragging = d) });
   const pick = (go: () => void) => {
     if (!g.dragged()) go();
@@ -244,7 +246,7 @@
   onpointerup={g.onpointerup}
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
-  onclick={(e) => pick(() => { if (!(e.target as Element).closest('.ship')) onClear?.(); })}
+  onclick={(e) => pick(() => { if ((e.target as Element).closest('.ship')) return; if (picked !== null) onClear?.(); else if (!isTurned) hereAt?.toggle(g.kmAt(e)); })}
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
@@ -294,6 +296,7 @@
     </g>
   {/each}
 </svg>
+<MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <MapZoom {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
