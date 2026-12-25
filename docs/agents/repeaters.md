@@ -45,7 +45,9 @@
   - State lines leave out the sea coast (2026-12-25): the Census coast ran a mile beside the maps' own (`MapGround.svelte`). The same for the shores of the lakes in `lakes.json`. The borders with Canada and Mexico are in it. `--states` redoes them without the slow road download.
 - Settings → Location → "RepeaterBook file" (`OwnRepeaters.svelte`, `repeaters::add_export`, 2026-12-25, issue "Repeater converter: read RepeaterBook's CHIRP CSV export" (#57)): KML exports join `repeaters.toml`.
   - Same id updates in place, keeping comments and modes; one marked off the air goes; a hand-made entry with the same call and output nearby is taken over.
-  - Users' steps: `docs/repeaters.md`. The KML layout is the one in the 2023 exports; no current export has been tried (no account). RepeaterBook also exports GPX, its layout unknown, so it is not read.
+  - Users' steps: `docs/repeaters.md`. The KML layout is unchanged between the 2023 exports and one dated 2026-04-11.
+  - Checked 2026-12-25: `add_export` read 51 of 51 entries of that 2026 export (Atlanta, 2 m; public in GitHub `chipgwyn/ham`, never copy it here), added the 50 on air, and a second add changed no count. It names no modes.
+  - RepeaterBook also exports GPX, its layout unknown, so it is not read.
   - Seen 2026-12-25 through `squelch serve`, simulator, headless Chromium, Chicago: a made-up 60-entry KML filled the map, a GPX was refused with a message. The file chooser of the app window not tried.
   - Through `squelch serve` a file over `http::MAX_BODY` is refused.
 - Hearham's list (`crates/radio/src/hearham.rs`, issue "Repeaters: a list without an account" (#120)): downloaded by each computer, no account; never commit or bundle it (its page says "free to use in your application", but no data licence is stated, read 2026-12-25).
