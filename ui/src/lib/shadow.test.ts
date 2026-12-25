@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corners, lightAt, planeShadowPx, shipShadow } from './shadow';
+import { lightAt, outline, planeShadowPx, shipShadow } from './shadow';
 import { DECK } from './shipart';
 import type { Family } from './ships';
 
@@ -8,7 +8,7 @@ const at = (iso: string) => lightAt(...MIAMI, Date.parse(iso));
 const morning = at('2026-12-25T14:00:00Z')!;
 const noon = at('2026-12-25T17:25:00Z')!;
 const box = (d: string) => {
-  const p = corners(d);
+  const p = outline(d);
   const [x, y] = [p.map((v) => v[0]), p.map((v) => v[1])];
   return { w: Math.min(...x), e: Math.max(...x), n: Math.min(...y), s: Math.max(...y) };
 };
@@ -57,7 +57,42 @@ describe('planeShadowPx', () => {
   });
 });
 
+/** How far outside a closed line a point is, 0 inside. */
+function outside([x, y]: number[], line: number[][]) {
+  let inside = false;
+  let near = Infinity;
+  line.forEach(([bx, by], i) => {
+    const [ax, ay] = line.at(i - 1)!;
+    if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inside = !inside;
+    const long = (bx - ax) ** 2 + (by - ay) ** 2;
+    const t = long ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / long)) : 0;
+    near = Math.min(near, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+  });
+  return inside ? 0 : near;
+}
+
+describe('outline', () => {
+  it('follows a curve, not its handles', () => {
+    expect(box('M0 0C0 10 10 10 10 0')).toEqual({ w: 0, e: 10, n: 0, s: 7.5 });
+    expect(box('M0 0Q5 10 10 0').s).toBe(5);
+  });
+});
+
 describe('shipShadow', () => {
+  it('shows nothing past the hull on the side of the sun', () => {
+    for (const [f, layers] of Object.entries(DECK)) {
+      const hull = outline(layers[0].d);
+      const flat = shipShadow(f as Family, { long: 100, wide: 28 }, 0, { ...noon, stretch: 0 });
+      for (const part of flat.split('Z').filter(Boolean)) {
+        const pts = outline(part);
+        pts.forEach((p, i) => {
+          const q = pts.at(i - 1)!;
+          expect(outside(p, hull), f).toBeLessThan(0.05);
+          expect(outside([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], hull), f).toBeLessThan(0.05);
+        });
+      }
+    }
+  });
   const size = { long: 100, wide: 28 };
   it('draws every kind with finite numbers', () => {
     for (const f of Object.keys(DECK) as Family[]) {

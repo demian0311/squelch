@@ -74,17 +74,34 @@ const TALL: Record<Family, { hull: number; on: [half: number, from: number, to: 
 /** With the sun lower than this makes it, a ship's shadow grows no longer. */
 const MOST_STRETCH = 2.2;
 
-/** The corners of a hull path of absolute M L H V C Q commands; a curve's handles count, which is near enough under the hull's edge. */
-export function corners(d: string): Point[] {
+/** Straight steps a hull's curve is cut into: smooth at the map's closest zoom. */
+const STEPS = 8;
+/** The points along a hull path of absolute M L H V C Q commands, its curves cut into steps. A curve's handles lie outside it, so they are not points: as points they show past the hull on the sun's side. */
+export function outline(d: string): Point[] {
   const out: Point[] = [];
   let at: Point = [0, 0];
   for (const [, c, args] of d.matchAll(/([A-Z])([^A-Z]*)/g)) {
     const v = (args.match(/-?[\d.]+/g) ?? []).map(Number);
     if (c === 'H') out.push((at = [v[0], at[1]]));
     else if (c === 'V') out.push((at = [at[0], v[0]]));
-    else for (let i = 0; i + 1 < v.length; i += 2) out.push((at = [v[i], v[i + 1]]));
+    else {
+      const each = c === 'C' ? 6 : c === 'Q' ? 4 : 2;
+      for (let i = 0; i + each <= v.length; i += each) {
+        const bend: Point[] = [at];
+        for (let j = i; j < i + each; j += 2) bend.push([v[j], v[j + 1]]);
+        if (each > 2) for (let n = 1; n < STEPS; n++) out.push(along(bend, n / STEPS));
+        out.push((at = bend[bend.length - 1]));
+      }
+    }
   }
   return out;
+}
+
+/** The point a share of the way along a curve, given its ends and handles. */
+function along(bend: Point[], t: number): Point {
+  let p = bend;
+  while (p.length > 1) p = p.slice(1).map(([x, y], i): Point => [p[i][0] + (x - p[i][0]) * t, p[i][1] + (y - p[i][1]) * t]);
+  return p[0];
 }
 
 /** The band stretched round the points, always the same way round, so overlapping ones fill as one. */
@@ -105,7 +122,13 @@ function around(pts: Point[]): Point[] {
   return [...half(p), ...half([...p].reverse())];
 }
 
-const HULL = Object.fromEntries(Object.entries(DECK).map(([f, layers]) => [f, corners(layers[0].d)])) as Record<Family, Point[]>;
+/** Each hull in parts with no hollows, because `around` fills a hollow: the fast ferry is two hulls and the deck between them. */
+const HULL = Object.fromEntries(
+  Object.entries(DECK).map(([f, layers]) => {
+    const pts = outline(layers[0].d);
+    return [f, f === 'fast' ? [pts.filter(([x]) => x < 0), pts.filter(([x]) => x > 0), pts.filter(([x, y]) => Math.abs(x) <= 5 && y >= -30 && y <= 44)] : [pts]];
+  }),
+) as Record<Family, Point[][]>;
 
 /** A ship's shadow as one path in px, its middle at 0, 0 and its bow up, so it is turned as the ship is. */
 export function shipShadow(art: Family, size: { long: number; wide: number }, facing: number, l: Light): string {
@@ -117,5 +140,5 @@ export function shipShadow(art: Family, size: { long: number; wide: number }, fa
     return `M${around([...px, ...far]).map((p) => p.map((v) => Math.round(v * 100) / 100).join(' ')).join('L')}Z`;
   };
   const { hull, on } = TALL[art];
-  return cast(HULL[art], hull) + on.map(([half, from, to, top]) => cast([[-half, from], [half, from], [half, to], [-half, to]], top)).join('');
+  return HULL[art].map((part) => cast(part, hull)).join('') + on.map(([half, from, to, top]) => cast([[-half, from], [half, from], [half, to], [-half, to]], top)).join('');
 }
