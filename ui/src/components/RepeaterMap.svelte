@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
-  import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
+  import { APART_PX, REP_LIMITS, badgeRadius, hueOf, mapMarks, onAirPoints, oneSite, openHalfKm, ringReach, townLabels } from '../lib/repeaters';
   import { clampView, mapGestures, zoomView, type MapLimits } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
   import MapHere from './MapHere.svelte';
@@ -88,11 +88,9 @@
   });
   let towns = $derived(townLabels(inView, 8));
   let tuned = $derived(points.find((p) => p.id === tunedId));
-  // a shared frequency: what is on the air is taken to be the nearest one, and `points` is nearest first
-  let onAir = $derived.by(() => {
-    const seen = new Set<number>();
-    return points.filter((p) => live.has(p.hz) && !seen.has(p.hz) && seen.add(p.hz));
-  });
+  // the same array while the same ones are on the air: the marks and labels below hang on it, the levels do not
+  let onAirWas: RepeaterPoint[] = [];
+  let onAir = $derived((onAirWas = onAirPoints(onAirWas, points, live)));
   // the tower whose badge was opened: its repeaters fan out where they stand and the view stays put
   let fanned = $state<{ x: number; y: number } | null>(null);
   let marks = $derived(mapMarks(inView, kmPerPx, nearest, new Set([tunedId, ...onAir.map((p) => p.id)]), fanned));

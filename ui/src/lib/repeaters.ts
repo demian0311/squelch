@@ -123,6 +123,13 @@ export function heldOutputs(prev: Map<number, HeardOutput>, live: Map<number, nu
 /** The same outputs at the same levels. */
 export const sameLevels = (a: Map<number, number>, b: Map<number, number>) => a.size === b.size && [...a].every(([hz, snr]) => b.get(hz) === snr);
 
+/** The repeaters on the air. A shared frequency is taken to be the nearest one; `points` is nearest first. `prev` itself when they are the same ones, so a change of level alone does not regroup and relabel the map. */
+export function onAirPoints(prev: RepeaterPoint[], points: RepeaterPoint[], live: Map<number, number>): RepeaterPoint[] {
+  const seen = new Set<number>();
+  const next = points.filter((p) => live.has(p.hz) && !seen.has(p.hz) && seen.add(p.hz));
+  return next.length === prev.length && next.every((p, i) => p === prev[i]) ? prev : next;
+}
+
 /** The Repeaters map's limits: never closer than `NEAREST_KM`, never wider than `WIDEST_KM`. */
 export const REP_LIMITS: MapLimits = { nearestKm: NEAREST_KM, widestKm: WIDEST_KM };
 export type { MapView };

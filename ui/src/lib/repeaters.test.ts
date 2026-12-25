@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Band, Repeater } from './api';
-import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, oneSite, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint, sameLevels } from './repeaters';
+import { clampView, heldOutputs, hueOf, undecoded, kmBetween, liveOutputs, mapMarks, NEAREST_KM, onAirPoints, oneSite, openHalfKm, repeaterPoints, ringReach, townLabels, WIDEST_KM, zoomView, type RepeaterPoint, sameLevels } from './repeaters';
 
 const twoM: Band = { id: '2m', group: 'ham', name: '2 m', icon: 'tower', mode: 'nfm', low_mhz: 144, high_mhz: 148, start_mhz: 146.52, bookmarks: [] };
 const rep = (call: string, city: string, mhz: number, lat: number, lon: number, modes: string[] = []): Repeater => ({ id: `${call}-${mhz}`, call, city, mhz, lat, lon, shift: '-', tone: '100.0', modes });
@@ -170,5 +170,23 @@ describe('a still held set', () => {
     expect(sameLevels(new Map([[1, 2]]), new Map([[1, 2]]))).toBe(true);
     expect(sameLevels(new Map([[1, 2]]), new Map([[1, 3]]))).toBe(false);
     expect(sameLevels(new Map(), new Map([[1, 3]]))).toBe(false);
+  });
+});
+
+describe('onAirPoints', () => {
+  const points = repeaterPoints([rep('A', 'Northglenn', 147.045, 39.886, -104.987), rep('B', 'Boulder', 145.25, 40.015, -105.27), rep('A2', 'Greeley', 147.045, 40.42, -104.71)], twoM, home);
+  const [a, b] = ['A', 'B'].map((c) => points.find((p) => p.call === c)!);
+  it('takes a shared frequency to be the nearest one', () => {
+    expect(onAirPoints([], points, new Map([[a.hz, 12]]))).toEqual([a]);
+  });
+  it('is the same array while only the levels change', () => {
+    const was = onAirPoints([], points, new Map([[a.hz, 12]]));
+    expect(onAirPoints(was, points, new Map([[a.hz, 25]]))).toBe(was);
+  });
+  it('is a new one when a repeater starts, stops or takes the place of another', () => {
+    const was = onAirPoints([], points, new Map([[a.hz, 12]]));
+    expect(onAirPoints(was, points, new Map([[a.hz, 12], [b.hz, 9]]))).toHaveLength(2);
+    expect(onAirPoints(was, points, new Map([[b.hz, 12]]))).toEqual([b]);
+    expect(onAirPoints(was, points, new Map())).toEqual([]);
   });
 });
