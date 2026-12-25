@@ -134,7 +134,7 @@ const GREY = 0.1;
 /** The night and day chart of the Ships and world maps: green land in blue water with a brighter or darker shoreline (#111).
  * Only the hue comes from the theme. Mixing its colours together turned the land grey, so how strong and how light each part is
  * is fixed here. By night the land stays dark enough that what is drawn on the map is the brightest thing there (#101). */
-export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string; pier: string } {
+export function chartColours(t: Theme): { water: string; land: string; shore: string; road: string; pier: string; shallow: string } {
   const light = t.mode === 'light';
   const own = light ? LIGHT : DARK;
   const hue = (a: 'green' | 'blue', b: 'yellow' | 'green' | 'magenta', k: number) => {
@@ -152,14 +152,25 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   const shore = light ? fromHsl(g, 0.28, 0.56) : fromHsl(g, 0.52, 0.77);
   // by day the shoreline is about as bright as the water, and a thin pier in it is lost
   const pier = light ? land : shore;
-  return { water: sea(), land, shore, pier, road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
+  return { water: sea(), land, shore, pier, shallow: mix(sea(), light ? t.background : t.blue, light ? 0.55 : 0.5), road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
-/** What the hills are shaded with over the chart's land: only slopes leave its colour. */
-export function terrainColours(t: Theme): { shadow: string; light: string } {
+const ROCK = '#f3e3c4';
+/** What the hills are shaded with over the chart's land, and its colour by height: green at the sea, drier with height, pale
+ * rock on top. It stays in the land's hue: orange over green went muddy, and a grey top looked like water. */
+export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][] } {
   const { land, shore } = chartColours(t);
   const light = t.mode === 'light';
-  return { shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
+  // by night no brighter than the land at the sea, or planes and names fade over the mountains (seen over Colorado)
+  const dim = (c: string) => {
+    let out = c;
+    for (let k = 0.04; luminance(out) > luminance(land) && k < 1; k += 0.04) out = mix(c, t.darker_background, k);
+    return out;
+  };
+  const heights: [number, string, number][] = light
+    ? [[0, land, 0], [600, mix(land, t.yellow, 0.35), 0.55], [1800, mix(land, t.orange, 0.4), 0.6], [3200, mix(t.background, t.orange, 0.12), 0.8]]
+    : [[0, land, 0], [500, dim(mix(land, t.yellow, 0.16)), 0.8], [1700, dim(mix(land, t.yellow, 0.34)), 0.85], [3300, dim(mix(land, ROCK, 0.62)), 0.9]];
+  return { heights, shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
@@ -239,6 +250,7 @@ export function apply(t: Theme) {
     '--map-water': chart.water,
     '--map-land': chart.land,
     '--map-shore': chart.shore,
+    '--map-shallow': chart.shallow,
     '--map-road': chart.road,
     '--map-pier': chart.pier,
     '--map-sea': seaName(t, chart.water),

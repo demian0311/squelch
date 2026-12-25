@@ -53,7 +53,7 @@
   const RIM_ATTRIB_PX = 200;
   const RIM_ZOOM_PX = [48, 84];
 
-  // lines and land are drawn once for the widest view, wider than tall so a wide panel has them to its edges
+  // lines are drawn once for the widest view, wider than tall so a wide panel has them to its edges
   const WIDTH_RATIO = 8 / 3;
   const DISTANCES_KM = [2, 5, 10, 25, 50, 100];
   // dots and words keep their size on screen whatever the panel's
@@ -214,7 +214,7 @@
   ondblclick={g.ondblclick}
   onclick={fold}
 >
-  <MapGround lat={site.lat} lon={site.lon} reach={frame.halfWKm} box={viewBox(site, view, halfW)} {palette} bind:hills />
+  <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills />
   {#if paths}
     <path d={paths.minor} class="road minor" />
     <path d={paths.major} class="road major" />

@@ -45,7 +45,6 @@
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
   const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 800 };
-  const LAND_KM = LIMITS.widestKm * 2;
   let box = $state<DOMRectReadOnly | undefined>();
 
   // ---- the centre: your ship, else your site when ships are near it, else the middle of the ships ----
@@ -249,7 +248,7 @@
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
-    <MapGround {lat} {lon} reach={LAND_KM} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills />
+    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills />
     {@render ground(tiles)}
     {@render ground(saved)}
   </g>

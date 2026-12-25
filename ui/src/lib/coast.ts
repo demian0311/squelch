@@ -42,15 +42,27 @@ export function cut(ring: Ring, half: number): Ring {
   return r;
 }
 
-/** Land within `half` km east, west, north and south of `at`, in km from it as `toKm`. */
-export function coastPath(rings: Ring[], at: Site, half: number): string {
+/** The ring without the points nearer than `least` km to the one kept before; a small island keeps its shape. */
+export function thin(ring: Ring, least: number): Ring {
+  if (!least) return ring;
+  let last = ring[0];
+  const out = ring.filter((p, i) => {
+    if (i && Math.hypot(p[0] - last[0], p[1] - last[1]) < least) return false;
+    last = p;
+    return true;
+  });
+  return out.length > 3 ? out : ring;
+}
+
+/** Land within `half` km east, west, north and south of `at`, in km from it as `toKm`, in steps of no less than `least` km. */
+export function coastPath(rings: Ring[], at: Site, half: number, least = 0): string {
   let d = '';
   for (const ring of rings)
     // a ring across the date line from here is a whole turn away
     for (const turn of [-360, 0, 360]) {
       const km = ring.map(([lon, lat]) => toKm(at, lon + turn, lat));
       if (km.every((p) => p[0] > half) || km.every((p) => p[0] < -half) || km.every((p) => p[1] > half) || km.every((p) => p[1] < -half)) continue;
-      const c = cut(km, half);
+      const c = cut(thin(km, least), half);
       if (c.length > 2) d += `M${c.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('L')}Z`;
     }
   return d;
