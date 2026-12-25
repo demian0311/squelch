@@ -14,6 +14,10 @@
   - The gate rests on `DETECT_DB`: a DMR repeater too weak to be listed as a signal is not decoded unless held. Not checked on a real weak repeater.
   - the capture sits where it hears the most (`bestCentre`: DMR before FM, in reach before far, off every channel's own frequency);
   - a click holds a row (again lets go), a row outside the capture moves the capture onto it and holds it, arrows step the hold;
+  - a frequency asked for while the screen is up or opens with it (typed, bookmark, reminder, booking) holds its repeater (`landOnRepeater`, `outputAt`); with none listed there the band goes to its Radio view, which it then remembers (#124, 2026-12-25);
+  - the digits follow only what the scan plays (`scanTuned`): a status may be older than the last tune, and copying its `tuned_hz` sent the old frequency back to the radio;
+  - another band clears the capture's place and the hold (`leaveRepeaters`); when the scan stops the page tunes again, as the engine ignored tunes while a repeater played;
+  - Checked 2026-12-25 through `squelch serve`, simulator, headless Chromium: 146.94 typed from FM four times, old page 145.28 once and stuck on 102.7 three times, new page right each time; also listed repeaters, 2 m to 70 cm and back, 146.52. In one paired run of old and new the served radio's `--status` lagged the digits on both pages; not seen in two later runs, cause unknown. Bookings, reminders and the app window not tried.
   - `repeaters.heard` in `state.json` remembers each output's last activity for `REMEMBER_MS`;
   - the map sits beside the rows and a dot does what its row does.
   - Seen 2026-11-05 on the simulator over the inspector (Miami, 87 rows, 62 in one capture, entry on 442.100, a click on 444.425 moved the capture and held it); not yet on the dongle, and the cost of 20-odd `Dmr` channels at once is unmeasured.

@@ -67,7 +67,7 @@
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
   import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
-  import { bestCentre, keepRows, rememberHeard, repRows, scanChannels, type RepRow } from './lib/repscreen';
+  import { bestCentre, keepRows, outputAt, rememberHeard, repRows, scanChannels, scanTuned, type RepRow } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
   import OwnRepeaters from './components/OwnRepeaters.svelte';
@@ -339,7 +339,11 @@
       }
     }
     const b = bandAt(plan, tuned);
-    if (b && b.id !== bandId && !(band && tuned / 1e6 >= band.low_mhz && tuned / 1e6 <= band.high_mhz)) bandId = b.id;
+    if (b && b.id !== bandId && !(band && tuned / 1e6 >= band.low_mhz && tuned / 1e6 <= band.high_mhz)) {
+      bandId = b.id;
+      leaveRepeaters();
+    }
+    if (repScreen) landOnRepeater(tuned);
     recenter();
   }
 
@@ -364,6 +368,8 @@
   let slideFrame = 0;
   function slideView(nvs: number, nve: number) {
     cancelAnimationFrame(slideFrame);
+    // the Repeaters screen shows its whole capture
+    if (repScreen) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(nvs, nve);
     const [a, b] = [vs, ve];
     const t0 = performance.now();
@@ -395,6 +401,7 @@
     // the one EMS entry goes back to the side of EMS last tuned
     const b = isEms(picked) ? (plan.bands.find((x) => x.id === emsSide) ?? picked) : picked;
     airListen = null;
+    if (b.id !== bandId) leaveRepeaters();
     bandId = b.id;
     panelPick = null;
     const s = Math.min(maxSpan, (b.high_mhz - b.low_mhz) * 1e6);
@@ -993,14 +1000,21 @@
     } else if (repScanOn) {
       repScanOn = false;
       api.setRepeaterScan([], null);
+      // the engine ignored any tune sent while a repeater played
+      if (!api.following()) untrack(() => api.tune(center, tuned));
     }
   });
   // entering: the capture goes where it hears the most, as plain FM; leaving: the playing repeater's own mode
   $effect(() => {
     const on = repScreen;
     const pts = repShown;
+    const loaded = mapLoaded;
     untrack(() => {
-      if (on && repCentre === null && pts.length) {
+      if (on && repCentre === null && repHold !== null && !api.following() && (pts.length || loaded)) {
+        // a frequency was asked for before the list was here
+        landOnRepeater(repHold);
+        recenter();
+      } else if (on && repCentre === null && pts.length) {
         // taken there by another page: it chose the place
         const led = api.following();
         repCentre = led ? center : bestCentre(pts, rate);
@@ -1028,12 +1042,13 @@
       }
     });
   });
-  // the engine moves the tuned frequency to what plays: the page follows
+  // the scan moves the tuned frequency to what plays: the page follows
   $effect(() => {
-    const t = status?.tuned_hz;
-    if (!repScreen || t === undefined) return;
+    const playing = status?.repeaters?.playing ?? null;
+    if (!repScreen) return;
     untrack(() => {
-      if (Math.abs(t - tuned) > 1) tuned = Math.round(t);
+      const t = scanTuned(playing, repHold, repShown);
+      if (t !== null && Math.abs(t - tuned) > 1) tuned = Math.round(t);
     });
   });
   $effect(() => {
@@ -1043,16 +1058,49 @@
       store.setState('repeaters.heard', next);
     }
   });
-  /** A row or its mark clicked: hold it, let it go, or move the capture onto it. */
-  function repRowClick(hz: number) {
-    const st = status?.repeaters?.channels.find((c) => Math.abs(c.hz - hz) < 1);
-    if (!st?.heard) {
+  /** Another band: its Repeaters screen finds its own place and holds nothing yet. */
+  function leaveRepeaters() {
+    repCentre = null;
+    repHold = null;
+  }
+  /** Holds the repeater on `hz`, moving the capture only when it is outside. */
+  function holdRepeater(hz: number) {
+    if (repCentre === null || Math.abs(repCentre - hz) >= rate * 0.45) {
       repCentre = bestCentre(repShown, rate, hz);
       if (repCentre !== null) {
         vs = repCentre - maxSpan / 2;
         ve = repCentre + maxSpan / 2;
       }
-      repHold = hz;
+    }
+    repHold = hz;
+  }
+  /** Something asked for this very frequency while the Repeaters screen is up: its repeater is held, or the waterfall shows when none is there. */
+  function landOnRepeater(hz: number) {
+    const out = outputAt(repShown, hz);
+    if (out !== null) {
+      holdRepeater(out);
+      tuned = out;
+      if (mode !== 'nfm') {
+        mode = 'nfm';
+        api.setMode(mode);
+      }
+    } else if (!repShown.length && !mapLoaded) {
+      repHold = hz; // the list is on its way: the entering effect lands on it
+    } else {
+      leaveRepeaters();
+      rememberView('radio');
+      const m = modeAt(plan, named, hz, 'nfm');
+      if (m !== mode) {
+        mode = m;
+        api.setMode(m);
+      }
+    }
+  }
+  /** A row or its mark clicked: hold it, let it go, or move the capture onto it. */
+  function repRowClick(hz: number) {
+    const st = status?.repeaters?.channels.find((c) => Math.abs(c.hz - hz) < 1);
+    if (!st?.heard) {
+      holdRepeater(hz);
       recenter();
       return;
     }
@@ -1917,15 +1965,12 @@
   }
   function followReminder(r: (typeof due)[number]) {
     dismissed = new Set(dismissed).add(r.key);
-    tuneCentered(Math.round(r.slot.mhz * 1e6));
-    if (r.slot.mode !== mode) {
-      mode = r.slot.mode;
-      api.setMode(mode);
-    }
+    tuneSaved(Math.round(r.slot.mhz * 1e6), r.slot.mode);
   }
   function tuneSaved(hz: number, m: Mode | null | undefined) {
     tuneCentered(hz);
-    if (m && m !== mode) {
+    // the Repeaters screen plays each row in its own way
+    if (m && m !== mode && !repScreen) {
       mode = m;
       api.setMode(m);
     }
@@ -1940,7 +1985,7 @@
   function showTuned() {
     closeYours();
     leaveRecordings();
-    tuneCentered(tuned);
+    if (!repScreen) tuneCentered(tuned);
   }
   // typing a frequency: the digits become the field; Enter tunes it, entering whichever band covers it, Esc keeps the old one
   let typing = $state(false);

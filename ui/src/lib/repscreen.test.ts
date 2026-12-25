@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DmrCall, DmrSlot, RepeaterScan } from './api';
 import type { RepeaterPoint } from './repeaters';
-import { REMEMBER_MS, bestCentre, keepRows, rememberHeard, repRows, scanChannels, shortAgo } from './repscreen';
+import { REMEMBER_MS, bestCentre, keepRows, outputAt, rememberHeard, repRows, scanChannels, scanTuned, shortAgo } from './repscreen';
 
 const pt = (hz: number, call: string, digital: string | null = null, reach = true): RepeaterPoint => ({ id: call, hz, call, city: 'Miami', x: 0, y: 0, km: reach ? 3 : 60, reach, digital });
 const points = [pt(443_075_000, 'KZ4TI', 'DMR'), pt(443_550_000, 'WA4SRL'), pt(444_900_000, 'W2GGI', 'DMR'), pt(444_900_000, 'K7HJE', 'DMR'), pt(446_000_000, 'W4ABC', 'D-STAR'), pt(449_000_000, 'N2GKG', null, false)];
@@ -124,5 +124,29 @@ describe('keepRows', () => {
     const prev = at(false, HOUR, 20);
     expect(keepRows(prev, at(false, HOUR, 20).slice(1))).toEqual([prev[1]]);
     expect(keepRows(prev, at(false, 2 * HOUR, 20))[1].detail).toContain('120 min');
+  });
+});
+
+describe('outputAt', () => {
+  it('finds the repeater on a typed frequency, at its own output', () => {
+    expect(outputAt(points, 443_550_000)).toBe(443_550_000);
+    expect(outputAt(points, 443_551_000)).toBe(443_550_000);
+  });
+  it('finds none between repeaters, or where the radio can play none', () => {
+    expect(outputAt(points, 443_600_000)).toBeNull();
+    expect(outputAt(points, 446_000_000)).toBeNull();
+    expect(outputAt([], 443_550_000)).toBeNull();
+  });
+});
+
+describe('scanTuned', () => {
+  it('follows what plays', () => {
+    expect(scanTuned(443_075_000, null, points)).toBe(443_075_000);
+    expect(scanTuned(443_075_000, 443_075_000, points)).toBe(443_075_000);
+  });
+  it('takes nothing from a status older than the hold, from another band, or with nothing playing', () => {
+    expect(scanTuned(443_075_000, 443_550_000, points)).toBeNull();
+    expect(scanTuned(146_940_000, null, points)).toBeNull();
+    expect(scanTuned(null, null, points)).toBeNull();
   });
 });

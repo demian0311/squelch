@@ -56,6 +56,25 @@ export function bestCentre(points: RepeaterPoint[], rate: number, must: number |
   return Math.round(best);
 }
 
+/** How far a tuned frequency may be from a repeater's output and still mean that repeater. */
+const SAME_HZ = 2_500;
+
+/** The output the radio can play at `hz`, or null when no listed repeater is there. */
+export function outputAt(points: RepeaterPoint[], hz: number): number | null {
+  let best: number | null = null;
+  for (const { hz: at } of scanChannels(points)) if (Math.abs(at - hz) < SAME_HZ && (best === null || Math.abs(at - hz) < Math.abs(best - hz))) best = at;
+  return best;
+}
+
+/**
+ * The frequency the digits take from the scan, or null to leave them. A status can be older than the last
+ * thing the page asked for: one that plays nothing, something else than the held row, or something off this band says nothing.
+ */
+export function scanTuned(playing: number | null, hold: number | null, points: RepeaterPoint[]): number | null {
+  if (playing === null || (hold !== null && Math.abs(playing - hold) > 1)) return null;
+  return points.some((p) => Math.abs(p.hz - playing) < 1) ? playing : null;
+}
+
 export type RowState = 'playing' | 'talking' | 'under' | 'quiet' | 'away';
 
 /** The facts a row shows as a glyph and a number; the sentence stays in `detail` for the sub-line and tooltips. */
