@@ -379,7 +379,7 @@
               </button>
             {#if r.a.icao === pickId}
               {@const a = r.a}
-              <div class="card">
+              <div class="card plane">
               <div class="about">
                 {#if info?.photo}<img src={info.photo} alt="" />{/if}
                 <div class="what">
@@ -766,6 +766,21 @@
     gap: 5px;
     justify-items: end;
     font-size: 12px;
+  }
+  /* a photo, the details and the links do not fit side by side in a narrow panel: the links go under them */
+  .card.plane {
+    container-type: inline-size;
+  }
+  @container (max-width: 330px) {
+    .about:has(img) {
+      flex-wrap: wrap;
+    }
+    .about:has(img) .links {
+      flex: 0 0 100%;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
   }
   .links .linkish {
     display: inline-flex;
