@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { flagOf, infoFacts, isStation, kindWord, MIN_MOVING_KN, ownShip, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { flagOf, infoFacts, isStation, kindWord, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
@@ -162,6 +162,10 @@
     return s.beam_m === null ? `${Math.round(s.length_m)} m` : `${Math.round(s.length_m)} × ${Math.round(s.beam_m)} m`;
   }
   const heardWord = (s: Ship) => `${shortAgo(Math.max(0, (clockMs - s.last_ms) / 1000))} ago`;
+  function placeWord(s: Ship) {
+    const a = placeAge(s, clockMs);
+    return a && placeAgeWord(a);
+  }
   function facts(s: Ship): [string, string][] {
     const f: [string, string | null][] = [
       ['Kind', (kindWord(s.ship_type) ?? 'Not sent yet') + (s.class_b ? ' · class B' : '')],
@@ -174,6 +178,7 @@
       ['Course', degWord(s.course)],
       ['Heading', degWord(s.heading)],
       ['Status', statusWord(s.status)],
+      ['Position', placeWord(s)],
       ['Heard', `${heardWord(s)}, on AIS`],
     ];
     return f.filter((x): x is [string, string] => !!x[1]);
@@ -190,6 +195,11 @@
   </svg>
 {/snippet}
 
+{#snippet placed(s: Ship)}
+  {@const a = placeAge(s, clockMs)}
+  {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{/if}
+{/snippet}
+
 {#snippet row(s: Ship, right: string, yours = false)}
   <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
     {@render glyph(s, yours)}
@@ -197,6 +207,7 @@
     <span class="r" class:fig={!yours}>{right}</span>
     <small class="line">
       <span>{doing(s)}</span>
+      {@render placed(s)}
     </small>
   </button>
 {/snippet}
@@ -247,7 +258,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap nowMs={clockMs} {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}
@@ -266,7 +277,7 @@
         {:else if own}
           <div class="own guess">
             <Icon name="anchor" size={16} />
-            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}</span>
+            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}<br />{@render placed(own)}</span>
             <button class="no yes" onclick={() => onMine(own.mmsi)}>My ship</button>
             <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
             <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
@@ -546,6 +557,19 @@
     margin-top: 3px;
     font-size: 12.5px;
     color: var(--fg-dim);
+  }
+  .placed,
+  .own .placed {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-dim);
+  }
+  .placed.old,
+  .own .placed.old {
+    color: var(--orange);
   }
   .glyph {
     width: 34px;

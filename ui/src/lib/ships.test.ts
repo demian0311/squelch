@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, shipPlace } from './ships';
+import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace } from './ships';
 import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
@@ -355,5 +355,31 @@ describe('shipPlace', () => {
     expect(shipPlace({ ...at, speed: 0 }, at.pos_ms + 3600_000)).toEqual({ lat: 22, lon: -71 });
     expect(shipPlace(at, at.pos_ms + PLACE_MS + 1)).toBeNull();
     expect(shipPlace({ ...at, lat: null }, at.pos_ms)).toBeNull();
+  });
+});
+
+describe('placeAge', () => {
+  const at = { lat: 22, lon: -71, speed: 18, status: 0, pos_ms: 1_000_000 };
+  const say = (o: Partial<Ship>, min: number) => placeAgeWord(placeAge({ ...at, ...o }, at.pos_ms + min * 60_000)!);
+  it('gives only the age while the ship is still heard', () => {
+    expect(say({}, 0.5)).toBe('30 s ago');
+    expect(placeAge(at, at.pos_ms + 30_000)!.old).toBe(false);
+  });
+  it('says how far off an old position can be', () => {
+    expect(placeAge(at, at.pos_ms + 10 * 60_000)!.driftKm).toBeCloseTo(3 * 1.852, 6);
+    expect(say({}, 10)).toBe('10 min ago, within 3.0 nm');
+    expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 11 nm');
+  });
+  it('gives a ship that stood still, or sent no speed, no distance', () => {
+    expect(say({ speed: 0.2 }, 10)).toBe('10 min ago');
+    expect(say({ speed: null }, 10)).toBe('10 min ago');
+  });
+  it('waits longer for a moored ship, which reports every 3 minutes', () => {
+    expect(placeAge({ ...at, speed: 0, status: 5 }, at.pos_ms + 3 * 60_000)!.old).toBe(false);
+    expect(placeAge(at, at.pos_ms + 3 * 60_000)!.old).toBe(true);
+  });
+  it('is nothing without a position, and never in the future', () => {
+    expect(placeAge({ ...at, lat: null }, at.pos_ms)).toBeNull();
+    expect(placeAge(at, at.pos_ms - 5000)!.ago).toBe('0 s ago');
   });
 });

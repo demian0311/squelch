@@ -52,6 +52,14 @@
 - Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.
 - No hover card on a ship: it repeated the label (owner, 2026-12-22).
 
+## Age of a position (2026-12-25)
+- Owner, 2026-12-25: show when the last position came and how sure the place on the map is. `placeAge` in `lib/ships.ts`.
+- A ship stays drawn at the last position it sent, never moved on by guess. Its age is always in its row, in the "You may be on" box and in its card.
+- Old means silent longer than `ownSilenceMs`: the hull fades, the map label gets the age, and the row turns orange and adds "within n nm".
+- "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
+- A solid circle of that size is drawn round your own ship and the picked one only, once larger than the hull. No fill: it tinted the whole sea close in.
+- Seen 2026-12-25 through `squelch serve` in headless Chromium, the owner's log of that day replayed, page clock moved on: guess, own ship, picked ship, light and dark. Not seen: WKWebView, a busy harbour.
+
 ## Course up (2026-12-23, issue "Ships map: turn it so your ship's direction of travel is up" (#107))
 - Owner, 2026-12-23: a compass button above the zoom buttons, picked from 3 options, mockup https://claude.ai/artifact/T56W8mrKMJBvLkimZVgyZx, plus the direction in letters and degrees, shown at the top of the turned map.
 - Only with an own ship that has a position and a direction; else north up and no compass. The choice is `ships.courseUp` in `state.json`, a layout key.

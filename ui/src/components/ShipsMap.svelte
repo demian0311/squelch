@@ -16,7 +16,7 @@
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
-  import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, placeAge, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
@@ -26,6 +26,8 @@
 
   interface Props {
     ships: Ship[];
+    /** for the age of the positions; moves in steps */
+    nowMs: number;
     /** the ship you are on: the map centres on it and draws rings round it */
     own: Ship | null;
     site: Site | null;
@@ -37,7 +39,7 @@
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, own, site, palette, picked, onPick, onClear }: Props = $props();
+  let { ships, nowMs, own, site, palette, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
@@ -184,10 +186,25 @@
       const r = reach(d.s) * kmPerPx;
       out.push([d.x - r, d.y - r, d.x + r, d.y + r]);
       const l = labels.get(String(d.s.mmsi));
-      if (l) out.push([l.x, l.y - LABEL_PX * kmPerPx, l.x + shipName(d.s).length * LABEL_PX * 0.66 * kmPerPx, l.y + LABEL_PX * 0.3 * kmPerPx]);
+      if (l) out.push([l.x, l.y - LABEL_PX * kmPerPx, l.x + labelText(d.s).length * LABEL_PX * 0.66 * kmPerPx, l.y + LABEL_PX * 0.3 * kmPerPx]);
     }
     return out;
   });
+
+  // ---- how sure a place is: a ship not heard for a while is faded and its label says how long ago it was there ----
+  const isOld = (s: Ship) => placeAge(s, nowMs)?.old ?? false;
+  function labelText(s: Ship) {
+    const a = placeAge(s, nowMs);
+    return a?.old ? `${shipName(s)} · ${a.ago}` : shipName(s);
+  }
+  /** Where your ship and the picked one can be by now, once that is more than the drawing covers. */
+  let spreads = $derived(
+    dots.flatMap((d) => {
+      if (d.s.mmsi !== own?.mmsi && d.s.mmsi !== picked) return [];
+      const r = placeAge(d.s, nowMs)?.driftKm ?? 0;
+      return r > reach(d.s) * kmPerPx ? [{ mmsi: d.s.mmsi, x: d.x, y: d.y, r, fam: shipFamily(d.s.ship_type) }] : [];
+    }),
+  );
 
   // ---- rings round your ship; a ring names itself under the pointer ----
   let ringAt = $state<number | null>(null);
@@ -196,7 +213,7 @@
   let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
-    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: shipName(d.s), r }))], kmPerPx, LABEL_PX * 0.6, LABEL_PX * 1.15);
+    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, LABEL_PX * 0.6, LABEL_PX * 1.15);
   });
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
@@ -267,6 +284,9 @@
       </g>
     {/each}
   {/if}
+  {#each spreads as c (c.mmsi)}
+    <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
+  {/each}
   {#if site && own}
     {@const at = spot(site.lon, site.lat)}
     <circle cx={at.x} cy={at.y} r={3 * kmPerPx} class="site" />
@@ -284,7 +304,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
       {#if to}<line x1={d.x} y1={d.y} x2={to.x} y2={to.y} class="ahead" />{/if}
-      <g transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
+      <g class:old={isOld(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
           {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
           {:else if i === 0}<path d={p.d} class="hull" />
@@ -292,7 +312,7 @@
         {/each}
       </g>
       {#if isPicked}<circle cx={d.x} cy={d.y} r={Math.max(18, reach(s) + 5) * kmPerPx} class="mark" />{/if}
-      {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{shipName(s)}</text>{/if}
+      {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{labelText(s)}</text>{/if}
     </g>
   {/each}
 </svg>
@@ -432,6 +452,18 @@
   }
   .own .ahead {
     stroke: var(--yellow);
+  }
+  .old {
+    opacity: 0.55;
+  }
+  /* it is somewhere in here; no fill, which would tint the whole sea close in. The rings are dashed, this is not */
+  .spread {
+    fill: none;
+    stroke: var(--hull);
+    stroke-opacity: 0.8;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .mark {
     fill: none;

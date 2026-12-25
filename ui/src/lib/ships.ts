@@ -4,6 +4,7 @@ import type { Ship, ShipInfo } from './api';
 import type { MapLimits, MapView } from './mapview';
 import mids from './mids.json';
 import { kmBetween } from './repeaters';
+import { shortAgo } from './repscreen';
 
 export type Family = 'passenger' | 'fast' | 'cargo' | 'tanker' | 'tug' | 'patrol' | 'sail' | 'motor' | 'fishing' | 'service' | 'other' | 'unknown';
 export type Point = { lat: number; lon: number };
@@ -147,6 +148,27 @@ export const refusedNow = (refused: Refused[], nowMs: number): Set<number> => ne
 export function ownSilenceMs(s: Pick<Ship, 'status' | 'speed'>): number {
   const slow = s.status === 1 || s.status === 5 || (s.speed !== null && s.speed < SLOW_REPORT_KN);
   return slow ? OWN_RECENT_SLOW_MS : OWN_RECENT_MS;
+}
+
+/** How sure the place a ship is drawn at is. A position is exact when sent; after that the ship sails on unseen. */
+export interface PlaceAge {
+  /** "4 min ago" */
+  ago: string;
+  /** silent for longer than a ship like it leaves between two reports */
+  old: boolean;
+  /** how far it can be from there now at the speed it last gave, km; 0 for one that stood still or gave none */
+  driftKm: number;
+}
+export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'status'>, nowMs: number): PlaceAge | null {
+  if (s.lat === null || s.lon === null) return null;
+  const ms = Math.max(0, nowMs - s.pos_ms);
+  const kn = s.speed !== null && s.speed >= MIN_MOVING_KN ? s.speed : 0;
+  return { ago: `${shortAgo(ms / 1000)} ago`, old: ms > ownSilenceMs(s), driftKm: (kn * KM_PER_NM * ms) / 3600_000 };
+}
+/** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.3 nm". */
+export function placeAgeWord(a: PlaceAge): string {
+  const nm = Math.ceil(kmToNm(a.driftKm) * 10 - 1e-6) / 10;
+  return a.old && nm > 0 ? `${a.ago}, within ${nm < 10 ? nm.toFixed(1) : Math.ceil(nm)} nm` : a.ago;
 }
 
 /** The ship we are on: the loudest one still heard, 6 dB above every other, once heard for 2 minutes and with a position;
