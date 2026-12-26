@@ -26,12 +26,12 @@
 - `RainKey.svelte` is in the top left corner: the bottom left has the trail key (Airplanes) and the harbour note (Ships). Under `BESIDE_PX` it goes below the credit.
 
 ## Airports (`airweather.rs`, `lib/airweather.ts`, `MapAirWeather.svelte`)
-- On Airplanes (mph) and Ships (knots), as their lists are. Not on Repeaters, FM and AM.
+- On Airplanes only (mph, as its list is). Ships had it for part of 2026-12-25; the owner had it taken off ("get rid of those wind indicators"). Do not put it back there.
 - Source: aviationweather.gov `/api/data/metar?bbox=S,W,N,E&format=json`, worldwide, no key, 100 requests a minute at most, 204 with an empty body for none (their docs, 2026-12-25). It answers at most about 320 for a wide box and spreads them evenly (measured over the US).
 - Any part of a report can be missing, `wdir` can be "VRB", `visib` is a number or text such as "10+". `read` keeps what is there.
 - Drawn: an arrow from the airport to where the wind blows TO, the speed (gusts as "15–24"), and "cloud 700 ft" when more than half of the sky is covered at `LOW_CLOUD_FT` or lower, or "fog". The pointer gets the whole report with its time. A wind that varies has no arrow.
 - `weatherMarks` picks low cloud first, then the strongest wind, `APART_PX` apart, and drops reports older than `OLD_MS`.
-- `weatherLabels` places the words last, after planes, ships, airports and their names, which never move for weather. With no room only the arrow stays. Marks lie under airports, planes and ships.
+- `weatherLabels` places the words last, after planes, airports and their names, which never move for weather. With no room only the arrow stays. Marks lie under airports and planes.
 
 ## Seen
 - 2026-12-25 through `squelch serve` (simulated receiver) in headless Chromium, a real storm over Maine: Airplanes with made-up planes and trails, light and dark; FM at 1400 and 760 px; Ships with the simulator's ships moved there, far out and on harbour tiles.

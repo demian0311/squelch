@@ -20,15 +20,12 @@
   import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
-  import MapAirWeather from './MapAirWeather.svelte';
   import MapGround from './MapGround.svelte';
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
   import RainKey from './RainKey.svelte';
-  import { weatherLabels, weatherMarks, weatherTaken } from '../lib/airweather';
-  import type { AirportWeather } from '../lib/api';
   import { tooClose, type RainSay } from '../lib/rain';
 
   interface Props {
@@ -198,7 +195,7 @@
 
   // ---- names of seas, nations and islands: ships and their names have the room first ----
   let taken = $derived.by(() => {
-    const out: Taken[] = weatherTaken(winds, windLabels, kmPerPx, CHAR_PX, LINE_PX);
+    const out: Taken[] = [];
     for (const d of dots) {
       const r = reach(d.s) * kmPerPx;
       out.push([d.x - r, d.y - r, d.x + r, d.y + r]);
@@ -238,11 +235,6 @@
     return [...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))];
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
-
-  // ---- wind and low cloud at airports, in the room that ships and their names leave (#126) ----
-  let reports = $state.raw<AirportWeather[]>([]);
-  let winds = $derived(weatherMarks(reports, spot, view, halfW, kmPerPx, 'kn'));
-  let windLabels = $derived(weatherLabels(winds, inWay, labels, up, kmPerPx, CHAR_PX, LINE_PX));
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
     const k = hullSize(s, kmPerPx);
@@ -333,7 +325,6 @@
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
-  <MapAirWeather box={viewBox} close={rainClose} bind:reports marks={winds} labels={windLabels} charPx={CHAR_PX} unit="kn" {kmPerPx} {up} />
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
@@ -366,8 +357,8 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
-<RainKey say={rainSay} airports under={isTurned} />
-<MapZoom weather={{ close: rainClose, airports: true }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<RainKey say={rainSay} under={isTurned} />
+<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}
