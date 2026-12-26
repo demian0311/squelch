@@ -183,7 +183,6 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "ship_info" => out(block_on(crate::ship_info(get(a, "mmsi")?))),
         "call_info" => out(block_on(crate::call_info(get(a, "call")?))),
         "terrain_tile" => out(block_on(crate::terrain_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
-        "airport_weather" => out(block_on(crate::airport_weather(get(a, "west")?, get(a, "south")?, get(a, "east")?, get(a, "north")?))),
         "rain" => out(block_on(crate::rain(get(a, "west")?, get(a, "south")?, get(a, "east")?, get(a, "north")?))),
         "harbour_tile" => out(block_on(crate::harbour_tile(get(a, "z")?, get(a, "x")?, get(a, "y")?))),
         "harbour_ports" => out(crate::harbour_ports()),

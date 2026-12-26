@@ -47,8 +47,6 @@
   let { ships, nowMs, own, site, palette, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
-  const CHAR_PX = LABEL_PX * 0.6;
-  const LINE_PX = LABEL_PX * 1.15;
   /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
   const HEADING_HALF_PX = 60;
   const PICKED_SCALE = 1.35;
@@ -231,12 +229,11 @@
   });
 
   // the picked ship's name first, then the nearest: what has no room goes without
-  let inWay = $derived.by(() => {
+  let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
-    return [...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))];
+    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, LABEL_PX * 0.6, LABEL_PX * 1.15);
   });
-  let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
     const k = hullSize(s, kmPerPx);

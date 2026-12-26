@@ -5,7 +5,6 @@
   import { untrack } from 'svelte';
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
-  import MapAirWeather from './MapAirWeather.svelte';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
   import MapHere from './MapHere.svelte';
@@ -17,8 +16,7 @@
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
-  import { terrainTile, type AirportWeather } from '../lib/api';
-  import { weatherLabels, weatherMarks, weatherTaken } from '../lib/airweather';
+  import { terrainTile } from '../lib/api';
   import { LandHeights } from '../lib/landheight';
   import { lightAt, MINUTE_MS, PLANE_SHADOW, planeShadowPx } from '../lib/shadow';
   import { fromKm, linePaths, toKm, viewBox, type Lines, type Palette, type Site } from '../lib/terrain';
@@ -104,13 +102,8 @@
     return [...ringLabels, ...corner, ...spots, ...names];
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
-  // ---- wind and low cloud at airports, in the room that planes, airports and their names leave (#126) ----
-  let reports = $state.raw<AirportWeather[]>([]);
-  let winds = $derived(weatherMarks(reports, (o, a) => { const [x, y] = toKm({ lat, lon }, o, a); return { x, y }; }, view, halfW, kmPerPx, 'mph'));
-  let windLabels = $derived(weatherLabels(winds, inWay, labels, 0, kmPerPx, CHAR_PX, LINE_PX));
   // seas, nations and islands get the room that planes, airports and their names leave
   let taken = $derived<Taken[]>([
-    ...weatherTaken(winds, windLabels, kmPerPx, CHAR_PX, LINE_PX),
     [view.x - halfW, view.y + halfKm - KEY_PX * kmPerPx, view.x + halfW, view.y + halfKm],
     ...inWay.flatMap((i): Taken[] => {
       const wide = i.text.length * CHAR_PX * kmPerPx;
@@ -230,8 +223,6 @@
   {#each pins as p}
     <circle cx={p.x} cy={p.y} r={4 * kmPerPx} class="pin" />
   {/each}
-  <!-- under the airports, planes and trails' ends: it hides none of them -->
-  <MapAirWeather box={viewBox({ lat, lon }, view, halfW)} close={rainClose} bind:reports marks={winds} labels={windLabels} charPx={CHAR_PX} unit="mph" {kmPerPx} />
   {#each airports as a (a.id)}
     {@const l = labels.get(`@${a.id}`)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -279,8 +270,8 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
-<RainKey say={rainSay} airports />
-<MapZoom weather={{ close: rainClose, airports: true }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
+<RainKey say={rainSay} />
+<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
 
 <style>

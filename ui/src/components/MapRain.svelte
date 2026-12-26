@@ -2,10 +2,9 @@
   // Rain and snow from US radar, inside a map's svg (#126). `RainKey.svelte` says what it shows, `MapZoom.svelte` has the switch.
   import { untrack } from 'svelte';
   import { hillsFor } from '../lib/ground';
-  import { loadRain, rainNow, type RainSay } from '../lib/rain';
+  import { FRESH_MS, loadRain, rainNow, type RainPicture, type RainSay } from '../lib/rain';
+  import { rain } from '../lib/rain.svelte';
   import { placeOf, type Box, type Frame } from '../lib/terrain';
-  import { weather } from '../lib/weather.svelte';
-  import { follow } from '../lib/weatherfeed';
 
   interface Props {
     /** the place at 0, 0 km */
@@ -21,6 +20,10 @@
   }
   let { lat, lon, box, colour, close, say = $bindable(null) }: Props = $props();
 
+  /** a drag or a wheel passes many views: rain is fetched for the one it stops at */
+  const SETTLE_MS = 400;
+  const RETRY_MS = 60_000;
+
   let frame = $derived(hillsFor(box).frame);
   // the box is new on every status; its picture seldom is
   let place = $derived(`${frame.site.lat} ${frame.site.lon} ${frame.halfHKm}`);
@@ -28,31 +31,45 @@
   $effect(() => {
     place;
     const c = colour;
-    const clear = () => {
+    if (!rain.on || !c || close) {
       shown = null;
       say = null;
-    };
-    if (!weather.on || !c || close) return clear();
+      return;
+    }
     const f = untrack(() => frame);
-    return follow({
-      kept: () => rainNow(f, c),
-      load: () => loadRain(f, c),
-      show: (p) => {
-        // out of the radars' reach nothing was asked, so it says nothing about the network
-        weather.radar = p.say.state === 'away' ? 'quiet' : 'came';
-        shown = p.url ? { url: p.url, frame: f } : null;
-        say = p.say;
-      },
-      // until the new area's picture comes, the one before stays: it lies where it belongs
-      waiting: () => {
-        if (untrack(() => weather.radar) !== 'failed') say = { state: 'loading' };
-      },
-      // no network: the map is as it was without rain, and says nothing
-      lost: () => {
-        clear();
-        weather.radar = 'failed';
-      },
-    });
+    let gone = false;
+    let t: ReturnType<typeof setTimeout>;
+    const show = (p: RainPicture) => {
+      shown = p.url ? { url: p.url, frame: f } : null;
+      say = p.say;
+    };
+    const fetchIt = async () => {
+      if (document.hidden) {
+        t = setTimeout(fetchIt, RETRY_MS);
+        return;
+      }
+      const p = await loadRain(f, c);
+      if (gone) return;
+      if (p) {
+        rain.failed = false;
+        show(p);
+      } else if (!rainNow(f, c)) {
+        // no network: the map is as it was without rain, and says nothing
+        shown = null;
+        say = null;
+        rain.failed = true;
+      }
+      t = setTimeout(fetchIt, p ? FRESH_MS : RETRY_MS);
+    };
+    const kept = rainNow(f, c);
+    // until the new area's picture comes, the one before stays: it lies where it belongs
+    if (kept) show(kept);
+    else if (!untrack(() => rain.failed)) say = { state: 'loading' };
+    t = setTimeout(fetchIt, kept ? Math.max(SETTLE_MS, kept.got + FRESH_MS - Date.now()) : SETTLE_MS);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
   });
   let at = $derived(shown && placeOf({ lat, lon }, shown.frame));
 </script>
