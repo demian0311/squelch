@@ -159,8 +159,9 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
 export const rainColour = (t: Theme) => (t.mode === 'light' ? t.magenta : mix(t.magenta, t.darker_background, 0.15));
 
 /** How far each band of `lib/seafloor.ts` is from the chart's water to the deepest blue. The shallows are the water itself:
- * paler ones were lost beside the land (owner, 2026-12-25). 4500 to 7500 m is one shade, or the ocean's plains are speckled. */
-const DEEPER = [0, 0.17, 0.34, 0.5, 0.62, 0.62, 1];
+ * paler ones were lost beside the land (owner, 2026-12-25). 4500 to 7500 m is one shade, or the ocean's plains are speckled.
+ * Faint on purpose: twice this was too strong (owner, 2026-12-25). */
+const DEEPER = [0, 0.08, 0.16, 0.24, 0.31, 0.31, 0.5];
 /** The sea floor, a colour for each band, never paler than the chart's water. */
 export function seaFloor(t: Theme): string[] {
   const { water } = chartColours(t);

@@ -163,6 +163,7 @@
 - `seaPixels` draws a picture for the hills' frame (`seaFrame`), about 30 ms each in headless Chromium. A turned map at its widest goes past the hills' largest frame, so the sea's grows; the hills still end there.
 - Shown only from `FLOOR_HALF_KM` out, on both maps. Owner, 2026-12-25, of closer views: "it just looks like blobs up real close. too crowded, not helpful". The named lines stay at every zoom.
 - Colours are `seaFloor` in `theme.ts`: the shallowest is the chart's water, deeper is darker. Paler shallows were lost beside the land, most by day (owner, 2026-12-25), so the pale strokes along the shore go too while the depth shows.
+- The steps between shades (`DEEPER`) were halved the same day: owner, "less contrasty, make it generally more subtle in dark and light mode".
 - 4500 to 7500 m is one shade: a border at 6000 m speckled the Atlantic's plains.
 - A sea's name reads on the first `FLOOR_BANDS` at `FLOOR_CONTRAST`.
 - `lib/namedlines.ts`: equator, tropics, polar circles, prime meridian, date line (Natural Earth's, thinned by hand). A line is cut to the view, because a dashed line thousands of km long is slow close in.
