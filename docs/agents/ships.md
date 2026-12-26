@@ -53,6 +53,7 @@
 - Seen 2026-12-23 in the simulator through `squelch serve` in headless Chromium, `first_ms` and the clock moved by the script: yes, card, undo, ship missing 2 s (kept) and 6 min (asked again). Owner, 2026-12-24: it works on the real dongle.
 - "Not my ship" works like "I'm on land" (owner, 2026-12-22): in memory only, forgotten after `ANSWER_MS`, and undone on the ship's card ("Undo"). The old `ships.notMine` in `state.json` is no longer read.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
+- The saved location is not drawn on the Ships map (owner, 2026-12-25): it was an unlabelled yellow dot beside your own ship, and at sea it only marked where "I'm here" was last clicked.
 - Rows are grouped Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.
 - An MMSI under 10,000,000 is a shore station (00MIDxxxx): one line under the list, never a ship, a mark or the own-ship guess (`isStation`).
 - Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.

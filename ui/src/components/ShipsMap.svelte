@@ -321,10 +321,6 @@
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
-  {#if site && own}
-    {@const at = spot(site.lon, site.lat)}
-    <circle cx={at.x} cy={at.y} r={3 * kmPerPx} class="site" />
-  {/if}
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
@@ -461,12 +457,6 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
-  }
-  .site {
-    fill: var(--yellow);
-    stroke: var(--well);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
   }
   .shadows {
     fill: var(--map-shadow);
