@@ -147,6 +147,10 @@
 - `ui/scripts/places.py` writes `lib/places.json`: seas and nations from Natural Earth, islands from Wikidata (CC0) through QLever. Wikidata's own endpoint timed out on the same query. Bundled, so it works offline.
 - An island is kept only if Natural Earth draws it, one name to a shape. Without `known_enough` an islet named the big island beside it (Nosy Lonjo for Madagascar); without `ONE_ISLAND` New Providence and Viti Levu lost their names to their nations.
 - `lib/places.ts`: `namesIn` picks what the view can carry and runs only when `viewStep` changes; `placeNames` fits them on each status. Ships and their labels have the room first, then nations, seas, islands by size.
+- No coast, named line, map button or credit goes through a name (owner, 2026-12-25, issue "Maps: names cross coasts and the dashed lines, and the lines are too bright" (#133)). It is tried on its land, then beside it in 8 directions out to the last of `GAPS_PX`; a sea's slides up or down. With no clear place it is left out until closer. Mockup: https://claude.ai/artifact/K8mUx79CsJttrJLzYzTmyu.
+- `coastIn` finds the shore once per `viewStep`; `crossings` sorts it into squares on each redraw. Measured 2026-12-25 in node: at most 1.2 ms for that and 0.2 ms to place the names (Norway, widest view).
+- The coast that names avoid is Natural Earth's. Close in, a harbour map's shore is finer, so a name can still touch it.
+- Seen 2026-12-25, real map components on a test page, headless Chromium: Puerto Rico light and dark, the Bahamas, Mexico on the Airplanes map. Only in tests: a turned map. Not seen: the desktop window, WebKitGTK.
 - A nation's or island's name over `LINE_CHARS` goes on even lines (`nameLines`); a sea's stays on one (owner, 2026-12-24).
 - `PlaceNames.svelte` draws them for this map and the Airplanes map; each map gives it the boxes to keep clear of (`taken`). `lib/world.ts` loads the coast and the names once for both.
 - A sea's name stands at the grid point with the most open water round it. None at `DETAIL_HALF_KM` or closer: the harbour data's shore does not match the seas' outlines.
@@ -167,7 +171,8 @@
 - 4500 to 7500 m is one shade: a border at 6000 m speckled the Atlantic's plains.
 - A sea's name reads on the first `FLOOR_BANDS` at `FLOOR_CONTRAST`.
 - `lib/namedlines.ts`: equator, tropics, polar circles, prime meridian, date line (Natural Earth's, thinned by hand). A line is cut to the view, because a dashed line thousands of km long is slow close in.
-- `dash` moves the dashes with the map while it is dragged. A line's name goes before the names of seas, nations and islands, after ships.
+- `dash` moves the dashes with the map while it is dragged. A line's name goes before the names of seas, nations and islands, after ships, and keeps off coasts and other lines.
+- The lines are faint dots in the sea names' blue, not yellow dashes: owner, 2026-12-25, "should be more subtle" (names and lines on the maps, #133). Their names have an outline in the water's colour, seen only over land.
 - Seen 2026-12-25, real map components on a test page, headless Chromium: Bahamas, Fiji with the date line, English Channel, Lake Michigan; light and dark, turned, widest zoom.
 - Seen 2026-12-25 in WebKit (`squelch serve`, simulated receiver, an off-screen WKWebView): the sea floor on the Ships screen. Not seen: the desktop window, WebKitGTK, real ships, an Omarchy theme, the frame time of a drag.
 

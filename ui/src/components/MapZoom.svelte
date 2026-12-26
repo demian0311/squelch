@@ -14,11 +14,14 @@
     weather?: { close: boolean };
     /** the map can frame its data by itself: `on` while it does */
     fit?: { on: boolean; title: string; onFit: () => void };
+    /** the size of it all, px, for the names on the map to keep clear of */
+    width?: number;
+    height?: number;
   }
-  let { halfKm, limits, onZoom, compass, weather, fit }: Props = $props();
+  let { halfKm, limits, onZoom, compass, weather, fit, width = $bindable(0), height = $bindable(0) }: Props = $props();
 </script>
 
-<div class="zoom">
+<div class="zoom" bind:offsetWidth={width} bind:offsetHeight={height}>
   {#if compass}
     <button type="button" class:on={compass.on} aria-pressed={compass.on} aria-label={compass.title} title={compass.title} onclick={compass.onTurn}>
       <svg width="20" height="20" viewBox="-10 -10 20 20" aria-hidden="true">

@@ -10,7 +10,7 @@
   import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
   import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Piece } from '../lib/harbour';
-  import type { Taken } from '../lib/places';
+  import { cornerBox, type Taken } from '../lib/places';
   import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
@@ -49,6 +49,8 @@
   const LABEL_PX = 11;
   /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
   const HEADING_HALF_PX = 60;
+  /** the credit's height */
+  const CREDIT_PX = 22;
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
   const RINGS_NM = [5, 10, 20];
@@ -194,8 +196,10 @@
   }
 
   // ---- names of seas, nations and islands: ships and their names have the room first ----
+  let zoomPx = $state({ width: 0, height: 0 });
   let taken = $derived.by(() => {
-    const out: Taken[] = [];
+    const edges: Taken = [view.x - halfW, view.y - halfKm, view.x + halfW, view.y + halfKm];
+    const out: Taken[] = [cornerBox(edges, 'bottom', zoomPx.width, zoomPx.height, kmPerPx), cornerBox(edges, 'top', creditPx, CREDIT_PX, kmPerPx)];
     for (const d of dots) {
       const r = reach(d.s) * kmPerPx;
       out.push([d.x - r, d.y - r, d.x + r, d.y + r]);
@@ -357,7 +361,7 @@
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <RainKey say={rainSay} heading={isTurned ? (isHeadingUnder ? 'under' : 'top') : null} />
-<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={isHeadingUnder}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}

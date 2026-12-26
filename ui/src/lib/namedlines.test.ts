@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { namedLines } from './namedlines';
-import type { Taken } from './places';
+import { clip, type Crossed, type Taken } from './places';
 import { turned } from './ships';
 import { toKm } from './terrain';
 
 const PX = 800;
-function at(lat: number, lon: number, halfKm: number, { up = 0, taken = [] as Taken[], x = 0 } = {}) {
+function at(lat: number, lon: number, halfKm: number, { up = 0, taken = [] as Taken[], x = 0, coast = undefined as Crossed | undefined } = {}) {
   const spot = (o: number, a: number) => {
     const [px, y] = toKm({ lat, lon }, o, a);
     return turned({ x: px, y }, up);
   };
-  return namedLines(lon, spot, taken, [x - halfKm * 1.5, -halfKm, x + halfKm * 1.5, halfKm], (2 * halfKm) / PX);
+  return namedLines(lon, spot, taken, [x - halfKm * 1.5, -halfKm, x + halfKm * 1.5, halfKm], (2 * halfKm) / PX, coast);
 }
 const names = (...a: Parameters<typeof at>) => at(...a).map((l) => l.name);
 
@@ -57,9 +57,18 @@ describe('namedLines', () => {
     const phase = (x: number) => {
       const [l] = at(24, -76, 300, { x });
       const start = Number(l.d.match(/^M(-?[\d.]+)/)![1]);
-      return (((start / k - l.dash) % 16) + 16) % 16;
+      return (((start / k - l.dash) % 8) + 8) % 8;
     };
-    const apart = Math.abs(phase(0) - phase(37)) % 16;
-    expect(Math.min(apart, 16 - apart)).toBeLessThan(1e-3);
+    const apart = Math.abs(phase(0) - phase(37)) % 8;
+    expect(Math.min(apart, 8 - apart)).toBeLessThan(1e-3);
+  });
+  it('keeps a name off the coast, and off another line', () => {
+    const free = at(24, -76, 300)[0].label!;
+    const [x, y] = [(free.box[0] + free.box[2]) / 2, (free.box[1] + free.box[3]) / 2];
+    const shore: Crossed = (b) => b[0] < x && b[2] > x && b[1] < y && b[3] > y;
+    const moved = at(24, -76, 300, { coast: shore })[0].label!;
+    expect(moved.x).not.toBeCloseTo(free.x);
+    expect(at(24, -76, 300, { coast: () => true })[0].label).toBeNull();
+    for (const l of at(0, 0, 100)) for (const o of at(0, 0, 100)) if (o.name !== l.name) for (const e of o.edges) expect(clip(e, l.label!.box)).toBeNull();
   });
 });

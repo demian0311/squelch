@@ -2,11 +2,12 @@
 
 <script lang="ts">
   // Names of seas, nations and islands on a map in km (`lib/places.ts`), and the equator, the tropics and the other named
-  // lines (`lib/namedlines.ts`). They take the room that `taken` leaves, the lines' names first.
+  // lines (`lib/namedlines.ts`). They take the room that `taken` leaves, the lines' names first, and no coast or line goes
+  // through a name.
   import { DETAIL_HALF_KM } from '../lib/harbour';
   import { LINE_NAME_PX, namedLines } from '../lib/namedlines';
   import type { MapView } from '../lib/mapview';
-  import { LINE, NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
+  import { coastIn, crossings, type Edge, LINE, NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
   import { turned } from '../lib/ships';
   import { fromKm, toKm } from '../lib/terrain';
   import { type Land, loadLand, loadPlaces, world } from '../lib/world';
@@ -43,16 +44,29 @@
     // close in the water is drawn from finer data, which the seas' outlines do not match
     return namesIn(places, land, v, (2 * v.halfKm) / tall, v.halfKm > DETAIL_HALF_KM);
   });
+  let coast = $derived.by(() => {
+    if (!land || !tall) return [];
+    const v: Shown = JSON.parse(step);
+    return coastIn(land, v, (2 * v.halfKm) / tall);
+  });
   function spot(lon2: number, lat2: number) {
     const [x, y] = toKm({ lat, lon }, lon2, lat2);
     return turned({ x, y }, up);
   }
   let edges = $derived<Taken>([view.x - halfW, view.y - view.halfKm, view.x + halfW, view.y + view.halfKm]);
+  let shores = $derived(
+    coast.map(([lon0, lat0, lon1, lat1]): Edge => {
+      const [a, b] = [spot(lon0, lat0), spot(lon1, lat1)];
+      return [a.x, a.y, b.x, b.y];
+    }),
+  );
+  let onShore = $derived(crossings(shores, edges, kmPerPx));
   let lines = $derived.by(() => {
     const flat = turned(view, -up);
-    return namedLines(fromKm({ lat, lon }, flat.x, flat.y)[0], spot, taken, edges, kmPerPx);
+    return namedLines(fromKm({ lat, lon }, flat.x, flat.y)[0], spot, taken, edges, kmPerPx, onShore);
   });
-  let written = $derived(placeNames(names, spot, [...taken, ...lines.flatMap((l) => (l.label ? [l.label.box] : []))], edges, kmPerPx));
+  let onLine = $derived(crossings(lines.flatMap((l) => l.edges), edges, kmPerPx));
+  let written = $derived(placeNames(names, spot, [...taken, ...lines.flatMap((l) => (l.label ? [l.label.box] : []))], edges, kmPerPx, (b) => onLine(b) || onShore(b)));
 </script>
 
 {#each lines as l (l.name)}
@@ -81,14 +95,20 @@
   }
   .line {
     fill: none;
-    stroke: var(--yellow);
-    stroke-width: 1.5;
-    stroke-dasharray: 10 6;
+    stroke: var(--map-sea);
+    stroke-width: 1;
+    /* one round is `DASH_PX` in `lib/namedlines.ts` */
+    stroke-dasharray: 2 6;
+    stroke-linecap: round;
+    stroke-opacity: 0.45;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
   .place.named {
-    fill: var(--yellow);
+    fill: var(--map-sea);
+    fill-opacity: 0.75;
+    /* not seen on water, and on land it lifts the name off the green */
+    stroke: var(--map-water);
   }
   .place.nation {
     font-weight: 800;

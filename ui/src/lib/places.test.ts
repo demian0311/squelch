@@ -4,7 +4,7 @@ import land from 'world-atlas/land-10m.json';
 import { describe, expect, it } from 'vitest';
 import { ringsOf } from './coast';
 import json from './places.json';
-import { nameLines, nameWidth, namesIn, placeNames, viewStep, type Places, type Shown, type Spot } from './places';
+import { clip, coastIn, crossings, LINE, NAME_PX, nameLines, nameWidth, namesIn, placeNames, viewStep, type Edge, type Places, type Shown, type Spot } from './places';
 import { turned } from './ships';
 import { toKm } from './terrain';
 
@@ -97,5 +97,37 @@ describe('placeNames', () => {
     const free = placeNames(one, spotAt(0), [], view, k)[0];
     expect(placeNames(one, spotAt(0), [[0, -20, 200, 20]], view, k)[0].x).toBeLessThan(free.x);
     expect(placeNames(one, spotAt(0), [view], view, k)).toEqual([]);
+  });
+  it('lets no coast and no line through a name, turned or not', () => {
+    const near: Shown = { lat: 21, lon: -64.2, halfKm: 385, aspect: 1.25, up: 0 };
+    for (const v of [bahamas, near])
+      for (const up of [0, 130]) {
+        const at = { ...v, up };
+        const px = (2 * v.halfKm) / TALL;
+        const spot = (lon: number, lat: number) => {
+          const [x, y] = toKm(v, lon, lat);
+          return turned({ x, y }, up);
+        };
+        const box: [number, number, number, number] = [-v.halfKm * v.aspect, -v.halfKm, v.halfKm * v.aspect, v.halfKm];
+        const edge = ([lon0, lat0, lon1, lat1]: Edge): Edge => {
+          const [a, b] = [spot(lon0, lat0), spot(lon1, lat1)];
+          return [a.x, a.y, b.x, b.y];
+        };
+        const edges = [...coastIn(rings, at, px), [v.lon - 20, 23.436, v.lon + 20, 23.436] as Edge].map(edge);
+        const got = placeNames(named(at), spot, [], box, px, crossings(edges, box, px));
+        expect(got.length).toBeGreaterThan(5);
+        for (const n of got) {
+          const w = (Math.max(...n.lines.map((l) => nameWidth(n.kind, l))) / 2) * px;
+          const size = NAME_PX[n.kind] * px;
+          const b: Edge = [n.x - w, n.y - size * 0.8, n.x + w, n.y + size * ((n.lines.length - 1) * LINE + 0.1)];
+          expect(edges.filter((e) => clip(e, b)), n.name).toEqual([]);
+        }
+      }
+  });
+  it('takes a name off a coast to the water beside it, and leaves out one with no clear place', () => {
+    const one: Spot[] = [{ kind: 'nation', name: 'Anguilla', at: [{ lon: bahamas.lon, lat: bahamas.lat }], size: 0 }];
+    const islet: Edge[] = [[-3, 0, 3, 0]];
+    expect(placeNames(one, spotAt(0), [], view, k, crossings(islet, view, k))[0].x).toBeGreaterThan(3);
+    expect(placeNames(one, spotAt(0), [], view, k, () => true)).toEqual([]);
   });
 });

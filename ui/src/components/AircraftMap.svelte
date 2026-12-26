@@ -13,7 +13,7 @@
   import RainKey from './RainKey.svelte';
   import { tooClose, type RainSay } from '../lib/rain';
   import PlaceNames from './PlaceNames.svelte';
-  import type { Taken } from '../lib/places';
+  import { cornerBox, type Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { terrainTile } from '../lib/api';
@@ -103,7 +103,9 @@
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
   // seas, nations and islands get the room that planes, airports and their names leave
+  let zoomPx = $state({ width: 0, height: 0 });
   let taken = $derived<Taken[]>([
+    cornerBox([view.x - halfW, view.y - halfKm, view.x + halfW, view.y + halfKm], 'bottom', zoomPx.width, zoomPx.height, kmPerPx),
     [view.x - halfW, view.y + halfKm - KEY_PX * kmPerPx, view.x + halfW, view.y + halfKm],
     ...inWay.flatMap((i): Taken[] => {
       const wide = i.text.length * CHAR_PX * kmPerPx;
@@ -271,7 +273,7 @@
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <RainKey say={rainSay} />
-<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
+<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
 <span class="attrib">{attrib}</span>
 
 <style>

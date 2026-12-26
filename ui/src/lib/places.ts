@@ -39,6 +39,12 @@ const ISLAND_HOLDS_PX = 70;
 const SEA_SPOTS = 6;
 const GRID = 14;
 const GAP_PX = 6;
+/** how far beside its place a name is tried when nearer spots are not clear, px */
+const GAPS_PX = [GAP_PX, 14, 24, 36];
+/** a sea's name moves up or down this many times its own height, to get off a line */
+const SLIDES = [1, 2, 3];
+/** clear space between a name and a coast or a line: beside it, and over and under it, px */
+const CLEAR_PX = [2, 1];
 
 /** a longer name of a nation or an island goes on more lines */
 const LINE_CHARS = 16;
@@ -105,6 +111,81 @@ function boxOf(r: Ring): Box {
   return b;
 }
 const wrap = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
+
+/** A piece of a coast or of a named line, from one end to the other. */
+export type Edge = [x0: number, y0: number, x1: number, y1: number];
+/** Whether an edge goes through a box. */
+export type Crossed = (b: Box) => boolean;
+const NEVER: Crossed = () => false;
+
+/** The coast in and round a view, in degrees, no finer than a pixel. For a whole `viewStep`, so it reaches past the view's edges. */
+export function coastIn(land: Ring[], v: Shown, kmPerPx: number): Edge[] {
+  const reach = Math.hypot(v.halfKm * v.aspect, v.halfKm) * 1.25;
+  const north = reach / 111;
+  const east = north / Math.max(0.05, Math.cos((v.lat * Math.PI) / 180));
+  const least = kmPerPx / 111;
+  const squeeze = north / east;
+  const out: Edge[] = [];
+  for (const r of land) {
+    const b = boxOf(r);
+    if (b[3] < v.lat - north || b[1] > v.lat + north) continue;
+    for (const turn of [-360, 0, 360]) {
+      if (b[2] + turn < v.lon - east || b[0] + turn > v.lon + east) continue;
+      let [x, y] = r[0];
+      for (let i = 1; i < r.length; i++) {
+        const [nx, ny] = r[i];
+        if (i < r.length - 1 && Math.abs(nx - x) * squeeze < least && Math.abs(ny - y) < least) continue;
+        const [x0, x1] = [x + turn, nx + turn];
+        if (Math.max(x0, x1) > v.lon - east && Math.min(x0, x1) < v.lon + east && Math.max(y, ny) > v.lat - north && Math.min(y, ny) < v.lat + north) out.push([x0, y, x1, ny]);
+        [x, y] = [nx, ny];
+      }
+    }
+  }
+  return out;
+}
+
+/** The piece of an edge inside a box as shares of its length, or null. */
+export function clip([x0, y0, x1, y1]: Edge, b: Box): [number, number] | null {
+  let t0 = 0;
+  let t1 = 1;
+  for (let side = 0; side < 4; side++) {
+    const p = side === 0 ? x0 - x1 : side === 1 ? x1 - x0 : side === 2 ? y0 - y1 : y1 - y0;
+    const q = side === 0 ? x0 - b[0] : side === 1 ? b[2] - x0 : side === 2 ? y0 - b[1] : b[3] - y0;
+    if (!p) {
+      if (q < 0) return null;
+    } else if (p < 0) t0 = Math.max(t0, q / p);
+    else t1 = Math.min(t1, q / p);
+  }
+  return t0 < t1 ? [t0, t1] : null;
+}
+
+const CELL_PX = 32;
+/** Finds the edges through a box without a look at each one: they are sorted into squares of the view. */
+export function crossings(edges: Edge[], view: Box, kmPerPx: number): Crossed {
+  if (!edges.length) return NEVER;
+  const cell = CELL_PX * kmPerPx;
+  const wide = Math.ceil((view[2] - view[0]) / cell) + 1;
+  const tall = Math.ceil((view[3] - view[1]) / cell) + 1;
+  const cells = new Map<number, Edge[]>();
+  const col = (x: number) => Math.max(0, Math.min(wide - 1, Math.floor((x - view[0]) / cell)));
+  const row = (y: number) => Math.max(0, Math.min(tall - 1, Math.floor((y - view[1]) / cell)));
+  for (const e of edges) {
+    const [x0, y0, x1, y1] = e;
+    const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
+    if (r < view[0] || l > view[2] || b < view[1] || t > view[3]) continue;
+    for (let j = row(t); j <= row(b); j++)
+      for (let i = col(l); i <= col(r); i++) {
+        const list = cells.get(j * wide + i);
+        if (list) list.push(e);
+        else cells.set(j * wide + i, [e]);
+      }
+  }
+  return (b) => {
+    for (let j = row(b[1]); j <= row(b[3]); j++)
+      for (let i = col(b[0]); i <= col(b[2]); i++) if (cells.get(j * wide + i)?.some((e) => clip(e, b))) return true;
+    return false;
+  };
+}
 
 /** The names this view can carry. `land` is the drawn coast: a sea's name stands where the most open water is round it. */
 export function namesIn(p: Places, land: Ring[], v: Shown, kmPerPx: number, seas = true): Spot[] {
@@ -184,8 +265,17 @@ export interface Placed {
 /** A box on the map in km that names keep clear of: left, top, right, bottom. */
 export type Taken = Box;
 
-/** Where each name fits, in the order given, clear of `taken` and of each other and whole inside `view`. */
-export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { x: number; y: number }, taken: Taken[], view: Box, kmPerPx: number): Placed[] {
+/** `--map-gap` and a little more: from the map's edge to the inner side of what stands in its corner, less its own size, px */
+const CORNER_PX = 12;
+/** The room of what lies over a right-hand corner of the map: the buttons, or the credit. */
+export function cornerBox(view: Box, at: 'top' | 'bottom', widthPx: number, heightPx: number, kmPerPx: number): Taken {
+  const [w, h] = [(widthPx + CORNER_PX) * kmPerPx, (heightPx + CORNER_PX) * kmPerPx];
+  return at === 'top' ? [view[2] - w, view[1], view[2], view[1] + h] : [view[2] - w, view[3] - h, view[2], view[3]];
+}
+
+/** Where each name fits, in the order given: clear of `taken`, of each other and of the coasts and lines that `crossed` knows,
+ * and whole inside `view`. A name with no clear place is left out until the map is closer (owner, 2026-12-25). */
+export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { x: number; y: number }, taken: Taken[], view: Box, kmPerPx: number, crossed: Crossed = NEVER): Placed[] {
   const all = [...taken];
   const out: Placed[] = [];
   for (const n of names) {
@@ -193,9 +283,15 @@ export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { 
     const w = (Math.max(...lines.map((l) => nameWidth(n.kind, l))) / 2) * kmPerPx;
     const more = (lines.length - 1) * LINE;
     const h = (NAME_PX[n.kind] / 2) * (1.15 + more) * kmPerPx;
-    const g = GAP_PX * kmPerPx;
-    const beside = [[w + g, 0], [-w - g, 0], [0, h + g], [0, -h - g]];
-    const tries = n.kind === 'sea' ? [[0, 0]] : n.kind === 'nation' || n.size > ISLAND_HOLDS_PX * kmPerPx ? [[0, 0], ...beside] : beside;
+    const tries: [number, number][] = [];
+    if (n.kind !== 'island' || n.size > ISLAND_HOLDS_PX * kmPerPx) tries.push([0, 0]);
+    if (n.kind === 'sea') for (const k of SLIDES) tries.push([0, k * (h + GAP_PX * kmPerPx)], [0, -k * (h + GAP_PX * kmPerPx)]);
+    else
+      for (const px of GAPS_PX) {
+        const [dx, dy] = [w + px * kmPerPx, h + px * kmPerPx];
+        tries.push([dx, 0], [-dx, 0], [0, dy], [0, -dy], [dx, dy], [-dx, dy], [dx, -dy], [-dx, -dy]);
+      }
+    const [cx, cy] = CLEAR_PX.map((px) => px * kmPerPx);
     place: for (const a of n.at) {
       const p = spot(a.lon, a.lat);
       for (const [dx, dy] of tries) {
@@ -204,6 +300,7 @@ export function placeNames(names: Spot[], spot: (lon: number, lat: number) => { 
         const b: Box = [x - w, y - h, x + w, y + h];
         if (b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3]) continue;
         if (all.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) continue;
+        if (crossed([b[0] - cx, b[1] - cy, b[2] + cx, b[3] + cy])) continue;
         all.push(b);
         out.push({ kind: n.kind, name: n.name, lines, x, y: y + NAME_PX[n.kind] * (0.35 - more / 2) * kmPerPx });
         break place;
