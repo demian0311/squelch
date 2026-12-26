@@ -14,9 +14,11 @@
     box: Box;
     /** without it, no rain */
     colour?: string;
+    /** the map is closer than the radar can show (`tooClose`) */
+    close: boolean;
     say?: RainSay | null;
   }
-  let { lat, lon, box, colour, say = $bindable(null) }: Props = $props();
+  let { lat, lon, box, colour, close, say = $bindable(null) }: Props = $props();
 
   /** a drag or a wheel passes many views: rain is fetched for the one it stops at */
   const SETTLE_MS = 400;
@@ -29,7 +31,7 @@
   $effect(() => {
     place;
     const c = colour;
-    if (!rain.on || !c) {
+    if (!rain.on || !c || close) {
       shown = null;
       say = null;
       return;

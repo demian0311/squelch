@@ -17,6 +17,11 @@ export const FRESH_MS = 5 * 60_000;
 /** with no newer one, a picture is shown this long */
 export const KEEP_MS = 20 * 60_000;
 
+/** The radar measures squares of about a kilometre. Drawn larger than this they are blocks that say nothing about the place
+ * under them, so a closer map has no rain. CSS px. */
+const LARGEST_CELL_PX = 10;
+export const tooClose = (kmPerPx: number): boolean => 1 / kmPerPx > LARGEST_CELL_PX;
+
 /** What the map says about its rain. */
 export type RainSay = { state: 'loading' | 'away' } | { state: 'rain' | 'dry'; at: number };
 

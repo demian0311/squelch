@@ -12,7 +12,7 @@
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
   import RainKey from './RainKey.svelte';
-  import type { RainSay } from '../lib/rain';
+  import { tooClose, type RainSay } from '../lib/rain';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { linePaths, viewBox, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
@@ -71,6 +71,7 @@
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : WIDTH_RATIO));
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
+  let rainClose = $derived(tooClose(kmPerPx));
   let distanceKm = $derived(DISTANCES_KM.filter((d) => d <= halfKm * 0.9).at(-1) ?? DISTANCES_KM[0]);
   let nearest = $derived(halfKm <= limits.nearestKm * 1.01);
   let frame = $derived<Frame>({ site: { lat: site.lat, lon: site.lon }, halfWKm: limits.widestKm * WIDTH_RATIO, halfHKm: limits.widestKm });
@@ -221,7 +222,7 @@
   onclick={fold}
 >
   <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills>
-    <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} bind:say={rainSay} />
+    <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
   </MapGround>
   {#if paths}
     <path d={paths.minor} class="road minor" />
@@ -300,7 +301,7 @@
 {/if}
 <MapHere bind:this={hereAt} centre={site} {view} {kmPerPx} {box} />
 <RainKey say={rainSay} />
-<MapZoom weather {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
+<MapZoom weather={{ close: rainClose }} {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
 <span class="attrib">{hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>
 

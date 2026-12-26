@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dbzOf, paint, STRENGTHS } from './rain';
+import { dbzOf, paint, STRENGTHS, tooClose } from './rain';
 import { edgesOf, placeOf, toKm } from './terrain';
 
 const px = (...c: [number, number, number, number][]) => new Uint8ClampedArray(c.flat());
@@ -27,6 +27,12 @@ describe('rain', () => {
     expect(paint([px(FAINT, NONE)], '#cda4ff').wet).toBe(false);
     const a = paint([px(HEAVY, LIGHT), px(LIGHT, HEAVY)], '#cda4ff').px;
     expect(a[3]).toBe(a[7]);
+  });
+  it('goes when the map is so close that its squares are blocks', () => {
+    // half heights on a map 600 px high
+    const at = (halfKm: number) => tooClose((2 * halfKm) / 600);
+    expect(at(9)).toBe(true);
+    expect(at(60)).toBe(false);
   });
   it('lies on the map where its edges in degrees are', () => {
     const f = { site: { lat: 44, lon: -69 }, halfWKm: 540, halfHKm: 270 };

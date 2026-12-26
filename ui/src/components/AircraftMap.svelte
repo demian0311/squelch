@@ -10,7 +10,7 @@
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
   import RainKey from './RainKey.svelte';
-  import type { RainSay } from '../lib/rain';
+  import { tooClose, type RainSay } from '../lib/rain';
   import PlaceNames from './PlaceNames.svelte';
   import type { Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
@@ -69,6 +69,7 @@
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
+  let rainClose = $derived(tooClose(kmPerPx));
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);
   let hereAt = $state<ReturnType<typeof MapHere>>();
@@ -194,7 +195,7 @@
   onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.toggle(g.kmAt(e)); })}
 >
   <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills>
-    <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} bind:say={rainSay} />
+    <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
   </MapGround>
   {#if paths}
     {#if palette}<path d={paths.minor} class="road minor" />{/if}
@@ -268,7 +269,7 @@
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <RainKey say={rainSay} />
-<MapZoom weather {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
+<MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} />
 <span class="attrib">{attrib}</span>
 
 <style>
