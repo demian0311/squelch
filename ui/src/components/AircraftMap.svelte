@@ -10,8 +10,7 @@
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
-  import RainKey from './RainKey.svelte';
-  import { tooClose, type RainSay } from '../lib/rain';
+  import { tooClose } from '../lib/rain';
   import PlaceNames from './PlaceNames.svelte';
   import { cornerBox, type Taken } from '../lib/places';
   import { placeLabels } from '../lib/airplanes';
@@ -166,7 +165,6 @@
   const LINES_KM = 800;
   let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
   let hills = $state(false);
-  let rainSay = $state.raw<RainSay | null>(null);
   let attrib = $derived(`${hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census${airports.length ? ' · OurAirports' : ''}`);
 </script>
 
@@ -199,7 +197,7 @@
   oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('.plane')) hereAt?.offer(g.kmAt(e)); }}
 >
   <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} floor={halfKm >= FLOOR_HALF_KM} bind:hills>
-    <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
+    <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} />
   </MapGround>
   {#if paths}
     {#if palette}<path d={paths.minor} class="road minor" />{/if}
@@ -272,7 +270,6 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
-<RainKey say={rainSay} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
 <span class="attrib">{attrib}</span>
 

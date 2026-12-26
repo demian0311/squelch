@@ -26,8 +26,7 @@
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
   import PlaceNames from './PlaceNames.svelte';
-  import RainKey from './RainKey.svelte';
-  import { tooClose, type RainSay } from '../lib/rain';
+  import { tooClose } from '../lib/rain';
 
   interface Props {
     ships: Ship[];
@@ -178,7 +177,6 @@
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
   let hills = $state(false);
-  let rainSay = $state.raw<RainSay | null>(null);
   let detailed = $derived(tiles.length + saved.length > 0);
   let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : `${hills ? 'Terrain: USGS · ' : ''}Natural Earth`);
   let creditPx = $state(0);
@@ -267,7 +265,7 @@
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
 </script>
 
-{#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} close={rainClose} bind:say={rainSay} />{/snippet}
+{#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} close={rainClose} />{/snippet}
 
 {#snippet ground(list: Piece[])}
   {#each list as p (p.id)}<rect width={p.units} height={p.units} transform={place(p)} class="earth" />{/each}
@@ -360,7 +358,6 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
-<RainKey say={rainSay} heading={isTurned ? (isHeadingUnder ? 'under' : 'top') : null} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={isHeadingUnder}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}

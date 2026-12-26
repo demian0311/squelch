@@ -8,9 +8,9 @@ import { edgesOf, type Frame } from './terrain';
 /** The radar's strengths, weakest first: from this many dBZ, and how much of the map it covers. Under the first is noise,
  * insects and drizzle that dries on the way down. */
 export const STRENGTHS = [
-  { from: 10, word: 'light', opacity: 0.34 },
-  { from: 25, word: 'moderate', opacity: 0.58 },
-  { from: 35, word: 'heavy', opacity: 0.8 },
+  { from: 10, opacity: 0.34 },
+  { from: 25, opacity: 0.58 },
+  { from: 35, opacity: 0.8 },
 ];
 /** a new picture is asked for after this */
 export const FRESH_MS = 5 * 60_000;
@@ -21,9 +21,6 @@ export const KEEP_MS = 20 * 60_000;
  * under them, so a closer map has no rain. CSS px. */
 const LARGEST_CELL_PX = 10;
 export const tooClose = (kmPerPx: number): boolean => 1 / kmPerPx > LARGEST_CELL_PX;
-
-/** What the map says about its rain. */
-export type RainSay = { state: 'loading' | 'away' } | { state: 'rain' | 'dry'; at: number };
 
 const LOWEST_DBZ = -27;
 /** NOAA's colour for each dBZ from `LOWEST_DBZ` up, read off its legend picture 2026-12-25. */
@@ -75,7 +72,6 @@ export function paint(pictures: Uint8ClampedArray[], colour: string): { px: Uint
 export interface RainPicture {
   /** a PNG data URL; null when there is none to draw */
   url: string | null;
-  say: RainSay;
   /** when it came, by this computer's clock */
   got: number;
 }
@@ -108,7 +104,7 @@ export async function loadRain(f: Frame, colour: string): Promise<RainPicture | 
   try {
     const r = await api.rain(b.west, b.south, b.east, b.north);
     if (!r) return null;
-    let out: RainPicture = { url: null, say: { state: 'away' }, got: Date.now() };
+    let out: RainPicture = { url: null, got: Date.now() };
     if (r.pictures.length && r.at) {
       const all = await Promise.all(r.pictures.map(pixels));
       const { px, wet } = paint(all.map((d) => d.data), colour);
@@ -116,7 +112,7 @@ export async function loadRain(f: Frame, colour: string): Promise<RainPicture | 
       c.width = all[0].width;
       c.height = all[0].height;
       c.getContext('2d')!.putImageData(new ImageData(px, c.width, c.height), 0, 0);
-      out = { url: wet ? c.toDataURL('image/png') : null, say: { state: wet ? 'rain' : 'dry', at: Date.parse(r.at) }, got: Date.now() };
+      out = { url: wet ? c.toDataURL('image/png') : null, got: Date.now() };
     }
     keepNewest(memory, keyOf(f, colour), out, PICTURES);
     return out;

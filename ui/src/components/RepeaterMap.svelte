@@ -11,8 +11,7 @@
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
-  import RainKey from './RainKey.svelte';
-  import { tooClose, type RainSay } from '../lib/rain';
+  import { tooClose } from '../lib/rain';
   import { rimMarks, type RimMark, type RimPoint } from '../lib/rim';
   import { linePaths, viewBox, type Frame, type Lines, type Palette, type Site } from '../lib/terrain';
 
@@ -84,7 +83,6 @@
   });
 
   let hills = $state(false);
-  let rainSay = $state.raw<RainSay | null>(null);
 
   // what the view leaves on screen, with a margin so a badge near the edge still forms
   let inView = $derived.by(() => {
@@ -223,7 +221,7 @@
   oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('[role=button]')) hereAt?.offer(g.kmAt(e)); }}
 >
   <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills>
-    <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
+    <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} close={rainClose} />
   </MapGround>
   {#if paths}
     <path d={paths.minor} class="road minor" />
@@ -301,7 +299,6 @@
   </svg>
 {/if}
 <MapHere bind:this={hereAt} centre={site} {view} {kmPerPx} {box} />
-<RainKey say={rainSay} />
 <MapZoom weather={{ close: rainClose }} {halfKm} {limits} onZoom={(f) => onView(zoomView(view, f, limits))} />
 <!-- outside the drawing -->
 <span class="attrib">{hills ? 'Terrain: USGS · ' : ''}Natural Earth · US Census</span>

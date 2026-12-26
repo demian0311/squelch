@@ -30,7 +30,7 @@
     </button>
   {/if}
   {#if weather && rain.offered}
-    <button type="button" class:on={rain.on && !weather.close} aria-pressed={rain.on} aria-label="Rain and snow" disabled={weather.close} title={weather.close ? 'Zoom out for rain and snow' : rain.on ? 'Hide rain and snow' : 'Show rain and snow (US radar)'} onclick={() => rain.toggle()}><Icon name="rain" size={16} /></button>
+    <button type="button" class:on={rain.on && !weather.close} aria-pressed={rain.on} aria-label="Rain and snow" disabled={weather.close} title={weather.close ? 'Zoom out for rain and snow' : rain.on ? 'Hide rain and snow (NOAA radar, US only)' : 'Show rain and snow (NOAA radar, US only)'} onclick={() => rain.toggle()}><Icon name="rain" size={16} /></button>
   {/if}
   <button type="button" aria-label="Closer" title="Closer (or scroll on the map)" disabled={halfKm <= limits.nearestKm} onclick={() => onZoom(BUTTON_STEP)}>+</button>
   <button type="button" aria-label="Wider" title="Wider (or scroll on the map)" disabled={halfKm >= limits.widestKm} onclick={() => onZoom(1 / BUTTON_STEP)}>−</button>

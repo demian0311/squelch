@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Rain and snow from US radar, inside a map's svg (#126). `RainKey.svelte` says what it shows, `MapZoom.svelte` has the switch.
+  // Rain and snow from US radar, inside a map's svg (#126). `MapZoom.svelte` has the switch.
   import { untrack } from 'svelte';
   import { hillsFor } from '../lib/ground';
-  import { FRESH_MS, loadRain, rainNow, type RainPicture, type RainSay } from '../lib/rain';
+  import { FRESH_MS, loadRain, rainNow, type RainPicture } from '../lib/rain';
   import { rain } from '../lib/rain.svelte';
   import { placeOf, type Box, type Frame } from '../lib/terrain';
 
@@ -16,9 +16,8 @@
     colour?: string;
     /** the map is closer than the radar can show (`tooClose`) */
     close: boolean;
-    say?: RainSay | null;
   }
-  let { lat, lon, box, colour, close, say = $bindable(null) }: Props = $props();
+  let { lat, lon, box, colour, close }: Props = $props();
 
   /** a drag or a wheel passes many views: rain is fetched for the one it stops at */
   const SETTLE_MS = 400;
@@ -33,7 +32,6 @@
     const c = colour;
     if (!rain.on || !c || close) {
       shown = null;
-      say = null;
       return;
     }
     const f = untrack(() => frame);
@@ -41,7 +39,6 @@
     let t: ReturnType<typeof setTimeout>;
     const show = (p: RainPicture) => {
       shown = p.url ? { url: p.url, frame: f } : null;
-      say = p.say;
     };
     const fetchIt = async () => {
       if (document.hidden) {
@@ -54,9 +51,8 @@
         rain.failed = false;
         show(p);
       } else if (!rainNow(f, c)) {
-        // no network: the map is as it was without rain, and says nothing
+        // no network: the map is as it was without rain
         shown = null;
-        say = null;
         rain.failed = true;
       }
       t = setTimeout(fetchIt, p ? FRESH_MS : RETRY_MS);
@@ -64,7 +60,6 @@
     const kept = rainNow(f, c);
     // until the new area's picture comes, the one before stays: it lies where it belongs
     if (kept) show(kept);
-    else if (!untrack(() => rain.failed)) say = { state: 'loading' };
     t = setTimeout(fetchIt, kept ? Math.max(SETTLE_MS, kept.got + FRESH_MS - Date.now()) : SETTLE_MS);
     return () => {
       gone = true;

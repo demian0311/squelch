@@ -277,7 +277,6 @@ export function apply(t: Theme) {
     '--map-shallow': chart.shallow,
     '--map-road': chart.road,
     '--map-pier': chart.pier,
-    '--map-rain': rainColour(t),
     '--map-sea': seaName(t, chart.water),
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
