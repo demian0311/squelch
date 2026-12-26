@@ -144,25 +144,53 @@ describe('marine and CB', () => {
   });
 });
 
-describe('board fit', () => {
-  const M = boardFor('marine')!;
-  it('counts the rows a grid places, a pair spanning two', () => {
-    expect(boardRows(M)).toEqual([1, 1, 1, 1, 2, 2, 2]);
+// Nunito's average letter, near enough for a layout
+const measure = (text: string, px: number) => text.length * px * 0.56;
+const at = (id: string, w: number, h: number) => boardFit(boardFor(id)!, w, h, measure, ['on air']);
+
+describe('fitting the board in the panel', () => {
+  it('grows the type with the panel', () => {
+    const [small, mid, large] = [at('marine', 284, 590), at('marine', 420, 900), at('marine', 640, 1200)];
+    expect(mid.numPx).toBeGreaterThan(small.numPx);
+    expect(large.numPx).toBeGreaterThan(mid.numPx);
+    expect(at('wx', 2000, 2000).numPx).toBe(24);
   });
-  it('keeps headings and detail in a normal marine panel', () => {
-    const f = boardFit(640, boardRows(M));
-    expect(f).toMatchObject({ headings: true, detail: true, tight: true });
-    expect(f.rowPx).toBeGreaterThanOrEqual(22);
+  it('gives a tile the columns its word needs', () => {
+    const f = at('marine', 284, 590);
+    expect(f.spans.get('22A')!).toBeGreaterThan(f.spans.get('6')!);
+    expect(f.spans.get('68')).toBe(1);
   });
-  it('drops what it must, in order, as the panel shrinks', () => {
-    const rows = boardRows(M);
-    expect(boardFit(540, rows).legend).toBe(false);
-    expect(boardFit(400, rows).detail).toBe(false);
-    expect(boardFit(330, rows).headings).toBe(false);
+  it('fits every tile in width and height at any size', () => {
+    for (const board of BOARDS)
+      for (let w = 220; w <= 900; w += 40)
+        for (let h = 420; h <= 1400; h += 70) {
+          const f = boardFit(board, w, h, measure);
+          const rows = boardRows(board, f.columns, f.spans);
+          const total = rows.reduce((a, b) => a + b, 0);
+          expect(Math.max(...f.spans.values())).toBeLessThanOrEqual(f.columns);
+          expect(20 + total * f.rowPx + (total - rows.length) * 4 + (rows.length - 1) * f.gapPx).toBeLessThanOrEqual(h);
+          const column = (w - 20 - (f.columns - 1) * 4) / f.columns;
+          for (const c of board.channels.filter((c) => c.word && f.spans.has(c.key))) {
+            const n = f.spans.get(c.key)!;
+            const word = measure(c.word!, f.wordPx);
+            const key = measure(c.key, f.numPx);
+            expect(f.tight ? key + word + 5 : Math.max(key, word)).toBeLessThan(n * column + (n - 1) * 4);
+          }
+        }
   });
-  it('does not stretch a short board', () => {
-    const f = boardFit(900, boardRows(boardFor('wx')!));
-    expect(f.rowPx).toBe(48);
-    expect(f.tight).toBe(false);
+  it('drops the legend, then the detail, then the headings', () => {
+    const drawn = [900, 700, 600, 500, 420, 360, 300].map((h) => at('marine', 330, h)).map((f) => +f.legend + +f.detail + +f.headings);
+    expect(drawn).toEqual([...drawn].sort((a, b) => b - a));
+    expect(drawn[0]).toBe(3);
+    expect(drawn.at(-1)).toBe(0);
+  });
+  it('keeps readable type and scrolls in a panel too short for the board', () => {
+    const f = at('marine', 934, 140);
+    expect(f.numPx).toBe(12);
+    expect(f.headings).toBe(true);
+    expect(f.columns).toBeGreaterThan(7);
+  });
+  it('still answers before the panel has a size', () => {
+    expect(at('marine', 0, 0).numPx).toBeGreaterThan(0);
   });
 });

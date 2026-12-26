@@ -232,15 +232,58 @@ const BY_BAND: Record<string, Board> = Object.fromEntries(BOARDS.map((b) => [b.i
 // bands files from before FRS and GMRS were one band
 BY_BAND.frs_only = BY_BAND.gmrs = WALKIE_BOARD;
 
-/** Rows the board's tiles take in a grid of TILE_COLUMNS, a word or a pair spanning two. */
-export function boardRows(board: Board): number[] {
+/** Width in px of `text` at `px`, in the board's typeface. */
+export type Measure = (text: string, px: number, weight: number) => number;
+
+/** The number on a tile, px: the largest worth drawing, the smallest before something else is dropped, the last resort. */
+const MAX_TYPE = 24;
+const GOOD_TYPE = 12;
+const MIN_TYPE = 8;
+const TYPE_STEP = 0.5;
+/** At least this many are tried, more in a panel wide enough for columns of COLUMN px. */
+const MAX_COLUMNS = 10;
+const COLUMN = 44;
+const MIN_COLUMNS = 4;
+const PADDING = 20;
+const TILE_GAP = 4;
+/** Between a heading and its tiles. */
+const HEADING_GAP = 5;
+const LINE = 1.15;
+/** A word longer than this many ems (a bookmark's name) is cut; every word of a fixed board is shorter. */
+const WORD_MAX_EM = 8;
+/** Tiles grow this far past the height their type needs. */
+const ROOMY = 1.25;
+/** The most the detail line shows; the component cuts it there too. */
+const DETAIL_LINES = 3;
+/** A legend entry's swatch and the gap after it. */
+const SWATCH = 32;
+
+export interface BoardFit {
+  columns: number;
+  /** Columns each tile takes, by channel key. */
+  spans: Map<string, number>;
+  rowPx: number;
+  /** Type sizes: the number, the word or half beside it, headings and legend, the detail line. */
+  numPx: number;
+  wordPx: number;
+  headPx: number;
+  detailPx: number;
+  /** The word goes beside the number, not under it. */
+  tight: boolean;
+  legend: boolean;
+  headings: boolean;
+  detail: boolean;
+  gapPx: number;
+}
+
+/** Rows each strip takes, its tiles laid in order in `columns`. */
+export function boardRows(board: Board, columns: number, spans: Map<string, number>): number[] {
   return board.strips.map((s) => {
     let rows = 1;
     let used = 0;
     for (const key of s.keys) {
-      const c = channelByKey(board, key);
-      const span = c?.word || (c?.twin && board.halves) ? 2 : 1;
-      if (used + span > TILE_COLUMNS) {
+      const span = spans.get(key) ?? 1;
+      if (used + span > columns) {
         rows += 1;
         used = 0;
       }
@@ -250,49 +293,102 @@ export function boardRows(board: Board): number[] {
   });
 }
 
-export const TILE_COLUMNS = 8;
-/** Tile height, px: the shortest that still reads and the tallest worth drawing. */
-const MIN_ROW = 22;
-const MAX_ROW = 48;
-const TIGHT_ROW = 46;
-/** Last resort, when nothing else is left to drop. */
-const FLOOR_ROW = 18;
-const PADDING = 20;
-const HEADING = 21;
-const ROW_GAP = 4;
-const LEGEND = 16;
-/** Three lines of the detail text, the most it shows. */
-const DETAIL = 60;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export interface BoardFit {
-  rowPx: number;
-  /** Tiles too short for a word under the number: it goes beside it. */
-  tight: boolean;
-  legend: boolean;
-  headings: boolean;
-  detail: boolean;
-  gapPx: number;
-}
+/** How to draw a board so every tile fits `width` by `height` at the largest type: a tile takes the columns its word needs.
+ *  Drops the legend, then the detail line, then the strip headings, each only when the type would otherwise go under GOOD_TYPE. */
+export function boardFit(board: Board, width: number, height: number, measure: Measure, legendText: string[] = []): BoardFit {
+  const inner = Math.max(1, width - PADDING);
+  // widths grow with the type, so each text is measured once
+  const em = (text: string, weight: number) => measure(text, 100, weight) / 100;
+  const tiles = board.strips.flatMap((s) => {
+    // plain tiles of a strip are all as wide as its longest number
+    const plain = Math.max(0, ...s.keys.filter((k) => !channelByKey(board, k)?.word).map((k) => em(k, 600)));
+    return s.keys.map((key) => ({ key, plain }));
+  }).map(({ key, plain }) => {
+    const c = channelByKey(board, key);
+    return { key, num: c?.word || (c?.twin && board.halves) ? em(key, 600) : plain, word: c?.word ? Math.min(WORD_MAX_EM, em(c.word, 500)) : 0, pair: !!(c?.twin && board.halves), dot: !!c?.dot };
+  });
+  const half = board.halves ? Math.max(...board.halves.map((h) => em(h, 500))) : 0;
+  const headEm = Math.max(...board.strips.map((s) => em(s.name, 600) + (s.note ? em(s.note, 400) : 0)));
+  const legendEms = legendText.map((t) => em(t, 400));
+  // the longest line the detail can show, so a click never moves the tiles; a tenth more for the ends of its lines
+  const linkEm = board.twinLinks ? em(`${board.twinLinks[0]} 000.0000`, 400) : 0;
+  const detailEm = 1.1 * Math.max(em(board.hint, 400), ...board.channels.map((c) => em(`${c.name ?? c.key} · 000.0000  `, 600) + em(c.use, 400) + (c.twin ? linkEm : 0)));
 
-/** How to draw a board so every tile fits `height`: drops the legend, then the detail line, then the
- *  strip headings, each only when tiles would otherwise go under MIN_ROW. */
-export function boardFit(height: number, rows: number[], fullLegend = true): BoardFit {
-  const total = rows.reduce((a, b) => a + b, 0);
-  const strips = rows.length;
   const steps = [
-    { legend: fullLegend, detail: true, headings: true, gapPx: 12 },
-    { legend: false, detail: true, headings: true, gapPx: 8 },
-    { legend: false, detail: false, headings: true, gapPx: 6 },
-    { legend: false, detail: false, headings: false, gapPx: 4 },
+    { legend: true, detail: true, headings: true },
+    { legend: false, detail: true, headings: true },
+    { legend: false, detail: false, headings: true },
+    { legend: false, detail: false, headings: false },
   ];
-  const rowFor = (o: (typeof steps)[number]) => {
-    const parts = strips + (o.legend ? 1 : 0) + (o.detail ? 1 : 0);
-    const over = PADDING + (parts - 1) * o.gapPx + (total - strips) * ROW_GAP + (o.headings ? strips * HEADING : 0) + (o.legend ? LEGEND : 0) + (o.detail ? DETAIL : 0);
-    return (height - over) / total;
+
+  const layout = (step: (typeof steps)[number], numPx: number, tight: boolean, room = height): BoardFit | undefined => {
+    const wordPx = Math.max(Math.min(10, numPx), numPx * 0.74);
+    const headPx = clamp(Math.min(numPx * 0.8, (inner - 8) / headEm), 10, 18);
+    const detailPx = clamp(numPx * 0.8, 12, 16);
+    const gapPx = Math.max(step.headings ? 8 : 4, step.legend ? numPx * 0.8 : numPx * 0.5);
+    const need = (t: (typeof tiles)[number]) => {
+      const num = t.num * numPx;
+      const side = half * wordPx + 6;
+      if (t.pair) return tight ? num + 2 * side + 16 : Math.max(num, 2 * side + 2) + 6;
+      const word = t.word * wordPx;
+      const both = !word ? num : tight ? num + word + 5 : Math.max(num, word);
+      return both + (word ? 12 : 8) + (t.dot ? 6 : 0);
+    };
+    const tilePx = tight ? numPx * LINE + 9 : (numPx + wordPx) * LINE + (half ? 13 : 11);
+    const parts = board.strips.length + (step.legend ? 1 : 0) + (step.detail ? 1 : 0);
+    const detailLines = Math.min(DETAIL_LINES, Math.ceil((detailEm * detailPx) / inner));
+    let legendLines = 1;
+    let x = 0;
+    for (const e of legendEms) {
+      const w = e * headPx + SWATCH;
+      if (x && x + w > inner) {
+        legendLines += 1;
+        x = 0;
+      }
+      x += w;
+      if (w > inner + SWATCH) legendLines += 1;
+    }
+    const around =
+      PADDING +
+      (parts - 1) * gapPx +
+      (step.headings ? board.strips.length * (headPx * 1.4 + HEADING_GAP) : 0) +
+      (step.legend ? legendLines * headPx * 1.4 + (legendLines - 1) * TILE_GAP : 0) +
+      (step.detail ? detailLines * detailPx * 1.5 + 11 : 0);
+
+    let best: BoardFit | undefined;
+    let fewest = Infinity;
+    // of the column counts with the fewest rows, the smallest: it fills the width
+    for (let columns = Math.max(MAX_COLUMNS, Math.floor(inner / COLUMN)); columns >= MIN_COLUMNS; columns--) {
+      const column = (inner - (columns - 1) * TILE_GAP) / columns;
+      const spans = new Map(tiles.map((t) => [t.key, Math.ceil((need(t) + TILE_GAP) / (column + TILE_GAP))]));
+      if ([...spans.values()].some((n) => n > columns)) continue;
+      const rows = boardRows(board, columns, spans).reduce((a, b) => a + b, 0);
+      const row = (room - around - (rows - board.strips.length) * TILE_GAP) / rows;
+      if (row < tilePx || rows > fewest) continue;
+      fewest = rows;
+      best = { ...step, columns, spans, numPx, wordPx, headPx, detailPx, gapPx, tight, rowPx: Math.floor(Math.min(row, tilePx * ROOMY)) };
+    }
+    return best;
   };
-  const pick = steps.find((o) => rowFor(o) >= MIN_ROW) ?? steps[steps.length - 1];
-  const rowPx = Math.floor(Math.min(MAX_ROW, Math.max(FLOOR_ROW, rowFor(pick))));
-  return { ...pick, rowPx, tight: rowPx < TIGHT_ROW };
+
+  let chosen: BoardFit | undefined;
+  for (const step of steps) {
+    for (let px = MAX_TYPE; px >= MIN_TYPE && px > (chosen?.numPx ?? 0); px -= TYPE_STEP) {
+      const found = layout(step, px, false) ?? layout(step, px, true);
+      if (!found) continue;
+      chosen = found;
+      break;
+    }
+    if (chosen && chosen.numPx >= GOOD_TYPE) break;
+  }
+  // too short for any layout (the panel under the waterfall in a small window): type that reads, and the panel scrolls
+  for (let px = GOOD_TYPE; !chosen && px >= MIN_TYPE; px -= TYPE_STEP) chosen = layout(steps[2], px, true, Infinity);
+  if (chosen) return chosen;
+  // no width yet
+  const spans = new Map(tiles.map((t) => [t.key, t.word || t.pair ? 2 : 1]));
+  return { ...steps[3], columns: MIN_COLUMNS, spans, rowPx: 18, numPx: MIN_TYPE, wordPx: MIN_TYPE, headPx: 10, detailPx: 12, gapPx: 4, tight: true };
 }
 
 export const boardFor = (bandId: string | undefined): Board | undefined => (bandId ? BY_BAND[bandId] : undefined);

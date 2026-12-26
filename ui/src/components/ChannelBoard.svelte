@@ -1,8 +1,8 @@
 <script lang="ts">
   // A band's channels as tiles in strips by what they are for, a word on those with a special use and a bar on each while
   // it is on air. A channel with a twin frequency is two halves (ship, shore), or a link in the detail line (repeater input).
-  // Every tile fits the panel: `boardFit` shrinks the tiles, then drops the legend, the detail line and the strip headings.
-  import { boardFit, boardRows, channelByKey, channelOn, sideOf, type Board, type BoardChannel } from '../lib/board';
+  // The board fills the panel: `boardFit` picks the largest type at which every tile and word fits, and what to drop when none does.
+  import { boardFit, channelByKey, channelOn, sideOf, type Board, type BoardChannel, type Measure } from '../lib/board';
   import { fmtMHz } from '../lib/radio';
 
   interface Props {
@@ -28,32 +28,58 @@
   const title = (c: BoardChannel) => `${fmtMHz(c.hz, 4)} MHz${on(c) ? ' · on air' : heard(c.hz) ? '' : ' · other side, not heard'}. ${c.use}`;
   let anyAway = $derived(board.sides.some((_, i) => !sides.includes(i)));
 
+  const REPEATER = 'repeater channel';
+  const FADED = 'faded: other side, not heard';
+  // room is kept for the faded note on any board with two sides, so the type does not change with the side heard
+  let legendText = $derived(['on air', ...(hasDot ? [REPEATER] : []), ...(board.sides.length > 1 ? [FADED] : [])]);
+
+  let width = $state(0);
   let height = $state(0);
-  let rows = $derived(boardRows(board));
-  let fit = $derived(boardFit(height, rows));
+  let root = $state<HTMLElement>();
+  // measured again once the typeface is in
+  let typeface = $state(0);
+  $effect(() => {
+    let gone = false;
+    void document.fonts.ready.then(() => {
+      if (!gone) typeface = 1;
+    });
+    return () => {
+      gone = true;
+    };
+  });
+  let measure = $derived.by<Measure>(() => {
+    void typeface;
+    const pen = document.createElement('canvas').getContext('2d')!;
+    const family = root ? getComputedStyle(root).fontFamily : 'sans-serif';
+    return (text, px, weight) => {
+      pen.font = `${weight} ${px}px ${family}`;
+      return pen.measureText(text).width;
+    };
+  });
+  let fit = $derived(boardFit(board, width, height, measure, legendText));
 </script>
 
 {#snippet bar(c: BoardChannel)}
   <span class="bar"><i style:transform="scaleX({on(c) ? pct(c) / 100 : 0})"></i></span>
 {/snippet}
 
-<div class="board" bind:clientHeight={height}>
-  <div class="inner" class:tight={fit.tight} style:--row="{fit.rowPx}px" style:gap="{fit.gapPx}px">
+<div class="board" bind:this={root} bind:clientWidth={width} bind:clientHeight={height}>
+  <div class="inner" class:tight={fit.tight} style:--row="{fit.rowPx}px" style:--num="{fit.numPx}px" style:--word="{fit.wordPx}px" style:--head="{fit.headPx}px" style:--detail="{fit.detailPx}px" style:gap="{fit.gapPx}px">
     {#each board.strips as s (s.name)}
       <div class="strip">
         {#if fit.headings}<div class="lbl"><span><b>{s.name}</b></span>{#if s.note}<span>{s.note}</span>{/if}</div>{/if}
-        <div class="tiles">
+        <div class="tiles" style:grid-template-columns="repeat({fit.columns}, minmax(0, 1fr))">
           {#each s.keys as key (key)}
             {@const c = channelByKey(board, key)!}
             {@const other = c.twin ? channelByKey(board, c.twin) : undefined}
             {#if other && board.halves}
-              <div class="pair">
+              <div class="pair" style:grid-column="span {fit.spans.get(key) ?? 1}">
                 <span class="num">{key}</span>
                 <button class="half" class:sel={here?.key === c.key} class:away={!heard(c.hz)} onclick={() => onTune(c.hz)} title={title(c)}>{board.halves[0]}{@render bar(c)}</button>
                 <button class="half" class:sel={here?.key === other.key} class:away={!heard(other.hz)} onclick={() => onTune(other.hz)} title={title(other)}>{board.halves[1]}{@render bar(other)}</button>
               </div>
             {:else}
-              <button class="tile" class:worded={c.word} class:rpt={c.dot} class:sel={here?.key === c.key} class:away={!heard(c.hz)} onclick={() => onTune(c.hz)} title={title(c)}>
+              <button class="tile" style:grid-column="span {fit.spans.get(key) ?? 1}" class:rpt={c.dot} class:sel={here?.key === c.key} class:away={!heard(c.hz)} onclick={() => onTune(c.hz)} title={title(c)}>
                 {key}{#if c.word}<small>{c.word}</small>{/if}
                 {@render bar(c)}
               </button>
@@ -64,8 +90,8 @@
     {/each}
     {#if fit.legend}<div class="legend">
       <span><i class="busy"></i>on air</span>
-      {#if hasDot}<span><i class="dotkey"></i>repeater channel</span>{/if}
-      {#if anyAway}<span class="faded">faded: other side, not heard</span>{/if}
+      {#if hasDot}<span><i class="dotkey"></i>{REPEATER}</span>{/if}
+      {#if anyAway}<span class="faded">{FADED}</span>{/if}
     </div>{/if}
     {#if fit.detail}<p class="detail">
       {#if here}
@@ -102,8 +128,9 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
-    font-size: 11px;
+    font-size: var(--head);
+    line-height: 1.4;
+    white-space: nowrap;
     color: var(--fg-dim);
   }
   .lbl b {
@@ -112,7 +139,6 @@
   }
   .tiles {
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
     grid-auto-rows: var(--row);
     gap: 4px;
   }
@@ -128,7 +154,7 @@
     border-radius: var(--r);
     background: var(--raise);
     color: var(--fg);
-    font: 600 14px var(--sans);
+    font: 600 var(--num) / 1.15 var(--sans);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
@@ -136,14 +162,11 @@
   .half:hover {
     border-color: var(--fg-dim);
   }
-  .tile.worded,
-  .pair {
-    grid-column: span 2;
-  }
   .tile small {
     display: block;
-    margin-top: 1px;
-    font: 500 10px var(--sans);
+    max-width: 100%;
+    padding: 0 2px;
+    font: 500 var(--word) / 1.15 var(--sans);
     color: var(--fg-dim);
     white-space: nowrap;
     overflow: hidden;
@@ -151,7 +174,7 @@
   }
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;
     min-height: 0;
     padding: 2px;
@@ -162,18 +185,18 @@
   .num {
     grid-column: 1 / 3;
     text-align: center;
-    font: 600 14px var(--sans);
+    font: 600 var(--num) / 1.15 var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--fg);
   }
   .half {
     position: relative;
-    padding: 1px 0 7px;
+    padding: 0 0 5px;
     border: 1px solid transparent;
     border-radius: var(--r-sm);
     background: none;
     color: var(--fg-dim);
-    font-size: 10px;
+    font: 500 var(--word) / 1.15 var(--sans);
     cursor: pointer;
   }
   .half.sel {
@@ -229,7 +252,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-    font-size: 11px;
+    font-size: var(--head);
+    line-height: 1.4;
     color: var(--fg-dim);
   }
   .legend i {
@@ -256,7 +280,7 @@
     margin: 0;
     padding-top: 10px;
     border-top: 1px solid var(--muted);
-    font-size: 12px;
+    font-size: var(--detail);
     line-height: 1.5;
     color: var(--fg-dim);
   }
@@ -280,20 +304,18 @@
   .tight .tile {
     flex-direction: row;
     gap: 5px;
-    font-size: 13px;
   }
   .tight .tile small {
-    margin-top: 0;
+    padding: 0;
   }
   .tight .pair {
-    grid-template-columns: auto 1fr 1fr;
+    grid-template-columns: auto repeat(2, minmax(0, 1fr));
     align-items: stretch;
   }
   .tight .num {
     grid-column: auto;
     align-self: center;
     padding: 0 3px;
-    font-size: 13px;
   }
   .tight .half {
     padding: 0 0 3px;
