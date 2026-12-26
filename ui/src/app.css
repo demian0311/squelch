@@ -86,6 +86,66 @@ button {
   text-transform: none;
 }
 
+/* Tabs: one raised in a sunk track. Under the screen name, and at the top of a side panel. */
+.views {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--r-sm) + 2px);
+  background: var(--sel);
+  flex: none;
+}
+.views button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.views button:hover {
+  color: var(--fg);
+  background: var(--raise);
+}
+.views button.on {
+  color: var(--fg-bright);
+  background: var(--panel);
+  box-shadow: var(--shade);
+}
+.views .n {
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  background: var(--raise);
+}
+/* the same tabs across the whole width of a side panel */
+.views.wide {
+  margin: 6px 7px;
+  container-type: inline-size;
+}
+.views.wide button {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+/* four tabs in a narrow panel: closer together first, then without their pictures */
+@container (max-width: 380px) {
+  .views.wide button {
+    gap: 5px;
+    padding: 0 5px;
+  }
+}
+@container (max-width: 345px) {
+  .views.wide button:nth-last-child(n + 4) svg,
+  .views.wide button:nth-last-child(n + 4) ~ button svg {
+    display: none;
+  }
+}
+
 /* A key the user can press, as it looks in Settings and tooltips. */
 kbd {
   display: inline-block;

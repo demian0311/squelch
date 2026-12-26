@@ -333,11 +333,11 @@
 {/snippet}
 {#snippet rowsCell()}
     <div class="side" class:watching={!listening}>
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'now'} onclick={() => goTab('now')} title="Planes overhead right now, from ADS-B: each plane broadcasts its own position on 1090 MHz"><Icon name="plane" size={16} />Overhead</button>
-        <button role="tab" aria-selected={tab === 'channels'} onclick={() => goTab('channels')} title="Air channels near you and every airfield's: click one to listen"><Icon name="tower" size={16} />Channels</button>
-        <button role="tab" aria-selected={tab === 'messages'} onclick={() => goTab('messages')} title="ACARS: short texts between planes and their airlines, around 130 MHz"><Icon name="msg" size={16} />Messages</button>
-        <button role="tab" aria-selected={tab === 'earlier'} onclick={() => goTab('earlier')} title="Flights heard earlier"><Icon name="clock" size={16} />Earlier</button>
+      <div class="views wide" role="tablist">
+        <button role="tab" aria-selected={tab === 'now'} class:on={tab === 'now'} onclick={() => goTab('now')} title="Planes overhead right now, from ADS-B: each plane broadcasts its own position on 1090 MHz"><Icon name="plane" size={14} />Overhead</button>
+        <button role="tab" aria-selected={tab === 'channels'} class:on={tab === 'channels'} onclick={() => goTab('channels')} title="Air channels near you and every airfield's: click one to listen"><Icon name="tower" size={14} />Channels</button>
+        <button role="tab" aria-selected={tab === 'messages'} class:on={tab === 'messages'} onclick={() => goTab('messages')} title="ACARS: short texts between planes and their airlines, around 130 MHz"><Icon name="msg" size={14} />Messages</button>
+        <button role="tab" aria-selected={tab === 'earlier'} class:on={tab === 'earlier'} onclick={() => goTab('earlier')} title="Flights heard earlier"><Icon name="clock" size={14} />Earlier</button>
       </div>
       <div class="scroll" bind:this={list_el}>
         {#if tab === 'now'}
@@ -799,36 +799,6 @@
     flex-direction: column;
     min-height: 0;
     min-width: 0;
-  }
-  .tabs {
-    display: flex;
-    gap: 3px;
-    padding: 6px 7px 0;
-    border-bottom: 1px solid var(--muted);
-  }
-  .tabs button {
-    flex: 1;
-    display: grid;
-    justify-items: center;
-    gap: 1px;
-    min-height: 36px;
-    padding: 4px 8px 2px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: var(--r-sm) var(--r-sm) 0 0;
-    background: none;
-    color: var(--fg-dim);
-    font-size: 11px;
-    cursor: pointer;
-  }
-  .tabs button:hover {
-    background: var(--raise);
-  }
-  .tabs button[aria-selected='true'] {
-    background: var(--raise);
-    color: var(--hue, var(--accent));
-    border-bottom-color: var(--hue, var(--accent));
-    font-weight: 600;
   }
   .scroll {
     flex: 1;

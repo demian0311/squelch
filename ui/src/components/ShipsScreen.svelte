@@ -269,9 +269,9 @@
 
 {#snippet rowsCell()}
   <div class="side" style="--hue:{hue}">
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now, from AIS: each ship sends its own name, position and speed"><Icon name="ship" size={16} />Near</button>
-      <button role="tab" aria-selected={tab === 'earlier'} onclick={() => (tab = 'earlier')} title="Ships heard on earlier days"><Icon name="clock" size={16} />Earlier</button>
+    <div class="views wide" role="tablist">
+      <button role="tab" aria-selected={tab === 'near'} class:on={tab === 'near'} onclick={() => (tab = 'near')} title="Ships heard now, from AIS: each ship sends its own name, position and speed"><Icon name="ship" size={14} />Near</button>
+      <button role="tab" aria-selected={tab === 'earlier'} class:on={tab === 'earlier'} onclick={() => (tab = 'earlier')} title="Ships heard on earlier days"><Icon name="clock" size={14} />Earlier</button>
     </div>
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
@@ -375,36 +375,6 @@
     flex-direction: column;
     min-height: 0;
     min-width: 0;
-  }
-  .tabs {
-    display: flex;
-    gap: 3px;
-    padding: 6px 7px 0;
-    border-bottom: 1px solid var(--muted);
-  }
-  .tabs button {
-    flex: 1;
-    display: grid;
-    justify-items: center;
-    gap: 1px;
-    min-height: 36px;
-    padding: 4px 8px 2px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: var(--r-sm) var(--r-sm) 0 0;
-    background: none;
-    color: var(--fg-dim);
-    font-size: 11px;
-    cursor: pointer;
-  }
-  .tabs button:hover {
-    background: var(--raise);
-  }
-  .tabs button[aria-selected='true'] {
-    background: var(--raise);
-    color: var(--hue, var(--accent));
-    border-bottom-color: var(--hue, var(--accent));
-    font-weight: 600;
   }
   .scroll {
     flex: 1;

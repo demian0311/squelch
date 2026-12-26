@@ -72,6 +72,7 @@
   - On FT8 the strip names what is in its view (`miniMarks`: `named` through `dialTitle`, so `FT8 · n`), nearest the middle first, a name that would cover a kept one left out. Airplanes keeps its own `.sidewf`.
   - Issue "A way back to the waterfall from the FT8 screen" (#61), mockup https://claude.ai/artifact/FkVsQR1XmEUpEu5fpqhJ5F, option 1.
   - Seen 2026-12-13 in the simulator on macOS: strip on all three screens, a click on the FT8 one opened the full waterfall and stayed on 14.074 MHz; the zoomed strip, with the label and chip gone, seen the same day (FT8 14.065–14.085, 2 m repeater names apart).
+- Tabs look one way: `.views` in `app.css` (a raised tab in a sunk track), under the screen name and, as `.views.wide`, atop the Airplanes and Ships side panels (owner, 2026-12-25). Four tabs drop their icons when the row is under 345px (seen in the simulator, 2026-12-25).
 - Signal names (AIS, ADS-B, ACARS) sit only in words already on screen: the top sub-line, tab tooltips, empty lists, the ship card's Heard row. Issue "Airplanes and Ships never name their signals" (#104).
   - Owner, 2026-12-22: no line of its own for them. A two-line explanation above each list was built, seen and removed the same day: it took too much of the panel.
   - A plane without a position that has only answered radar says "answers radar only, no ADS-B" (`noPlaceSay`).

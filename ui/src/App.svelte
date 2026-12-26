@@ -3541,42 +3541,6 @@
   .back :global(svg) {
     transform: scaleX(-1);
   }
-  .views {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: calc(var(--r-sm) + 2px);
-    background: var(--sel);
-    flex: none;
-  }
-  .views button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 26px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: transparent;
-    color: var(--fg-dim);
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .views button:hover {
-    color: var(--fg);
-    background: var(--raise);
-  }
-  .views button.on {
-    color: var(--fg-bright);
-    background: var(--panel);
-    box-shadow: var(--shade);
-  }
-  .views .n {
-    font-size: 11px;
-    padding: 0 5px;
-    border-radius: var(--r-sm);
-    background: var(--raise);
-  }
   /* ── settings page ── */
   .setscreen {
     position: absolute;
