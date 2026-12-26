@@ -385,9 +385,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 14px;
+    margin: 0 4px 2px;
+    padding: 8px 10px;
+    border-radius: var(--r);
     background: color-mix(in srgb, var(--yellow) 14%, var(--ground));
-    border-bottom: 1px solid var(--muted);
     color: var(--yellow);
     font-size: 13px;
   }
@@ -408,7 +409,6 @@
   }
   .own.none {
     background: none;
-    border-color: var(--raise);
     color: var(--fg-dim);
   }
   .own.none span {
@@ -485,7 +485,6 @@
   .quiet {
     margin: 0;
     padding: 8px 14px;
-    border-bottom: 1px solid var(--raise);
     font-size: 12.5px;
     color: var(--fg-dim);
   }
@@ -494,10 +493,11 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0 10px;
     align-items: center;
-    width: 100%;
-    padding: 8px 14px;
+    width: calc(100% - 8px);
+    margin: 0 4px 2px;
+    padding: 8px 10px;
     border: 0;
-    border-bottom: 1px solid var(--raise);
+    border-radius: var(--r);
     background: none;
     color: var(--fg);
     font-size: 14px;
@@ -509,6 +509,11 @@
   button.row:hover,
   .row.picked {
     background: var(--raise);
+  }
+  /* the picked row and its card under it are one box */
+  .row.picked {
+    margin-bottom: 0;
+    border-radius: var(--r) var(--r) 0 0;
   }
   .row b {
     font-weight: 500;
@@ -558,9 +563,13 @@
     color: var(--fg-dim);
   }
   .card {
-    padding: 6px 14px 12px;
+    margin: 0 4px 2px;
+    padding: 6px 10px 12px;
+    border-radius: 0 0 var(--r) var(--r);
     background: var(--raise);
-    border-bottom: 1px solid var(--raise);
+  }
+  .own + .card {
+    border-radius: var(--r);
   }
   .about {
     display: flex;

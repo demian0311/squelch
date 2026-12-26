@@ -881,17 +881,20 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 0 10px;
-    width: 100%;
-    padding: 8px 14px;
+    width: calc(100% - 8px);
+    margin: 0 4px 2px;
+    padding: 8px 10px;
     border: 0;
-    border-bottom: 1px solid var(--raise);
+    border-radius: var(--r);
     background: none;
     color: var(--fg);
     font-size: 14px;
     text-align: left;
     cursor: pointer;
   }
-  .row:hover,
+  .row:hover {
+    background: var(--raise);
+  }
   .row.drawn {
     grid-template-columns: 46px minmax(0, 1fr) auto auto;
   }
@@ -904,6 +907,12 @@
   }
   .row.picked {
     background: var(--raise);
+  }
+  /* a picked plane or airport and its card under it are one box */
+  .row.drawn.picked,
+  .aircard .row.picked {
+    margin-bottom: 0;
+    border-radius: var(--r) var(--r) 0 0;
   }
   .row.alarm b {
     color: var(--red);
@@ -1029,9 +1038,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr); /* auto would size to the about row's max-content and run off the panel */
     gap: 12px;
-    padding: 4px 14px 14px;
+    margin: 0 4px 2px;
+    padding: 4px 10px 14px;
+    border-radius: 0 0 var(--r) var(--r);
     background: var(--raise);
-    border-bottom: 1px solid var(--raise);
   }
   .route {
     margin: 0;
