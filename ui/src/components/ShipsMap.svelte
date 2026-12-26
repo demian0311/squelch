@@ -3,7 +3,7 @@
   // (`lib/harbour.ts`), the world coastline farther out, a hull per ship turned to its heading and at true size once
   // that is larger than its symbol, a line to where it will be soon, rings at 5, 10 and 20 nm around your ship that name
   // themselves under the pointer. The map frames the ships by itself until the user zooms or drags.
-  // The compass turns it so your ship's direction of travel is up (#107): points are turned about your ship right after
+  // The compass turns it so your ship's bow is up (#107, #129): points are turned about your ship right after
   // `toKm`, so the view, labels and gestures know nothing of it; only the ground is turned as a group.
   // Issues "Ships near you" (#81) and "Ships in port are drawn on land and in one pile" (#98).
   import { untrack } from 'svelte';
@@ -367,7 +367,7 @@
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <RainKey say={rainSay} airports under={isTurned} />
-<MapZoom weather={{ close: rainClose, airports: true }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
+<MapZoom weather={{ close: rainClose, airports: true }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
 {#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}

@@ -293,8 +293,9 @@ describe('frameShips', () => {
 
 describe('the map turned with your ship', () => {
   const lim = { nearestKm: 0.2, widestKm: 400 };
-  it('takes the course under way, the bow when slow, else the last direction', () => {
-    expect(shipUp(ship({ speed: 20, course: 113.4, heading: 115 }), null)).toBe(113);
+  it('takes the bow, the course when no heading is sent, else the last direction', () => {
+    expect(shipUp(ship({ speed: 17.1, course: 124.5, heading: 115 }), null)).toBe(115);
+    expect(shipUp(ship({ speed: 20, course: 113.4, heading: null }), null)).toBe(113);
     expect(shipUp(ship({ speed: 0.1, course: 254, heading: 217 }), 113)).toBe(217);
     expect(shipUp(ship({ speed: 1, course: 80, heading: null }), 113)).toBe(80);
     expect(shipUp(ship({ speed: 0, course: 80, heading: null }), 113)).toBe(113);

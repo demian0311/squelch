@@ -325,12 +325,11 @@ export function frameShips(points: { x: number; y: number }[], aspect: number, l
   return { x: Math.round((w + e) / 2 / grid) * grid || 0, y: Math.round((n + s) / 2 / grid) * grid || 0, halfKm };
 }
 
-/** At this speed or faster "up" is where the ship moves; slower, where its bow points: a drifting or stopped ship's course is noise. */
-export const COURSE_UP_KN = 2;
-/** The direction at the top of a map turned with the ship, in whole degrees; `last` when the ship sends none now. */
+/** The direction at the top of a map turned with the ship, in whole degrees: where its bow points, as its hull is drawn, so
+ * the hull is upright; its course only while it moves and sends no heading; `last` when it sends neither. */
 export function shipUp(s: Pick<Ship, 'speed' | 'course' | 'heading'>, last: number | null): number | null {
   const kn = s.speed ?? 0;
-  const dir = kn >= COURSE_UP_KN && s.course !== null ? s.course : (s.heading ?? (kn >= MIN_MOVING_KN ? s.course : null));
+  const dir = s.heading ?? (kn >= MIN_MOVING_KN ? s.course : null);
   return dir === null ? last : Math.round(dir) % 360;
 }
 
