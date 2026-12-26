@@ -88,17 +88,27 @@ describe('shipShadow', () => {
   it('shows nothing past the hull on the side of the sun', () => {
     // farther than the tallest mast's shadow here
     const LONGEST = 125;
+    const NEAR = 0.05;
     for (const [f, layers] of Object.entries(DECK)) {
       const hull = outline(layers[0].d);
       const d = shipShadow(f as Family, { long: 100, wide: 28 }, 0, { ...noon, bearing: 0 });
       // every point of it is the hull moved some of the way from the sun, none is off the hull the other way
-      const off = ([x, y]: number[]) => Math.min(...Array.from({ length: LONGEST * 16 }, (_, k) => outside([x, y + k / 16], hull)));
+      // a move of n changes the distance to the hull by n at most, so a point far from it can jump
+      const off = ([x, y]: number[]) => {
+        let least = Infinity;
+        for (let k = 0; k < LONGEST && least >= NEAR; ) {
+          const far = outside([x, y + k], hull);
+          least = Math.min(least, far);
+          k += Math.max(far - NEAR, 1 / 16);
+        }
+        return least;
+      };
       for (const part of d.split('Z').filter(Boolean)) {
         const pts = outline(part);
         pts.forEach((p, i) => {
           const q = pts.at(i - 1)!;
-          expect(off(p), f).toBeLessThan(0.05);
-          expect(off([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]), f).toBeLessThan(0.05);
+          expect(off(p), f).toBeLessThan(NEAR);
+          expect(off([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]), f).toBeLessThan(NEAR);
         });
       }
     }
