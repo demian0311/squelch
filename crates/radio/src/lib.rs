@@ -18,6 +18,7 @@ pub mod dmr;
 pub mod dsp;
 pub mod engine;
 pub mod airports;
+pub mod airweather;
 pub mod am_list;
 pub mod fm_list;
 pub mod ft8;

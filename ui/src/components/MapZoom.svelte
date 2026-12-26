@@ -1,7 +1,7 @@
 <script lang="ts">
   // The corner of a map: closer, wider, and on a map that follows its data, back to following it. A map that can turn has a compass on top.
   import { BUTTON_STEP, type MapLimits } from '../lib/mapview';
-  import { rain } from '../lib/rain.svelte';
+  import { weather as sky } from '../lib/weather.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -10,8 +10,8 @@
     onZoom: (factor: number) => void;
     /** the map can turn: the direction now at its top, in degrees, and whether it is turned */
     compass?: { up: number; on: boolean; title: string; onTurn: () => void };
-    /** the map can show rain: `close` while it is too close for it */
-    weather?: { close: boolean };
+    /** the map can show weather: `close` while it is too close for it, `airports` when it shows theirs too */
+    weather?: { close: boolean; airports?: boolean };
     /** the map can frame its data by itself: `on` while it does */
     fit?: { on: boolean; title: string; onFit: () => void };
   }
@@ -26,8 +26,8 @@
       </svg>
     </button>
   {/if}
-  {#if weather && rain.offered}
-    <button type="button" class:on={rain.on && !weather.close} aria-pressed={rain.on} aria-label="Rain and snow" disabled={weather.close} title={weather.close ? 'Zoom out for rain and snow' : rain.on ? 'Hide rain and snow' : 'Show rain and snow (US radar)'} onclick={() => rain.toggle()}><Icon name="rain" size={16} /></button>
+  {#if weather && sky.offered(!!weather.airports)}
+    <button type="button" class:on={sky.on && !weather.close} aria-pressed={sky.on} aria-label="Weather" disabled={weather.close} title={weather.close ? 'Zoom out for weather' : `${sky.on ? 'Hide' : 'Show'} weather: rain on US radar${weather.airports ? ', wind and low cloud at airports' : ''}`} onclick={() => sky.toggle()}><Icon name="rain" size={16} /></button>
   {/if}
   <button type="button" aria-label="Closer" title="Closer (or scroll on the map)" disabled={halfKm <= limits.nearestKm} onclick={() => onZoom(BUTTON_STEP)}>+</button>
   <button type="button" aria-label="Wider" title="Wider (or scroll on the map)" disabled={halfKm >= limits.widestKm} onclick={() => onZoom(1 / BUTTON_STEP)}>−</button>

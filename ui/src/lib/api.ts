@@ -819,6 +819,26 @@ export interface Rain {
 }
 /** The newest rain radar over an area, degrees; null when it cannot be had. */
 export const rain = (west: number, south: number, east: number, north: number) => invoke<Rain | null>('rain', { west, south, east, north });
+/** An airport's newest weather report. Any part of it can be missing. */
+export interface AirportWeather {
+  icao: string;
+  name: string;
+  lat: number;
+  lon: number;
+  /** unix seconds */
+  at: number;
+  /** where the wind comes from, degrees; null when it varies or is calm */
+  wind_deg: number | null;
+  wind_kt: number | null;
+  gust_kt: number | null;
+  /** the lowest cloud over more than half of the sky, feet over the airport */
+  cloud_ft: number | null;
+  fog: boolean;
+  /** statute miles, as reported: "10+" */
+  sees_mi: string | null;
+}
+/** The airports' weather in an area, degrees; null when it cannot be had. */
+export const airportWeather = (west: number, south: number, east: number, north: number) => invoke<AirportWeather[] | null>('airport_weather', { west, south, east, north });
 /** One harbour map tile (a vector tile in base64), or null when it is neither saved nor downloadable. */
 export const harbourTile = (z: number, x: number, y: number) => invoke<string | null>('harbour_tile', { z, x, y });
 /** The harbour maps downloaded in Settings (`data/harbours.json`), or null. */

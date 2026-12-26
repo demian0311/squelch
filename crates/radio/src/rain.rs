@@ -29,7 +29,7 @@ fn mosaics([west, south, east, north]: [f64; 4]) -> impl Iterator<Item = &'stati
     MOSAICS.iter().filter(move |(_, b)| west < b[2] && east > b[0] && south < b[3] && north > b[1]).map(|(name, _)| *name)
 }
 
-fn curl(url: &str) -> Result<Vec<u8>> {
+pub(crate) fn curl(url: &str) -> Result<Vec<u8>> {
     let out = Command::new("curl").args(["-sfL", "--compressed", "--connect-timeout", "6", "--max-time", "20", "-A", USER_AGENT, url]).output().context("running curl")?;
     if !out.status.success() {
         bail!("could not download {url}");
@@ -58,13 +58,19 @@ fn picture(name: &str, [west, south, east, north]: [f64; 4]) -> Result<(String, 
     Ok((at, crate::hd::data_url(&png).context("not a picture")?))
 }
 
-/// The newest radar over a box: degrees west, south, east, north. A mosaic that does not answer fails the whole, or its
-/// part would look dry.
-pub fn rain(area: [f64; 4]) -> Result<Rain> {
+/// The box, if it is one.
+pub(crate) fn checked(area: [f64; 4]) -> Result<[f64; 4]> {
     let [west, south, east, north] = area;
     if !area.iter().all(|v| v.is_finite()) || west >= east || south >= north {
         bail!("no such area");
     }
+    Ok(area)
+}
+
+/// The newest radar over a box: degrees west, south, east, north. A mosaic that does not answer fails the whole, or its
+/// part would look dry.
+pub fn rain(area: [f64; 4]) -> Result<Rain> {
+    checked(area)?;
     let mut got = std::thread::scope(|s| {
         let all: Vec<_> = mosaics(area).map(|name| s.spawn(move || picture(name, area))).collect();
         all.into_iter().map(|t| t.join().unwrap_or_else(|_| bail!("radar thread"))).collect::<Result<Vec<_>>>()

@@ -1,13 +1,16 @@
 <script lang="ts">
   // What the rain on a map shows, in its top left corner, beside the credit or under it.
   import { STRENGTHS, type RainSay } from '../lib/rain';
+  import { weather } from '../lib/weather.svelte';
 
   interface Props {
     say: RainSay | null;
+    /** the map shows airport weather too */
+    airports?: boolean;
     /** something else stands under the credit on a narrow map */
     under?: boolean;
   }
-  let { say, under = false }: Props = $props();
+  let { say, airports = false, under = false }: Props = $props();
   const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   /** a map less wide than this has no room for it beside the credit, px */
   const BESIDE_PX = 660;
@@ -15,7 +18,7 @@
 </script>
 
 <div class="place" bind:clientWidth={width} style:top="{width >= BESIDE_PX ? 4 : under ? 50 : 26}px">
-  {#if say}
+  {#if say && weather.offered(airports)}
     <div class="key" role="status">
       {#if say.state === 'rain'}
         <b>Rain and snow</b>
