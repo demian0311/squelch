@@ -98,11 +98,12 @@ describe('seaName', () => {
       expect(contrast(seaName(x, water), water)).toBeGreaterThanOrEqual(SEA_CONTRAST);
     }
   });
-  it('reads over the sea floor, which only gets darker with depth', () => {
+  it('reads over the sea floor, which never gets paler with depth', () => {
     for (const x of [t, LIGHT]) {
       const floor = seaFloor(x);
       for (const c of floor.slice(0, FLOOR_BANDS)) expect(contrast(seaName(x, chartColours(x).water), c)).toBeGreaterThanOrEqual(FLOOR_CONTRAST);
-      floor.slice(1).forEach((c, i) => expect(luminance(c)).toBeLessThan(luminance(floor[i])));
+      floor.slice(1).forEach((c, i) => expect(luminance(c)).toBeLessThanOrEqual(luminance(floor[i])));
+      for (const c of floor) expect(contrast(chartColours(x).land, c)).toBeGreaterThanOrEqual(LAND_CONTRAST);
     }
   });
 });

@@ -8,6 +8,8 @@ import { edgesOf, fromKm, type Box, type Frame } from './terrain';
 /** Metres at which each shade starts, and codes per band: the twins of `BANDS` and `STEPS` in `depth.py`. */
 export const BANDS = [0, 60, 1000, 2500, 4500, 6000, 7500];
 export const STEPS = 10;
+/** Shown from a view this far from its middle to the top, km: closer in the shades are only blobs (owner, 2026-12-25). */
+export const FLOOR_HALF_KM = 250;
 
 /** Codes for the whole world, north first from 180° W. 0 is no sea; else `STEPS` codes to each band, from 1. */
 export interface Depths {

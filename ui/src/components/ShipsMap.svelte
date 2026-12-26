@@ -21,6 +21,7 @@
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
+  import { FLOOR_HALF_KM } from '../lib/seafloor';
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
@@ -302,7 +303,7 @@
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
-    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} floor bind:hills>
+    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} floor={halfKm >= FLOOR_HALF_KM} bind:hills>
       {#if !detailed}{@render rain()}{/if}
     </MapGround>
     {@render ground(tiles)}

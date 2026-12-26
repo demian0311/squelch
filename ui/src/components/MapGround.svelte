@@ -117,7 +117,8 @@
 </script>
 
 {#if sea && seaAt}<image href={sea.url} x={seaAt.x} y={seaAt.y} width={seaAt.w} height={seaAt.h} preserveAspectRatio="none" />{/if}
-{#if landPath && palette}
+<!-- the sea floor has shallows of its own, and pale water at the shore hides the land's edge -->
+{#if landPath && palette && !seaAt}
   {#each SHALLOWS as [px, opacity] (px)}
     <path d={landPath} transform={landAt} class="shallow" style:stroke-width={px * near} style:stroke-opacity={opacity} />
   {/each}

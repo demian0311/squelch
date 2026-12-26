@@ -158,14 +158,14 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
 /** Rain on the maps: the theme's violet, which is neither land nor water; by night dimmed, so planes and names stay brighter. */
 export const rainColour = (t: Theme) => (t.mode === 'light' ? t.magenta : mix(t.magenta, t.darker_background, 0.15));
 
-/** The sea floor from the shallows to the trenches, one colour for each band of `lib/seafloor.ts`: paler than the chart's
- * water over the banks, the water itself on the slope, then deeper (owner picked it from a mockup, 2026-12-25). */
+/** How far each band of `lib/seafloor.ts` is from the chart's water to the deepest blue. The shallows are the water itself:
+ * paler ones were lost beside the land (owner, 2026-12-25). 4500 to 7500 m is one shade, or the ocean's plains are speckled. */
+const DEEPER = [0, 0.17, 0.34, 0.5, 0.62, 0.62, 1];
+/** The sea floor, a colour for each band, never paler than the chart's water. */
 export function seaFloor(t: Theme): string[] {
   const { water } = chartColours(t);
-  const light = t.mode === 'light';
-  const deep = light ? mix(water, mix(t.blue, t.bright_foreground, 0.5), 0.62) : mix(water, mix(t.darker_background, '#000000', 0.6), 0.72);
-  const pale = light ? [mix(water, t.background, 0.62), mix(water, t.background, 0.32)] : [mix(water, t.blue, 0.34), mix(water, t.blue, 0.14)];
-  return [...pale, water, ...[0.3, 0.55, 0.78, 1].map((k) => mix(water, deep, k))];
+  const deep = t.mode === 'light' ? mix(water, mix(t.blue, t.bright_foreground, 0.5), 0.62) : mix(water, mix(t.darker_background, '#000000', 0.6), 0.72);
+  return DEEPER.map((k) => mix(water, deep, k));
 }
 
 const ROCK = '#f3e3c4';

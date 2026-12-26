@@ -161,8 +161,10 @@
 - A band's edge lies between two codes. With a code right on the edge, flat sea bed came out as a pattern of squares.
 - Only water joined to the ocean or the Caspian counts: the beds of the Great Lakes are below sea level too, and came out as pale patches.
 - `seaPixels` draws a picture for the hills' frame (`seaFrame`), about 30 ms each in headless Chromium. A turned map at its widest goes past the hills' largest frame, so the sea's grows; the hills still end there.
-- Like the hills, no sea floor on the Ships map at `DETAIL_HALF_KM` or closer: the harbour maps have water of their own.
-- Colours are `seaFloor` in `theme.ts`: the third band is the chart's water. A sea's name reads on the first `FLOOR_BANDS` at `FLOOR_CONTRAST`.
+- Shown only from `FLOOR_HALF_KM` out, on both maps. Owner, 2026-12-25, of closer views: "it just looks like blobs up real close. too crowded, not helpful". The named lines stay at every zoom.
+- Colours are `seaFloor` in `theme.ts`: the shallowest is the chart's water, deeper is darker. Paler shallows were lost beside the land, most by day (owner, 2026-12-25), so the pale strokes along the shore go too while the depth shows.
+- 4500 to 7500 m is one shade: a border at 6000 m speckled the Atlantic's plains.
+- A sea's name reads on the first `FLOOR_BANDS` at `FLOOR_CONTRAST`.
 - `lib/namedlines.ts`: equator, tropics, polar circles, prime meridian, date line (Natural Earth's, thinned by hand). A line is cut to the view, because a dashed line thousands of km long is slow close in.
 - `dash` moves the dashes with the map while it is dragged. A line's name goes before the names of seas, nations and islands, after ships.
 - Seen 2026-12-25, real map components on a test page, headless Chromium: Bahamas, Fiji with the date line, English Channel, Lake Michigan; light and dark, turned, widest zoom.

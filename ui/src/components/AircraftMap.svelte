@@ -7,6 +7,7 @@
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapAirWeather from './MapAirWeather.svelte';
   import MapGround from './MapGround.svelte';
+  import { FLOOR_HALF_KM } from '../lib/seafloor';
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
@@ -202,7 +203,7 @@
   onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.close(); })}
   oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('.plane')) hereAt?.offer(g.kmAt(e)); }}
 >
-  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} floor bind:hills>
+  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} floor={halfKm >= FLOOR_HALF_KM} bind:hills>
     <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
   </MapGround>
   {#if paths}
