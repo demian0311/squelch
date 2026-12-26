@@ -3065,9 +3065,9 @@
                     {#if skyAt}<small>{exact ? 'Using' : 'Space station times use'} {whereabouts?.from === 'ship' ? 'your ship' : 'the planes heard'} now: {skyKey}</small>
                     {:else if home?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
                     {:else if !home?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
-                    {:else}<small>ZIP code, state, or lat, lon</small>{/if}
+                    {:else}<small>ZIP code, state, lat, lon, or right-click a map</small>{/if}
                   </span>
-                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
+                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. Or right-click a map and press I'm here. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
                 </label>
                 <OwnRepeaters />
               </div>

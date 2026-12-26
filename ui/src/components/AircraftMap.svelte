@@ -184,7 +184,7 @@
   viewBox="{view.x - halfW} {view.y - halfKm} {2 * halfW} {2 * halfKm}"
   preserveAspectRatio="none"
   role="img"
-  aria-label="{planes.length} aircraft on the map. Scroll to zoom, drag to move."
+  aria-label="{planes.length} aircraft on the map. Scroll to zoom, drag to move, right-click to set where you are."
   class:dragging={dragging}
   onwheel={g.onwheel}
   onpointerdown={g.onpointerdown}
@@ -192,7 +192,8 @@
   onpointerup={g.onpointerup}
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
-  onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.toggle(g.kmAt(e)); })}
+  onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.close(); })}
+  oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('.plane')) hereAt?.offer(g.kmAt(e)); }}
 >
   <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills>
     <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />

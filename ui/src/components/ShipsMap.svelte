@@ -285,7 +285,7 @@
   viewBox="{view.x - halfW} {view.y - halfKm} {2 * halfW} {2 * halfKm}"
   preserveAspectRatio="none"
   role="img"
-  aria-label="{dots.length} ships on the map. Scroll to zoom, drag to move."
+  aria-label="{dots.length} ships on the map. Scroll to zoom, drag to move, right-click to set where you are."
   class:dragging
   onwheel={g.onwheel}
   onpointerdown={g.onpointerdown}
@@ -293,7 +293,8 @@
   onpointerup={g.onpointerup}
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
-  onclick={(e) => pick(() => { if ((e.target as Element).closest('.ship')) return; if (picked !== null) onClear?.(); else if (!isTurned) hereAt?.toggle(g.kmAt(e)); })}
+  onclick={(e) => pick(() => { if ((e.target as Element).closest('.ship')) return; if (picked !== null) onClear?.(); else hereAt?.close(); })}
+  oncontextmenu={(e) => { e.preventDefault(); if (!isTurned && !(e.target as Element).closest('.ship')) hereAt?.offer(g.kmAt(e)); }}
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->

@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  // A click on empty map offers "I'm here" at that spot; a click on it makes the spot your location. The map moves under it.
+  // A right click on empty map offers "I'm here" at that spot (a plain click did, and was hit by accident); a click on it makes the spot your location. The map moves under it.
   import { getContext } from 'svelte';
   import type { MapView } from '../lib/mapview';
   import { fromKm, toKm, type Site } from '../lib/terrain';
@@ -25,11 +25,15 @@
   const place = getContext<ImHere | undefined>(IM_HERE);
   let spot = $state.raw<{ lat: number; lon: number } | null>(null);
 
-  /** A click on nothing, in the map's km: the offer opens there, or the open one goes. */
-  export function toggle(at: { x: number; y: number }) {
-    if (spot || !place?.offered) return void (spot = null);
+  /** A right click on nothing, in the map's km: the offer opens there, or moves there. */
+  export function offer(at: { x: number; y: number }) {
+    if (!place?.offered) return void (spot = null);
     const [lon, lat] = fromKm(centre, at.x, at.y);
     spot = { lat, lon };
+  }
+
+  export function close() {
+    spot = null;
   }
 
   let at = $derived.by(() => {

@@ -183,7 +183,7 @@
   function fold(e: MouseEvent) {
     if (g.dragged() || (e.target as Element).closest('[role=button]')) return;
     if (fanned) fanned = null;
-    else hereAt?.toggle(g.kmAt(e));
+    else hereAt?.close();
   }
   function foldKey(e: KeyboardEvent) {
     if (e.key !== 'Escape' || !fanned) return;
@@ -211,7 +211,7 @@
   viewBox="{view.x - halfW} {view.y - halfKm} {2 * halfW} {2 * halfKm}"
   preserveAspectRatio="none"
   role="group"
-  aria-label="{noun[0].toUpperCase()}{noun.slice(1)} around you. Scroll to zoom, drag to move, press one to tune it."
+  aria-label="{noun[0].toUpperCase()}{noun.slice(1)} around you. Scroll to zoom, drag to move, press one to tune it, right-click to set where you are."
   class:dragging={dragging}
   onwheel={g.onwheel}
   onpointerdown={g.onpointerdown}
@@ -220,6 +220,7 @@
   onpointercancel={g.onpointerup}
   ondblclick={g.ondblclick}
   onclick={fold}
+  oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('[role=button]')) hereAt?.offer(g.kmAt(e)); }}
 >
   <MapGround lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} {palette} bind:hills>
     <MapRain lat={site.lat} lon={site.lon} box={viewBox(site, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
