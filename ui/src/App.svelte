@@ -1268,13 +1268,34 @@
     } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
   });
   // "I'm here" on a map: the saved location, unless your ship already says where you are
+  const UNDO_MS = 30_000;
+  let hereSet = $state.raw<{ lat: number; lon: number; was: string; heard: Whereabouts | null; text: string } | null>(null);
+  let hereTimer: ReturnType<typeof setTimeout> | undefined;
   setContext<ImHere>(IM_HERE, {
     get offered() {
       return !shipAboard;
     },
     set(lat, lon) {
+      const text = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+      hereSet = { lat, lon, was: location, heard: whereabouts, text };
+      clearTimeout(hereTimer);
+      hereTimer = setTimeout(() => (hereSet = null), UNDO_MS);
       setHeard(null);
-      setLocation(`${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+      setLocation(text);
+    },
+    // a location typed since is not taken back
+    get last() {
+      return hereSet?.text === location ? hereSet : null;
+    },
+    undo() {
+      if (!hereSet) return;
+      const { was, heard } = hereSet;
+      hereSet = null;
+      setHeard(heard);
+      setLocation(was);
+    },
+    keep() {
+      hereSet = null;
     },
   });
   const setHeardLater = (h: Whereabouts | null) => untrack(() => setHeard(h));

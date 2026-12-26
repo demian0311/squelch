@@ -365,7 +365,7 @@
     </g>
   {/each}
 </svg>
-<MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
+<MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <RainKey say={rainSay} airports under={isTurned} />
 <MapZoom weather={{ close: rainClose, airports: true }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's direction up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
