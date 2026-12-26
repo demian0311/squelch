@@ -23,7 +23,7 @@
 - The colour is `rainColour` in `theme.ts`: the theme's magenta, dimmed by night. The trail of a plane over 30,000 ft is magenta too; its dark edge keeps it readable on the rain (seen 2026-12-25, dark).
 - It lies over the hills and under the shoreline, roads, names, planes and ships. On the Ships map with harbour tiles it lies over the tiles, which would cover it, and it turns with the map.
 - A new picture after `FRESH_MS` while the page is visible. With no answer, the old one stays until `KEEP_MS` with its own time, then goes.
-- `RainKey.svelte` is in the top left corner: the bottom left has the trail key (Airplanes) and the harbour note (Ships). Under `BESIDE_PX` it goes below the credit.
+- `RainKey.svelte` is in the top left corner: the bottom left has the trail key (Airplanes) and the harbour note (Ships). Under `BESIDE_PX` it goes below the credit. On a turned Ships map it also goes below the direction when the two would touch (2026-12-25).
 
 ## Airports (`airweather.rs`, `lib/airweather.ts`, `MapAirWeather.svelte`)
 - On Airplanes only (mph, as its list is). Ships had it for part of 2026-12-25; the owner had it taken off ("get rid of those wind indicators"). Do not put it back there.

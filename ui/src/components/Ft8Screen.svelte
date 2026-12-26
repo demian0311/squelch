@@ -123,6 +123,9 @@
   .label {
     position: absolute;
     left: var(--map-gap);
+    /* clear of the zoom buttons */
+    right: calc(var(--map-gap) * 2 + 30px);
+    width: fit-content;
     bottom: var(--map-gap);
     padding: 2px 10px;
     border-radius: var(--r-map);

@@ -181,6 +181,7 @@
   let detailed = $derived(tiles.length + saved.length > 0);
   let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : `${hills ? 'Terrain: USGS · ' : ''}Natural Earth`);
   let creditPx = $state(0);
+  let isHeadingUnder = $derived((box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX);
   // the note's own button: it saves the ports where the map lacks one
   let saving = $state<'' | 'busy' | 'failed'>('');
   async function savePorts() {
@@ -357,10 +358,10 @@
   {/each}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
-<RainKey say={rainSay} under={isTurned} />
+<RainKey say={rainSay} heading={isTurned ? (isHeadingUnder ? 'under' : 'top') : null} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} />
 <MapCredit credit={attrib} bind:width={creditPx} />
-{#if isTurned}<span class="heading" class:under={(box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
+{#if isTurned}<span class="heading" class:under={isHeadingUnder}><b>{compassLetters(up)}</b> <span class="fig">{up}°</span></span>{/if}
 {#if rough}
   <p class="note">
     {#if ports.list.length || !ports.ready}Rough coastline: no harbour map here

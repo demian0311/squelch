@@ -7,19 +7,23 @@
     say: RainSay | null;
     /** the map shows airport weather too */
     airports?: boolean;
-    /** something else stands under the credit on a narrow map */
-    under?: boolean;
+    /** the turned map's direction, top centre: level with the credit, or under it on a narrow map */
+    heading?: 'top' | 'under' | null;
   }
-  let { say, airports = false, under = false }: Props = $props();
+  let { say, airports = false, heading = null }: Props = $props();
   const timeOfDay = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   /** a map less wide than this has no room for it beside the credit, px */
   const BESIDE_PX = 660;
+  /** half of the direction's width, the map's edge and a gap, px */
+  const HEADING_PX = 70;
   let width = $state(0);
+  let keyPx = $state(0);
+  let isBeside = $derived(width >= BESIDE_PX && (!heading || keyPx + HEADING_PX <= width / 2));
 </script>
 
-<div class="place" bind:clientWidth={width} style:top="{width >= BESIDE_PX ? 8 : under ? 59 : 32}px">
+<div class="place" bind:clientWidth={width} style:top="{isBeside ? 8 : heading === 'under' ? 59 : heading ? 36 : 32}px">
   {#if say && weather.offered(airports)}
-    <div class="key" role="status">
+    <div class="key" role="status" bind:offsetWidth={keyPx}>
       {#if say.state === 'rain'}
         <b>Rain and snow</b>
         {#each STRENGTHS as s (s.word)}<span class="sw"><i style:opacity={s.opacity}></i>{s.word}</span>{/each}
