@@ -355,10 +355,10 @@
   }
   .attrib {
     position: absolute;
-    right: 6px;
-    top: 4px;
-    padding: 1px 6px;
-    border-radius: var(--r-sm);
+    right: var(--map-gap);
+    top: var(--map-gap);
+    padding: 3px 10px;
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--well) 60%, transparent);
     font-size: 10px;
     color: var(--fg);

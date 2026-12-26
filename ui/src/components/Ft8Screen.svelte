@@ -101,13 +101,13 @@
   }
   .kept {
     position: absolute;
-    left: 12px;
-    top: 12px;
+    left: var(--map-gap);
+    top: var(--map-gap);
     display: flex;
     gap: 10px;
     align-items: center;
     padding: 5px 10px;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-map);
     border: 1px solid var(--pane);
     background: color-mix(in srgb, var(--panel) 92%, transparent);
     font-size: 13px;
@@ -122,10 +122,10 @@
   }
   .label {
     position: absolute;
-    left: 8px;
-    bottom: 6px;
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
+    left: var(--map-gap);
+    bottom: var(--map-gap);
+    padding: 2px 10px;
+    border-radius: var(--r-map);
     font-size: 12px;
     color: var(--fg-dim);
     background: color-mix(in srgb, var(--well) 80%, transparent);

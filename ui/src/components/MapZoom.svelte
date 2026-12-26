@@ -39,18 +39,19 @@
 <style>
   .zoom {
     position: absolute;
-    right: 8px;
-    bottom: 8px;
+    right: var(--map-gap);
+    bottom: var(--map-gap);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    overflow: hidden;
+    border: 1px solid var(--muted);
+    border-radius: var(--r-map);
   }
   button {
     width: 28px;
     height: 28px;
     padding: 0;
-    border: 1px solid var(--muted);
-    border-radius: var(--r-sm);
+    border: 0;
     background: color-mix(in srgb, var(--well) 85%, transparent);
     color: var(--fg);
     font-size: 18px;
@@ -59,9 +60,12 @@
     display: grid;
     place-items: center;
   }
+  button + button {
+    border-top: 1px solid var(--muted);
+  }
   button.on {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--accent);
+    color: var(--on);
   }
   .north {
     fill: var(--red);
@@ -69,11 +73,19 @@
   .south {
     fill: var(--fg-dim);
   }
+  .on .north {
+    fill: var(--on);
+  }
+  .on .south {
+    fill: var(--on);
+    opacity: 0.5;
+  }
   button:disabled {
     color: var(--muted);
     cursor: default;
   }
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--fg-bright);
+    outline-offset: -2px;
   }
 </style>

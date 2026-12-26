@@ -21,6 +21,9 @@
   --r-sm: 7px;
   --r: 12px;
   --r-lg: 18px;
+  /* what lies on a map stands this far from its edge, with the corner that runs parallel to the map's own */
+  --map-gap: 8px;
+  --r-map: calc(var(--r-lg) - var(--map-gap));
 }
 
 * {

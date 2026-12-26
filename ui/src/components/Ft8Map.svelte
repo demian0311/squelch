@@ -364,8 +364,8 @@
   }
   .legend {
     position: absolute;
-    right: 12px;
-    top: 12px;
+    right: var(--map-gap);
+    top: var(--map-gap);
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -377,7 +377,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 8px;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-map);
     border: 1px solid var(--muted);
     background: color-mix(in srgb, var(--well) 85%, transparent);
     font-size: 12px;

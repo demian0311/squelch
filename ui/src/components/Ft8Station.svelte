@@ -69,17 +69,17 @@
 <style>
   .card {
     position: absolute;
-    right: 12px;
-    top: 12px;
+    right: var(--map-gap);
+    top: var(--map-gap);
     width: 330px;
-    max-height: calc(100% - 24px);
+    max-height: calc(100% - 2 * var(--map-gap));
     overflow-y: auto;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding: 14px;
-    border-radius: var(--r);
+    border-radius: var(--r-map);
     border: 1px solid var(--muted);
     background: var(--panel);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);

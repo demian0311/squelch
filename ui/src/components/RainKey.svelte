@@ -17,7 +17,7 @@
   let width = $state(0);
 </script>
 
-<div class="place" bind:clientWidth={width} style:top="{width >= BESIDE_PX ? 4 : under ? 50 : 26}px">
+<div class="place" bind:clientWidth={width} style:top="{width >= BESIDE_PX ? 8 : under ? 59 : 32}px">
   {#if say && weather.offered(airports)}
     <div class="key" role="status">
       {#if say.state === 'rain'}
@@ -34,8 +34,8 @@
 <style>
   .place {
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: var(--map-gap);
+    right: var(--map-gap);
     display: flex;
     pointer-events: none;
   }
@@ -43,8 +43,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: 2px 10px;
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
+    padding: 3px 10px;
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--well) 80%, transparent);
     font-size: 11px;
     color: var(--fg);

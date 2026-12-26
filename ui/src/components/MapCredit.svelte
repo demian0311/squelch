@@ -43,9 +43,9 @@
 <style>
   .credit {
     position: absolute;
-    right: 6px;
-    top: 4px;
-    left: 6px;
+    right: var(--map-gap);
+    top: var(--map-gap);
+    left: var(--map-gap);
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -57,9 +57,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 2px 6px;
+    padding: 3px 10px;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--well) 60%, transparent);
     font-size: 10px;
     color: var(--fg);

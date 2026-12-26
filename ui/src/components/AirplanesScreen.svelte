@@ -780,13 +780,13 @@
   }
   .key {
     position: absolute;
-    left: 12px;
-    bottom: 8px;
+    left: var(--map-gap);
+    bottom: var(--map-gap);
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
     padding: 4px 10px;
-    border-radius: var(--r);
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--ground) 80%, transparent);
     font-size: 11px;
     color: var(--fg-dim);

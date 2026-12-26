@@ -415,11 +415,11 @@
   }
   .note {
     position: absolute;
-    left: 10px;
-    bottom: 10px;
+    left: var(--map-gap);
+    bottom: var(--map-gap);
     margin: 0;
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
+    padding: 2px 10px;
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--well) 75%, transparent);
     font-size: 12px;
     color: var(--fg);
@@ -534,16 +534,16 @@
   .heading {
     position: absolute;
     left: 50%;
-    top: 6px;
+    top: var(--map-gap);
     transform: translateX(-50%);
     padding: 2px 10px;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-map);
     background: color-mix(in srgb, var(--well) 75%, transparent);
     font-size: 14px;
     color: var(--yellow);
     pointer-events: none;
   }
   .heading.under {
-    top: 26px;
+    top: 32px;
   }
 </style>
