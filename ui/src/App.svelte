@@ -1302,6 +1302,8 @@
   let nowMin = $derived(Math.floor(nowS / 60));
   // where the planes' distances are measured from: your ship while it is known, else the saved location
   let planesFrom = $derived((shipAboard && shipPlace(shipAboard, nowMin * 60_000)) ?? home?.site ?? null);
+  // where the Airplanes map opens before any plane is heard: a saved location far from the planes last heard is no help
+  let planesStart = $derived((shipAboard && planesFrom) ?? skyAt ?? planesFrom);
   let shipsLine = $derived(shipsSay(shipsHeard, status?.ships?.channels ?? []));
   $effect(() => {
     api.setShips(shipsOn);
@@ -3004,7 +3006,7 @@
         </Pane>
       {/if}
       {#if planesScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
-        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={planesFrom} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
+        <AirplanesScreen waterfall={wfView} live={adsb?.aircraft ?? []} messages={joinBlocks(acarsList)} {trails} site={planesFrom} start={planesStart} radioOn={!noDongle && !!status && !status.error} listening={airListen} hearing={airHearing} signals={status?.signals ?? []} capture={{ center, half: rate * 0.45 }} onListenAirport={listenAirport} {playing} recording={!!rec?.recording} recLit={recLit} onRecord={toggleRecord} palette={mapPalette} onListen={listenTo} onStopListening={stopListening} onSettings={() => (settingsOpen = true)} share={panelShare} onShare={setPanelShare} />
       {/if}
       {#if repScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <RepeatersScreen rows={repRowList} band={{ lo: (band?.low_mhz ?? 0) * 1e6, hi: (band?.high_mhz ?? 1) * 1e6 }} capture={{ centre: center, half: rate * 0.45 }} {squelch} meterDb={METER_DB} onSquelch={(db) => (squelch = db)} onRow={repRowClick} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tunedId={repTuned?.id ?? null} hoverId={repHover} onHover={(id) => (repHover = id)}>

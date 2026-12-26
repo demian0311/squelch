@@ -135,6 +135,32 @@ export function mapFrame(list: Aircraft[], extra: TrackPoint[] = [], was: Site |
   return { centre, view, planes };
 }
 
+/** Half the width of the map before the first plane: about how far an antenna indoors hears, km. */
+const START_KM = 100;
+/** The map before any plane has a position: round where the listener is, or was last. */
+export function startFrame(at: Site, was: Site | null = null): PlaneFrame {
+  const f = mapFrame([], [{ t: 0, la: at.lat, lo: at.lon }], was)!;
+  return { ...f, view: { ...f.view, halfKm: START_KM } };
+}
+
+/** With no plane this long, the antenna is worth a look, ms. */
+export const LONG_WAIT_MS = 120_000;
+/** What the list says while it is empty, by how long the radio has looked for planes. */
+export function waitSay(ms: number): { head: string; text: string } {
+  if (ms < LONG_WAIT_MS) return { head: `Listening for planes, ${Math.max(0, Math.floor(ms / 1000))} s`, text: 'Each plane sends its position about twice a second, so one in reach shows up fast.' };
+  const min = Math.floor(ms / 60_000);
+  return { head: `No plane in ${min < 60 ? `${min} minutes` : min < 120 ? 'an hour' : `${Math.floor(min / 60)} hours`}`, text: 'Planes send on 1090 MHz, which walls block. Try the antenna by a window.' };
+}
+
+/** How long ago a plane was last heard, up to days. */
+export function heardAgo(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h ago`;
+  return `${Math.floor(min / 1440)} days ago`;
+}
+
 export const isAlarm = (a: Aircraft) => a.emergency !== null || a.advisory || a.alert || ['7500', '7600', '7700'].includes(a.squawk ?? '');
 
 /** How long trails stay on the map after the last point, ms. */

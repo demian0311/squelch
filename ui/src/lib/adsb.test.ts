@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -92,6 +92,21 @@ describe('aircraft map', () => {
     expect(f.centre).toBe(was);
     expect(Math.abs(f.view.y + 111)).toBeLessThan(f.view.halfKm / 16 + 1);
     expect(mapFrame([plane('A', { lat: 22, lon: -72 })], [], was)!.centre).toEqual({ lat: 22, lon: -72 });
+  });
+  it('opens round the listener before any plane, and keeps that zero point for the first one', () => {
+    const f = startFrame({ lat: 18.4, lon: -66.06 });
+    expect(f.planes).toEqual([]);
+    expect(f.view.halfKm).toBe(100);
+    expect(f.centre).toEqual({ lat: 18.5, lon: -66 });
+    expect(Math.abs(f.view.y - 11)).toBeLessThan(7);
+    expect(mapFrame([plane('A', { lat: 18.9, lon: -66.2 })], [], f.centre)!.centre).toBe(f.centre);
+  });
+  it('says how long it has listened, and speaks of the antenna only after a while', () => {
+    expect(waitSay(20_400).head).toBe('Listening for planes, 20 s');
+    expect(waitSay(LONG_WAIT_MS - 1).text).not.toContain('antenna');
+    expect(waitSay(LONG_WAIT_MS)).toEqual({ head: 'No plane in 2 minutes', text: expect.stringContaining('antenna') });
+    expect(waitSay(61 * 60_000).head).toBe('No plane in an hour');
+    expect([10_000, 12 * 60_000, 5 * 3600_000, 72 * 3600_000].map(heardAgo)).toEqual(['just now', '12 min ago', '5 h ago', '3 days ago']);
   });
   it('drops a location far from every plane in the air', () => {
     const cape = { lat: 28.4, lon: -80.6 };

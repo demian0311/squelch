@@ -14,7 +14,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
   import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -25,6 +25,10 @@
     messages: AcarsMessage[];
     trails: Trails;
     site: Site | null;
+    /** where the map opens before any plane has a position */
+    start: Site | null;
+    /** the dongle is there and works */
+    radioOn: boolean;
     listening: Talk | null;
     /** what the channel has given since Listen */
     hearing: Hearing;
@@ -45,7 +49,7 @@
     share: number;
     onShare: (share: number, save: boolean) => void;
   }
-  let { live, messages, waterfall, trails, site, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
+  let { live, messages, waterfall, trails, site, start, radioOn, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
 
   const FLIGHT_DAYS = 60;
   const FLIGHTS_REFRESH_MS = 60_000;
@@ -92,7 +96,8 @@
     return [...named, ...carried.filter((c) => carriedIds.has(c.icao))];
   });
   // null on a trip, when the planes heard are nowhere near the saved location
-  let here = $derived(nearSite(list, site));
+  let placed = $derived(list.some((a) => a.lat !== null));
+  let here = $derived(!placed && site && start && kmBetween(site, start) > SITE_FAR_KM ? null : nearSite(list, site));
   let rows = $derived(aircraftRows(list, here, true));
   // each plane's kind and airline, for the list and the map; a type is asked for once, when the plane is first heard
   planeKinds.load();
@@ -110,13 +115,47 @@
   });
   let picked = $derived(rows.find((r) => r.a.icao === pickId) ?? null);
 
+  // ── before the first plane ──────────────────────
+  const TOWERS_SHOWN = 2;
+  let none = $derived(!list.length);
+  let waitedMs = $state(0);
+  let clock = $state(Date.now());
+  $effect(() => {
+    if (!none || listening || !radioOn) return;
+    const from = Date.now();
+    waitedMs = 0;
+    const t = setInterval(() => {
+      clock = Date.now();
+      waitedMs = clock - from;
+    }, 1000);
+    return () => clearInterval(t);
+  });
+  let wait = $derived(waitSay(waitedMs));
+  /** the plane heard last, from the log, and its last position */
+  let last = $state.raw<{ f: Flight; at: TrackPoint | null } | null>(null);
+  $effect(() => {
+    if (placed) return;
+    let stale = false;
+    api.airFlights(FLIGHT_DAYS).then(async (fs) => {
+      if (!fs.length) return;
+      const newest = (l: Flight[]) => l.reduce((a, b) => (b.last_ms > a.last_ms ? b : a));
+      const on = fs.filter((f) => f.points);
+      const f = newest(on.length ? on : fs);
+      const pts = f.points ? await api.airTrack(f.icao, f.first_ms, f.last_ms) : [];
+      if (!stale) last = { f, at: pts[pts.length - 1] ?? null };
+    });
+    return () => (stale = true);
+  });
+  let opensAt = $derived<Site | null>(start ?? (last?.at ? { lat: last.at.la, lon: last.at.lo } : null));
+  let lastLine = $derived(last && [friendlyCallsign(flightName(last.f)), fmtAlt(last.at?.a ?? null), last.at && here ? `${Math.round(kmBetween(here, { lat: last.at.la, lon: last.at.lo }))} km away` : ''].filter(Boolean).join(' · '));
+
   // ── airports ────────────────────────────────────
   let airports = $state.raw<Airport[]>([]);
   let airportsAt = '';
   // where the airports are looked up from: the user, else the first plane placed
   let at = $derived.by(() => {
     const first = list.find((a) => a.lat !== null);
-    return here ?? (first ? { lat: first.lat!, lon: first.lon! } : null);
+    return here ?? (first ? { lat: first.lat!, lon: first.lon! } : opensAt);
   });
   $effect(() => {
     if (!at) return;
@@ -154,6 +193,7 @@
   }
   // the Channels tab: airports near you folded to a row each, and the board every airfield shares
   let near = $derived(nearYou(airports, at));
+  let towers = $derived(here ? near.filter((n) => n.a.channels.some((c) => c.kind === 'TWR')).slice(0, TOWERS_SHOWN) : []);
   let placeOpen = $state<string | null>(null);
   let everyOpen = $state(false);
   const NEAR_AIRPORT_KM = 30;
@@ -228,7 +268,7 @@
   let pinPoints = $derived<TrackPoint[]>(pins.map((p) => ({ la: p.lat, lo: p.lon, t: 0 })));
   let zero: Site | null = null;
   let frame = $derived.by(() => {
-    const f = mapFrame(flight ? [] : list, [...track, ...pinPoints], zero);
+    const f = mapFrame(flight ? [] : list, [...track, ...pinPoints], zero) ?? (opensAt ? startFrame(opensAt, zero) : null);
     if (f) zero = f.centre;
     return f;
   });
@@ -325,7 +365,7 @@
         {/if}
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
         {#if flight}<span>Path of {friendlyCallsign(flightName(flight))}</span>{/if}
-        {#if listening}<span title="The radio can only do one thing at a time">Planes as of {timeOfDay(frozenAt)}</span>{/if}
+        {#if listening && !none}<span title="The radio can only do one thing at a time">Planes as of {timeOfDay(frozenAt)}</span>{/if}
         {#if !site}<button class="linkish" onclick={onSettings}>Set your location to see distances</button>{/if}
       </div>
       </div>
@@ -443,7 +483,28 @@
             </div>
             {/if}
           {:else}
-              <div class="empty big"><Icon name="plane" size={44} /><p>None heard yet. Try the antenna by a window: a clear view of the sky matters most.</p></div>
+            {#if !pickedAirport}
+              <div class="empty big">
+                <Icon name="plane" size={44} />
+                {#if listening}<p><b>Not looking for planes</b></p><p>The radio does one thing at a time. Planes come back when you stop listening.</p>
+                {:else if !radioOn}<p><b>The radio is not running</b></p>
+                {:else}<p><b>{wait.head}</b></p><p>{wait.text}</p>{/if}
+              </div>
+              {#if last}
+                <button class="row" onclick={() => { const f = last!.f; goTab('earlier'); pickFlight(f); }} title="Show its path">
+                  <b>Last plane heard</b><span class="r fig">{heardAgo(clock - last.f.last_ms)}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
+                  <small class="dim">{lastLine}</small>
+                </button>
+              {/if}
+              {#if radioOn && !listening}
+                {#each towers as n (n.a.ident)}
+                  <button class="row" onclick={() => mapAirport(n.a.ident)} title="The radio does one thing at a time: it stops looking for planes until you stop listening">
+                    <b>{n.a.name}</b><span class="r fig">{n.a.iata || n.a.ident}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
+                    <small class="dim">{n.km.toFixed(0)} km · hear its tower, planes pause</small>
+                  </button>
+                {/each}
+              {/if}
+            {/if}
           {/each}
         {:else if tab === 'channels'}
           <p class="sect">Near you</p>
@@ -1061,6 +1122,10 @@
   }
   .empty.big :global(svg) {
     opacity: 0.3;
+  }
+  .empty.big b {
+    color: var(--fg-bright);
+    font-size: 15px;
   }
   .empty.big p {
     margin: 0;
