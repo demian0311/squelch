@@ -348,9 +348,10 @@ interface LabelItem {
 /**
  * Where each label fits without covering a symbol or another label, first come first placed, so put what matters
  * first. Sizes are in the caller's units per on-screen pixel. A label with no room gets no entry; its plane still has
- * its arrow and its row.
+ * its arrow and its row. `crossed` tells whether a coast goes through a box: a label takes a side without one if it can,
+ * and is never lost to it.
  */
-export function placeLabels(items: LabelItem[], unit: number, charPx = 6.2, heightPx = 13, offsetPx = 9): Map<string, { side: LabelSide; x: number; y: number }> {
+export function placeLabels(items: LabelItem[], unit: number, charPx = 6.2, heightPx = 13, offsetPx = 9, crossed?: (box: [number, number, number, number]) => boolean): Map<string, { side: LabelSide; x: number; y: number }> {
   const out = new Map<string, { side: LabelSide; x: number; y: number }>();
   const taken: [number, number, number, number][] = [];
   const hits = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
@@ -376,14 +377,11 @@ export function placeLabels(items: LabelItem[], unit: number, charPx = 6.2, heig
       ['left-above', it.x - d - w, it.y - d - h],
       ['left-below', it.x - d - w, it.y + d],
     ];
-    for (const [side, x, y] of tries) {
-      const box: [number, number, number, number] = [x, y, x + w, y + h];
-      if (!hits(box)) {
-        taken.push(box);
-        out.set(it.id, { side, x, y: y + h * 0.78 });
-        break;
-      }
-    }
+    const free = tries.map(([side, x, y]) => ({ side, x, y, box: [x, y, x + w, y + h] as [number, number, number, number] })).filter((t) => !hits(t.box));
+    const best = (crossed && free.find((t) => !crossed(t.box))) ?? free[0];
+    if (!best) continue;
+    taken.push(best.box);
+    out.set(it.id, { side: best.side, x: best.x, y: best.y + h * 0.78 });
   }
   return out;
 }

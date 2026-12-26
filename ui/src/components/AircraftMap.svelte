@@ -13,6 +13,7 @@
   import { tooClose } from '../lib/rain';
   import PlaceNames from './PlaceNames.svelte';
   import { cornerBox, type Taken } from '../lib/places';
+  import { Shore } from '../lib/shore.svelte';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
   import { terrainTile } from '../lib/api';
@@ -120,6 +121,7 @@
   // so the lines are drawn again only when the map has moved
   let lat = $derived(centre.lat);
   let lon = $derived(centre.lon);
+  const shore = new Shore(() => ({ lat, lon, view, halfW, kmPerPx, up: 0 }));
   let you = $derived.by(() => {
     if (!site) return null;
     const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
@@ -204,7 +206,7 @@
     <path d={paths.major} class="road" />
     <path d={paths.states} class="state" />
   {/if}
-  {#if box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {taken} />{/if}
+  {#if box?.height}<PlaceNames {lat} {lon} {view} {kmPerPx} {taken} {shore} />{/if}
   {#if you}
     {#each rings as d (d)}
       <circle cx={you.x} cy={you.y} r={d} class="distance" />

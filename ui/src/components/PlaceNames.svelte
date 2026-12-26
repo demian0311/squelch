@@ -7,66 +7,46 @@
   import { DETAIL_HALF_KM } from '../lib/harbour';
   import { LINE_NAME_PX, namedLines } from '../lib/namedlines';
   import type { MapView } from '../lib/mapview';
-  import { coastIn, crossings, type Edge, LINE, NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
+  import { crossings, LINE, NAME_PX, namesIn, placeNames, SPACED, type Places, type Taken } from '../lib/places';
   import { turned } from '../lib/ships';
   import { fromKm, toKm } from '../lib/terrain';
-  import { type Land, loadLand, loadPlaces, world } from '../lib/world';
+  import type { Shore } from '../lib/shore.svelte';
+  import { loadPlaces, world } from '../lib/world';
 
   interface Props {
     /** where the map's km are measured from */
     lat: number;
     lon: number;
     view: MapView;
-    halfW: number;
     kmPerPx: number;
     /** the direction at the top, degrees */
     up?: number;
     taken: Taken[];
+    /** the coast under the map */
+    shore: Shore;
   }
-  let { lat, lon, view, halfW, kmPerPx, up = 0, taken }: Props = $props();
+  let { lat, lon, view, kmPerPx, up = 0, taken, shore }: Props = $props();
 
   let places = $state.raw<Places | null>(world.places);
-  let land = $state.raw<Land | null>(world.land);
   $effect(() => {
     if (!places) loadPlaces().then((p) => (places = p));
-    if (!land) loadLand().then((l) => (land = l));
-  });
-  let tall = $derived(Math.round((2 * view.halfKm) / kmPerPx));
-  // a string, so that nothing below runs again until the view has moved a step
-  let step = $derived.by(() => {
-    const flat = turned(view, -up);
-    const [vLon, vLat] = fromKm({ lat, lon }, flat.x, flat.y);
-    return JSON.stringify(viewStep({ lat: vLat, lon: vLon, halfKm: view.halfKm, aspect: halfW / view.halfKm, up }));
   });
   let names = $derived.by(() => {
-    if (!places || !land || !tall) return [];
-    const v: Shown = JSON.parse(step);
+    if (!places || !shore.land || !shore.tall) return [];
+    const v = shore.shown;
     // close in the water is drawn from finer data, which the seas' outlines do not match
-    return namesIn(places, land, v, (2 * v.halfKm) / tall, v.halfKm > DETAIL_HALF_KM);
-  });
-  let coast = $derived.by(() => {
-    if (!land || !tall) return [];
-    const v: Shown = JSON.parse(step);
-    return coastIn(land, v, (2 * v.halfKm) / tall);
+    return namesIn(places, shore.land, v, (2 * v.halfKm) / shore.tall, v.halfKm > DETAIL_HALF_KM);
   });
   function spot(lon2: number, lat2: number) {
     const [x, y] = toKm({ lat, lon }, lon2, lat2);
     return turned({ x, y }, up);
   }
-  let edges = $derived<Taken>([view.x - halfW, view.y - view.halfKm, view.x + halfW, view.y + view.halfKm]);
-  let shores = $derived(
-    coast.map(([lon0, lat0, lon1, lat1]): Edge => {
-      const [a, b] = [spot(lon0, lat0), spot(lon1, lat1)];
-      return [a.x, a.y, b.x, b.y];
-    }),
-  );
-  let onShore = $derived(crossings(shores, edges, kmPerPx));
   let lines = $derived.by(() => {
     const flat = turned(view, -up);
-    return namedLines(fromKm({ lat, lon }, flat.x, flat.y)[0], spot, taken, edges, kmPerPx, onShore);
+    return namedLines(fromKm({ lat, lon }, flat.x, flat.y)[0], spot, taken, shore.edges, kmPerPx, shore.crossed);
   });
-  let onLine = $derived(crossings(lines.flatMap((l) => l.edges), edges, kmPerPx));
-  let written = $derived(placeNames(names, spot, [...taken, ...lines.flatMap((l) => (l.label ? [l.label.box] : []))], edges, kmPerPx, (b) => onLine(b) || onShore(b)));
+  let onLine = $derived(crossings(lines.flatMap((l) => l.edges), shore.edges, kmPerPx));
+  let written = $derived(placeNames(names, spot, [...taken, ...lines.flatMap((l) => (l.label ? [l.label.box] : []))], shore.edges, kmPerPx, (b) => onLine(b) || shore.crossed(b)));
 </script>
 
 {#each lines as l (l.name)}

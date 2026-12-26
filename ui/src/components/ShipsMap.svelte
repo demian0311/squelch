@@ -11,6 +11,7 @@
   import { placeLabels } from '../lib/airplanes';
   import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Piece } from '../lib/harbour';
   import { cornerBox, type Taken } from '../lib/places';
+  import { Shore } from '../lib/shore.svelte';
   import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
@@ -46,8 +47,14 @@
   let { ships, nowMs, own, site, palette, picked, onPick, onClear }: Props = $props();
 
   const LABEL_PX = 11;
+  /** a letter's width: ships send capitals, which are wide */
+  const CHAR_PX = LABEL_PX * 0.68;
   /** half of the direction's width and a gap: with less room than this beside the credit it goes under it */
   const HEADING_HALF_PX = 60;
+  /** from the map's top to the foot of the direction, beside the credit and under it */
+  const HEADING_FOOT_PX = { top: 34, under: 62 };
+  /** clear space between a ship's name and a coast beside it */
+  const COAST_GAP_PX = 5;
   /** the credit's height */
   const CREDIT_PX = 22;
   const PICKED_SCALE = 1.35;
@@ -198,11 +205,15 @@
   let taken = $derived.by(() => {
     const edges: Taken = [view.x - halfW, view.y - halfKm, view.x + halfW, view.y + halfKm];
     const out: Taken[] = [cornerBox(edges, 'bottom', zoomPx.width, zoomPx.height, kmPerPx), cornerBox(edges, 'top', creditPx, CREDIT_PX, kmPerPx)];
+    if (isTurned) {
+      const [half, foot] = [HEADING_HALF_PX * kmPerPx, (isHeadingUnder ? HEADING_FOOT_PX.under : HEADING_FOOT_PX.top) * kmPerPx];
+      out.push([view.x - half, edges[1], view.x + half, edges[1] + foot]);
+    }
     for (const d of dots) {
       const r = reach(d.s) * kmPerPx;
       out.push([d.x - r, d.y - r, d.x + r, d.y + r]);
       const l = labels.get(String(d.s.mmsi));
-      if (l) out.push([l.x, l.y - LABEL_PX * kmPerPx, l.x + labelText(d.s).length * LABEL_PX * 0.66 * kmPerPx, l.y + LABEL_PX * 0.3 * kmPerPx]);
+      if (l) out.push([l.x, l.y - LABEL_PX * kmPerPx, l.x + labelText(d.s).length * CHAR_PX * kmPerPx, l.y + LABEL_PX * 0.3 * kmPerPx]);
     }
     return out;
   });
@@ -230,11 +241,19 @@
     if (!ringed) ringAt = null;
   });
 
+  const shore = new Shore(() => ({ lat, lon, view, halfW, kmPerPx, up }));
+  // close in the shore is drawn from finer data than this coast, and a name would dodge what is not there
+  let coast = $derived.by(() => {
+    if (halfKm <= DETAIL_HALF_KM) return undefined;
+    const { crossed } = shore;
+    const wide = COAST_GAP_PX * kmPerPx;
+    return (b: Taken) => crossed([b[0] - wide, b[1], b[2] + wide, b[3]]);
+  });
   // the picked ship's name first, then the nearest: what has no room goes without
   let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
-    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, LABEL_PX * 0.6, LABEL_PX * 1.15);
+    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, CHAR_PX, LABEL_PX * 1.15, undefined, coast);
   });
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
@@ -310,7 +329,7 @@
     <!-- the harbour maps are land and water of their own, which would cover it -->
     {#if detailed}{@render rain()}{/if}
   </g>
-  {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {halfW} {kmPerPx} {up} {taken} />{/if}
+  {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {kmPerPx} {up} {taken} {shore} />{/if}
   {#if ownDot && ringed}
     {#each RINGS_NM as nm (nm)}
       {@const r = nmToKm(nm)}

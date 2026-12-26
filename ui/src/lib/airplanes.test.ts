@@ -140,6 +140,14 @@ describe('the map', () => {
     const five = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, x: 0, y: 0, text: 'XX' }));
     expect(placeLabels(five, 1).get('e')?.side).toBe('right-above');
   });
+  it('keeps a label off a coast if another side is free, and never loses it to one', () => {
+    const one = [{ id: 'a', x: 0, y: 0, text: 'SHIP', r: 4 }];
+    const side = (crossed: (b: [number, number, number, number]) => boolean) => placeLabels(one, 1, undefined, undefined, undefined, crossed).get('a')?.side;
+    expect(side(() => false)).toBe('right');
+    // a coast to the east
+    expect(side((b) => b[0] < 20 && b[2] > 20)).toBe('left');
+    expect(side(() => true)).toBe('right');
+  });
   it('folds the aircraft bands into one entry', () => {
     const b = (id: string, decoder?: string) => ({ id, group: 'g', name: id, icon: 'x', mode: 'am', low_mhz: 1, high_mhz: 2, start_mhz: 1, decoder, bookmarks: [] });
     const plan = { groups: [{ id: 'g', name: 'G' }], bands: [b('air'), b('adsb', 'adsb'), b('acars', 'acars'), b('fm')] } as unknown as BandPlan;
