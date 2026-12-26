@@ -1,8 +1,10 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-  // Names of seas, nations and islands on a map in km (`lib/places.ts`). They take the room that `taken` leaves.
+  // Names of seas, nations and islands on a map in km (`lib/places.ts`), and the equator, the tropics and the other named
+  // lines (`lib/namedlines.ts`). They take the room that `taken` leaves, the lines' names first.
   import { DETAIL_HALF_KM } from '../lib/harbour';
+  import { LINE_NAME_PX, namedLines } from '../lib/namedlines';
   import type { MapView } from '../lib/mapview';
   import { LINE, NAME_PX, namesIn, placeNames, SPACED, viewStep, type Places, type Shown, type Taken } from '../lib/places';
   import { turned } from '../lib/ships';
@@ -45,9 +47,18 @@
     const [x, y] = toKm({ lat, lon }, lon2, lat2);
     return turned({ x, y }, up);
   }
-  let written = $derived(placeNames(names, spot, taken, [view.x - halfW, view.y - view.halfKm, view.x + halfW, view.y + view.halfKm], kmPerPx));
+  let edges = $derived<Taken>([view.x - halfW, view.y - view.halfKm, view.x + halfW, view.y + view.halfKm]);
+  let lines = $derived.by(() => {
+    const flat = turned(view, -up);
+    return namedLines(fromKm({ lat, lon }, flat.x, flat.y)[0], spot, taken, edges, kmPerPx);
+  });
+  let written = $derived(placeNames(names, spot, [...taken, ...lines.flatMap((l) => (l.label ? [l.label.box] : []))], edges, kmPerPx));
 </script>
 
+{#each lines as l (l.name)}
+  <path d={l.d} class="line" stroke-dashoffset={l.dash} />
+  {#if l.label}<text transform="translate({l.label.x} {l.label.y}) rotate({l.label.deg})" font-size={LINE_NAME_PX * kmPerPx} class="place named">{l.name}</text>{/if}
+{/each}
 {#each written as n}
   <text x={n.x} y={n.y} font-size={NAME_PX[n.kind] * kmPerPx} letter-spacing={NAME_PX[n.kind] * SPACED[n.kind] * kmPerPx} class="place {n.kind}">{#each n.lines as line, i (i)}<tspan x={n.x} dy={i ? NAME_PX[n.kind] * LINE * kmPerPx : 0}>{line}</tspan>{/each}</text>
 {/each}
@@ -67,6 +78,17 @@
   .place,
   .place tspan {
     vector-effect: non-scaling-stroke;
+  }
+  .line {
+    fill: none;
+    stroke: var(--yellow);
+    stroke-width: 1.5;
+    stroke-dasharray: 10 6;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  .place.named {
+    fill: var(--yellow);
   }
   .place.nation {
     font-weight: 800;

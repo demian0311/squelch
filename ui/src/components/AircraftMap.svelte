@@ -202,7 +202,7 @@
   onclick={(e) => pick(() => { if ((e.target as Element).closest('.plane')) return; if (selected && onclear) onclear(); else hereAt?.close(); })}
   oncontextmenu={(e) => { e.preventDefault(); if (!(e.target as Element).closest('.plane')) hereAt?.offer(g.kmAt(e)); }}
 >
-  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} bind:hills>
+  <MapGround {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} {palette} floor bind:hills>
     <MapRain {lat} {lon} box={viewBox({ lat, lon }, view, halfW)} colour={palette?.rain} close={rainClose} bind:say={rainSay} />
   </MapGround>
   {#if paths}

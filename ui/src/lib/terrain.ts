@@ -95,6 +95,8 @@ export interface Palette {
   heights: [number, string, number][];
   /** rain on the map (`rainColour`) */
   rain?: string;
+  /** the sea floor by depth (`seaFloor`) */
+  sea?: string[];
 }
 
 function rgb(hex: string): [number, number, number] {

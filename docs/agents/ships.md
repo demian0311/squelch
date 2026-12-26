@@ -153,6 +153,21 @@
 - Natural Earth starts the Sargasso Sea at 70° W. `LIMITS.widestKm` went from 400 to 800 so it can be seen from the Bahamas.
 - Seen 2026-12-24 through `squelch serve` (simulated receiver) in headless Chromium, the owner's real log of that morning replayed: HARMONY OF THE SEAS off Eleuthera, light and dark, 12 km to the widest view, a wheel step redrawn in about 17 ms. Only in tests: a turned map, the date line. Not seen: WKWebView.
 
+## Sea floor and named lines (2026-12-25)
+- Owner, 2026-12-25: "what else can we put on the water, like equator and stuff?" Picked sea floor and named lines from ten ideas, always shown, offline: https://claude.ai/artifact/NQdgD9BwthmgZW5JNZu7Tv. The other eight are not built.
+- Both are on this map and the Airplanes map, not on Repeaters, FM or AM (`floor` on `MapGround`; `PlaceNames` draws the lines).
+- `lib/depth.png` is the whole world at 0.1°, about 1 MB, in the app. `ui/scripts/depth.py` writes it from NOAA ETOPO1 (free to use, no credit needed); its download is about 40 MB.
+- A pixel is a code, not metres: `STEPS` codes to each of `BANDS`, the same in `depth.py` and `lib/seafloor.ts`. Change both.
+- A band's edge lies between two codes. With a code right on the edge, flat sea bed came out as a pattern of squares.
+- Only water joined to the ocean or the Caspian counts: the beds of the Great Lakes are below sea level too, and came out as pale patches.
+- `seaPixels` draws a picture for the hills' frame (`seaFrame`), about 30 ms each in headless Chromium. A turned map at its widest goes past the hills' largest frame, so the sea's grows; the hills still end there.
+- Like the hills, no sea floor on the Ships map at `DETAIL_HALF_KM` or closer: the harbour maps have water of their own.
+- Colours are `seaFloor` in `theme.ts`: the third band is the chart's water. A sea's name reads on the first `FLOOR_BANDS` at `FLOOR_CONTRAST`.
+- `lib/namedlines.ts`: equator, tropics, polar circles, prime meridian, date line (Natural Earth's, thinned by hand). A line is cut to the view, because a dashed line thousands of km long is slow close in.
+- `dash` moves the dashes with the map while it is dragged. A line's name goes before the names of seas, nations and islands, after ships.
+- Seen 2026-12-25, real map components on a test page, headless Chromium: Bahamas, Fiji with the date line, English Channel, Lake Michigan; light and dark, turned, widest zoom.
+- Seen 2026-12-25 in WebKit (`squelch serve`, simulated receiver, an off-screen WKWebView): the sea floor on the Ships screen. Not seen: the desktop window, WebKitGTK, real ships, an Omarchy theme, the frame time of a drag.
+
 ## Recording and replay (`ais/tape.rs`, 2026-12-19)
 - "Record the signal" under the Ships list (`Command::SetShipsTape`): both channels as 16-bit I/Q at `tape::RATE` 96 kHz centred on 162.000 MHz, beside the ship log, `ais-<UTC>-162.000MHz-96k.cs16`. 1.4 GB an hour, stops at `MAX_BYTES`; the line shows the size, then the saved name.
 - Decode one later: `cargo run -p radio --release --example ais_tape -- <tape.cs16> > heard.nmea`. It keeps the tape's own clock (`tape::start_ms`, `Ais::process_at`).

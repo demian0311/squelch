@@ -301,7 +301,7 @@
 >
   <g transform="rotate({-up})">
     <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
-    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} bind:hills>
+    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} floor bind:hills>
       {#if !detailed}{@render rain()}{/if}
     </MapGround>
     {@render ground(tiles)}

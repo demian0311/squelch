@@ -158,10 +158,20 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
 /** Rain on the maps: the theme's violet, which is neither land nor water; by night dimmed, so planes and names stay brighter. */
 export const rainColour = (t: Theme) => (t.mode === 'light' ? t.magenta : mix(t.magenta, t.darker_background, 0.15));
 
+/** The sea floor from the shallows to the trenches, one colour for each band of `lib/seafloor.ts`: paler than the chart's
+ * water over the banks, the water itself on the slope, then deeper (owner picked it from a mockup, 2026-12-25). */
+export function seaFloor(t: Theme): string[] {
+  const { water } = chartColours(t);
+  const light = t.mode === 'light';
+  const deep = light ? mix(water, mix(t.blue, t.bright_foreground, 0.5), 0.62) : mix(water, mix(t.darker_background, '#000000', 0.6), 0.72);
+  const pale = light ? [mix(water, t.background, 0.62), mix(water, t.background, 0.32)] : [mix(water, t.blue, 0.34), mix(water, t.blue, 0.14)];
+  return [...pale, water, ...[0.3, 0.55, 0.78, 1].map((k) => mix(water, deep, k))];
+}
+
 const ROCK = '#f3e3c4';
 /** What the hills are shaded with over the chart's land, and its colour by height: green at the sea, drier with height, pale
  * rock on top. It stays in the land's hue: orange over green went muddy, and a grey top looked like water. */
-export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][]; rain: string } {
+export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][]; rain: string; sea: string[] } {
   const { land, shore } = chartColours(t);
   const light = t.mode === 'light';
   // by night no brighter than the land at the sea, or planes and names fade over the mountains (seen over Colorado)
@@ -173,14 +183,19 @@ export function terrainColours(t: Theme): { shadow: string; light: string; heigh
   const heights: [number, string, number][] = light
     ? [[0, land, 0], [600, mix(land, t.yellow, 0.35), 0.55], [1800, mix(land, t.orange, 0.4), 0.6], [3200, mix(t.background, t.orange, 0.12), 0.8]]
     : [[0, land, 0], [500, dim(mix(land, t.yellow, 0.16)), 0.8], [1700, dim(mix(land, t.yellow, 0.34)), 0.85], [3300, dim(mix(land, ROCK, 0.62)), 0.9]];
-  return { heights, rain: rainColour(t), shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
+  return { heights, rain: rainColour(t), sea: seaFloor(t), shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
 }
 
-/** A sea's name: the theme's blue, taken towards the text colour until it reads on the water. */
+/** A sea's name: the theme's blue, taken towards the text colour until it reads on the water and over the sea floor.
+ * `FLOOR_BANDS`: the trenches are left out, a name seldom stands on one. */
 export const SEA_CONTRAST = 4.5;
+export const FLOOR_CONTRAST = 3;
+export const FLOOR_BANDS = 5;
 export function seaName(t: Theme, water: string): string {
   let c = t.blue;
-  for (let k = 0.1; contrast(c, water) < SEA_CONTRAST && k <= 1; k += 0.1) c = mix(t.blue, t.bright_foreground, k);
+  const floor = seaFloor(t).slice(0, FLOOR_BANDS);
+  const reads = () => contrast(c, water) >= SEA_CONTRAST && floor.every((f) => contrast(c, f) >= FLOOR_CONTRAST);
+  for (let k = 0.1; !reads() && k <= 1; k += 0.1) c = mix(t.blue, t.bright_foreground, k);
   return c;
 }
 

@@ -6,6 +6,7 @@
   import { untrack, type Snippet } from 'svelte';
   import { coastFor, hillsFor, hillsNow, loadHills } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
+  import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
   import { type Land, loadLand, world } from '../lib/world';
 
   interface Props {
@@ -18,12 +19,14 @@
     palette?: Palette;
     /** the coastline is too coarse for this view: faint and dashed */
     rough?: boolean;
+    /** shade the sea by its depth, in the palette's colours */
+    floor?: boolean;
     /** hills are on the map, for its credit */
     hills?: boolean;
     /** drawn over the land and its hills, under the shoreline */
     children?: Snippet;
   }
-  let { lat, lon, box, palette, rough = false, hills = $bindable(false), children }: Props = $props();
+  let { lat, lon, box, palette, rough = false, floor = false, hills = $bindable(false), children }: Props = $props();
 
   /** a drag or a wheel passes many views: hills are fetched for the one it stops at */
   const SETTLE_MS = 150;
@@ -80,6 +83,32 @@
       clearTimeout(t);
     };
   });
+
+  // the depths are in the app, so this needs no network and no wait for the view to stop
+  let sea = $state.raw<{ url: string; frame: Frame } | null>(null);
+  let seaWant = $derived(seaFrame(box));
+  let seaPlace = $derived(`${seaWant.halfHKm} ${seaWant.site.lat} ${seaWant.site.lon}`);
+  let seaColours = $derived(floor ? palette?.sea : undefined);
+  $effect(() => {
+    seaPlace;
+    const colours = seaColours;
+    if (!colours) return;
+    const frame = untrack(() => seaWant);
+    const now = seaNow(frame, colours);
+    if (now) {
+      sea = { url: now, frame };
+      return;
+    }
+    let stale = false;
+    loadSea(frame, colours).then((url) => {
+      if (!stale) sea = url ? { url, frame } : null;
+    });
+    return () => {
+      stale = true;
+    };
+  });
+  let seaAt = $derived(seaColours && sea && placeOf({ lat, lon }, sea.frame));
+
   let visible = $derived(palette ? shown : null);
   $effect(() => {
     hills = !!visible;
@@ -87,6 +116,7 @@
   let at = $derived(visible && placeOf({ lat, lon }, visible.frame));
 </script>
 
+{#if sea && seaAt}<image href={sea.url} x={seaAt.x} y={seaAt.y} width={seaAt.w} height={seaAt.h} preserveAspectRatio="none" />{/if}
 {#if landPath && palette}
   {#each SHALLOWS as [px, opacity] (px)}
     <path d={landPath} transform={landAt} class="shallow" style:stroke-width={px * near} style:stroke-opacity={opacity} />

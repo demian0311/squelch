@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, DARK, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaName, terrainColours, waterfallStops } from './theme';
+import { chartColours, contrast, DARK, FLOOR_BANDS, FLOOR_CONTRAST, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaFloor, seaName, terrainColours, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -96,6 +96,13 @@ describe('seaName', () => {
     for (const x of [t, LIGHT]) {
       const { water } = chartColours(x);
       expect(contrast(seaName(x, water), water)).toBeGreaterThanOrEqual(SEA_CONTRAST);
+    }
+  });
+  it('reads over the sea floor, which only gets darker with depth', () => {
+    for (const x of [t, LIGHT]) {
+      const floor = seaFloor(x);
+      for (const c of floor.slice(0, FLOOR_BANDS)) expect(contrast(seaName(x, chartColours(x).water), c)).toBeGreaterThanOrEqual(FLOOR_CONTRAST);
+      floor.slice(1).forEach((c, i) => expect(luminance(c)).toBeLessThan(luminance(floor[i])));
     }
   });
 });
