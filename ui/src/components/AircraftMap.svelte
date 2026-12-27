@@ -34,6 +34,9 @@
     tracks?: Record<string, TrailPiece[]>;
     selected?: string | null;
     onpick?: (icao: string) => void;
+    /** the plane pointed at, here or in the list beside the map: both light it */
+    hoverId?: string | null;
+    onhover?: (icao: string | null) => void;
     /** an airport was clicked: its card opens and the radio hears it */
     onairport?: (id: string) => void;
     /** a click on the map away from every plane */
@@ -44,7 +47,7 @@
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, fit, site, tracks = {}, selected = null, onpick, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, tracks = {}, selected = null, onpick, hoverId = null, onhover, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -141,6 +144,9 @@
   ]);
   // the picked plane last, so it lies over the rest
   let drawn = $derived(selected ? [...planes].sort((a, b) => Number(a.icao === selected) - Number(b.icao === selected)) : planes);
+  // its ring is drawn over every plane; the planes keep their order, since one moved in the page under the pointer is left and entered again
+  let hovered = $derived(hoverId ? (planes.find((p) => p.icao === hoverId) ?? null) : null);
+  const RING_GAP_PX = 2;
   // these props come from one object made anew with each status; a derived number changes only when the number does,
   // so the lines are drawn again only when the map has moved
   let lat = $derived(centre.lat);
@@ -239,10 +245,10 @@
     <circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />
   {/if}
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, pieces] (icao)}
-    <g class:dim={selected && icao !== selected}>
+    <g class:dim={selected && icao !== selected && icao !== hoverId}>
       {#each pieces as t, k (k)}
         <path d={t.d} class="casing" style:opacity={t.opacity} />
-        <path d={t.d} class="track" class:picked={icao === selected} style="stroke:{t.color};opacity:{t.opacity}" />
+        <path d={t.d} class="track" class:picked={icao === selected || icao === hoverId} style="stroke:{t.color};opacity:{t.opacity}" />
       {/each}
     </g>
   {/each}
@@ -265,7 +271,7 @@
   <!-- under every plane; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
-      <g transform="translate({x} {y})" class:dim={selected && p.icao !== selected}>
+      <g transform="translate({x} {y})" class:dim={selected && p.icao !== selected && p.icao !== hoverId}>
         {#if p.heading !== null}
           <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * PLANE_SHADOW * kmPerPx})" />
         {:else}
@@ -278,7 +284,7 @@
     {@const l = labels.get(p.icao)}
     {@const way = wayOf(p)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
+    <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected && p.icao !== hoverId} onpointerenter={() => onhover?.(p.icao)} onpointerleave={() => onhover?.(null)} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
       <!-- only for a plane whose name found no room on the map -->
       {#if !l}<title>{p.name}</title>{/if}
       {#if p.heading !== null && p.look}
@@ -301,6 +307,7 @@
       {/if}
     </g>
   {/each}
+  {#if hovered}<circle cx={hovered.x} cy={hovered.y} r={(reachPx(hovered) + RING_GAP_PX) * kmPerPx} class="pointed" />{/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -437,6 +444,13 @@
   }
   .plane {
     cursor: pointer;
+  }
+  .pointed {
+    fill: none;
+    stroke: var(--fg-bright);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .arrow {
     fill: var(--height, var(--accent));

@@ -58,6 +58,8 @@
 
   let tab = $state<'now' | 'channels' | 'messages' | 'earlier'>('now');
   let pickId = $state<string | null>(null);
+  /** the plane pointed at, on the map or in the list: both light it */
+  let hoverId = $state<string | null>(null);
   let list_el = $state<HTMLElement | undefined>();
   let pickedMessage = $state<number | null>(null);
   /** The open plane's message list and its facts, folded under the card's foot line. */
@@ -114,6 +116,12 @@
     return () => clearInterval(t);
   });
   let picked = $derived(rows.find((r) => r.a.icao === pickId) ?? null);
+
+  function hoverOnMap(icao: string | null) {
+    hoverId = icao;
+    // its row may be out of sight; an open card being read stays where it is
+    if (icao && !pickId && !airportPick) list_el?.querySelector(`[data-icao="${icao}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
 
   // ── before the first plane ──────────────────────
   const TOWERS_SHOWN = 2;
@@ -353,7 +361,7 @@
     <div class="map" class:paused={!!listening}>
       <div class="mapbody">
       {#if frame}
-        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
+        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
@@ -401,7 +409,7 @@
           {#each pickedFirst(rows, pickId) as r (r.a.icao)}
               {@const open = r.a.icao === pickId}
               {@const climb = climbOf(r.a)}
-              <button class="row drawn" class:picked={r.a.icao === pickId} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
+              <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickPlane(r.a.icao)}>
                 <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
                 {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}
@@ -917,6 +925,10 @@
   }
   .row.picked {
     background: var(--raise);
+  }
+  /* pointed at, here or on the map */
+  .row.drawn.hl {
+    background: color-mix(in srgb, var(--fg) 8%, var(--raise));
   }
   /* a picked plane or airport and its card under it are one box */
   .row.drawn.picked,
