@@ -330,27 +330,33 @@
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
-  /* pink: near the magenta of pilots' charts, and no height, place name or state on this map has it (#135) */
+  /* the blue sign of roads and other maps; its white rim lifts it off the water (#135) */
   .airport {
-    --mark: color-mix(in srgb, var(--red) 50%, var(--magenta));
+    --mark: var(--map-airport);
+    --ink: var(--map-airport-ink);
+    --name: var(--blue);
   }
   .airport.busy {
     --mark: var(--green);
+    --ink: var(--well);
+    --name: var(--green);
   }
   .airport.hit {
     --mark: var(--yellow);
+    --ink: var(--well);
+    --name: var(--yellow);
   }
   .airport .disc {
     fill: var(--mark);
-    stroke: var(--well);
+    stroke: var(--ink);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
   .airport path {
-    fill: var(--well);
+    fill: var(--ink);
   }
   .airport text {
-    fill: var(--mark);
+    fill: var(--name);
     font-weight: 600;
     paint-order: stroke;
     stroke: var(--well);

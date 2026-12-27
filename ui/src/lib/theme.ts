@@ -155,6 +155,18 @@ export function chartColours(t: Theme): { water: string; land: string; shore: st
   return { water: sea(), land, shore, pier, shallow: mix(sea(), light ? t.background : t.blue, light ? 0.55 : 0.5), road: light ? mix(land, shore, 0.45) : mix(land, t.darker_background, 0.45) };
 }
 
+/** White on a sign is never less than this. */
+export const SIGN_CONTRAST = 4.5;
+/** An airport's mark: the blue of a road sign with white on it. The hue is the theme's, but its own blue is pale by night. */
+export function airportSign(t: Theme): { disc: string; ink: string } {
+  const ink = '#ffffff';
+  const own = hsl(t.blue);
+  const h = own[1] < GREY ? hsl(LIGHT.blue)[0] : own[0];
+  let l = 0.44;
+  while (contrast(fromHsl(h, 0.77, l), ink) < SIGN_CONTRAST && l > 0.1) l -= 0.01;
+  return { disc: fromHsl(h, 0.77, l), ink };
+}
+
 /** Rain on the maps: the theme's violet, which is neither land nor water; by night dimmed, so planes and names stay brighter. */
 export const rainColour = (t: Theme) => (t.mode === 'light' ? t.magenta : mix(t.magenta, t.darker_background, 0.15));
 
@@ -278,6 +290,8 @@ export function apply(t: Theme) {
     '--map-road': chart.road,
     '--map-pier': chart.pier,
     '--map-sea': seaName(t, chart.water),
+    '--map-airport': airportSign(t).disc,
+    '--map-airport-ink': airportSign(t).ink,
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
   };

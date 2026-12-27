@@ -50,8 +50,8 @@
   - `Adsb::skip` must also advance the demod's sample count, or planes age out (found live 2026-11-03).
   - Measured 2026-11-03, Miami, real dongle, `air_turns`: 10 aircraft and 6.8 with position vs 11 and 7 on planes alone, retune ~30 ms; 11 ACARS blocks in about 20 min in the app.
   - Message-to-plane match and the screen's message pins not yet seen against live data as of 2026-11-03.
-  - An airport on the map is a plane in a pink disc, its name pink (#135, owner picked option 1, 2026-12-26, mockup https://claude.ai/artifact/9TYPxJfu81LW38A3AMTFhK). The chart's ring and slash read as "not allowed". Green while someone talks there, yellow while you hear it.
-  - Seen 2026-12-26 in the simulator (serve, headless Chromium), light and dark; the green one only with its class set by hand. Not seen in the macOS window.
+  - An airport on the map is a white plane in a blue disc with a white rim, its name blue (`airportSign`; #135, owner's picks 2026-12-26 and 27; pink was tried and is unusual, mockup https://claude.ai/artifact/9TYPxJfu81LW38A3AMTFhK). The chart's ring and slash read as "not allowed". Green while someone talks there, yellow while you hear it.
+  - Seen 2026-12-27 in the simulator (serve, headless Chromium), light and dark; the green one only with its class set by hand. Not seen in the macOS window.
   - Airports: `crates/radio/src/airports.rs` + `airports.txt` (OurAirports, public domain; `ui/scripts/airports.py`), commands `airports_near airports_by_code`.
   - Unpublished layouts read on air 2026-11-03: `routeIn`, `positionsIn` (`N25498W079598` + 6-digit time in H1 `#DFB`).
 - Plane drawings (`lib/planeart.ts`, 2026-12-24, issue "Airplanes: draw each kind of plane, in its airline's colours" (#109)).

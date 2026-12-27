@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartColours, contrast, DARK, FLOOR_BANDS, FLOOR_CONTRAST, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaFloor, seaName, terrainColours, waterfallStops } from './theme';
+import { airportSign, chartColours, contrast, DARK, FLOOR_BANDS, FLOOR_CONTRAST, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaFloor, seaName, SIGN_CONTRAST, terrainColours, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -45,6 +45,17 @@ describe('groupHue', () => {
   });
   it('falls back to the accent with no group', () => {
     expect(groupHue(t, undefined, [])).toBe(t.accent);
+  });
+});
+
+describe('airportSign', () => {
+  it('is a blue that white reads on, also from a pale or grey theme', () => {
+    for (const x of [DARK, LIGHT, t, resolve({ background: '#4a4a4a', blue: '#8899aa' } as never), resolve({ background: '#202020', blue: '#c0c0c0' } as never)]) {
+      const { disc, ink } = airportSign(x);
+      expect(contrast(disc, ink)).toBeGreaterThanOrEqual(SIGN_CONTRAST);
+      const [r, , b] = rgb(disc);
+      expect(b).toBeGreaterThan(r);
+    }
   });
 });
 
