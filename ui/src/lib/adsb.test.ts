@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, climbOf, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -70,6 +70,12 @@ describe('aircraft list', () => {
     expect(aircraftLine(plane('X', { alt_ft: 38000, speed_kt: 451.6, vrate_fpm: -1216 }))).toBe('38,000 ft · 452 kt · ↓ 1,216 ft/min');
     expect(fmtClimb(64)).toBe('');
     expect(aircraftLine(plane('X'))).toBe('');
+  });
+  it('knows a climb from a descent, and says nothing of a plane that sends no rate', () => {
+    const way = (vrate_fpm: number | null, on_ground: boolean | null = null) => climbOf(plane('X', { vrate_fpm, on_ground }));
+    expect([way(200), way(1500), way(-200), way(-832)]).toEqual(['climb', 'climb', 'descend', 'descend']);
+    expect([way(0), way(199), way(-199)]).toEqual(['level', 'level', 'level']);
+    expect([way(null), way(1500, true)]).toEqual([null, null]);
   });
   it('summarises', () => {
     expect(adsbSummary(null)).toBe('None heard yet');

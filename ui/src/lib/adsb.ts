@@ -52,8 +52,18 @@ export function fmtAlt(ft: number | null): string {
   return ft === null ? '' : `${Math.round(ft).toLocaleString('en-US')} ft`;
 }
 
+/** A slower climb or descent than this counts as level. */
+const LEVEL_FPM = 200;
+/** The name is also the icon's. */
+export type Climb = 'climb' | 'descend' | 'level';
+/** Which way a plane is going, from the rate it sends; null on the ground and for one that sends none. */
+export function climbOf(a: Pick<Aircraft, 'vrate_fpm' | 'on_ground'>): Climb | null {
+  if (a.vrate_fpm === null || a.on_ground) return null;
+  return Math.abs(a.vrate_fpm) < LEVEL_FPM ? 'level' : a.vrate_fpm > 0 ? 'climb' : 'descend';
+}
+
 export function fmtClimb(fpm: number | null): string {
-  if (fpm === null || Math.abs(fpm) < 200) return '';
+  if (fpm === null || Math.abs(fpm) < LEVEL_FPM) return '';
   return `${fpm > 0 ? '↑' : '↓'} ${Math.abs(fpm).toLocaleString('en-US')} ft/min`;
 }
 
@@ -81,6 +91,8 @@ export interface MapPlane {
   alt_ft?: number | null;
   /** on the ground: it has no shadow */
   ground?: boolean;
+  /** an arrow after the name says a climb or a descent */
+  climb?: Climb | null;
   /** its kind and airline; without it the map draws an arrow coloured by height */
   look?: Look;
 }
@@ -129,7 +141,7 @@ export function mapFrame(list: Aircraft[], extra: TrackPoint[] = [], was: Site |
   const view = { x: Math.round((x0 + x1) / 2 / grid) * grid || 0, y: Math.round((y0 + y1) / 2 / grid) * grid || 0, halfKm };
   const planes = placed.map((a) => {
     const [x, y] = toKm(centre, a.lon, a.lat);
-    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, alarm: isAlarm(a), alt_ft: a.alt_ft, ground: a.on_ground === true };
+    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, alarm: isAlarm(a), alt_ft: a.alt_ft, ground: a.on_ground === true, climb: climbOf(a) };
   });
   return { centre, view, planes };
 }

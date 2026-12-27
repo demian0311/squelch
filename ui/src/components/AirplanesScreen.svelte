@@ -14,7 +14,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
   import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -400,8 +400,9 @@
           {/if}
           {#each pickedFirst(rows, pickId) as r (r.a.icao)}
               {@const open = r.a.icao === pickId}
+              {@const climb = climbOf(r.a)}
               <button class="row drawn" class:picked={r.a.icao === pickId} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
-                <span class="art"><PlaneArt look={looks.get(r.a.icao)!} /></span>
+                <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
                 {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}
                 <span class="chev"><Icon name={r.a.icao === pickId ? 'chevronDown' : 'chevronRight'} size={16} /></span>
@@ -409,12 +410,8 @@
                 <small class="line" class:brief={!open}>
                   {#if r.a.on_ground}<span><Icon name="level" size={13} />on the ground</span>
                   {:else if r.a.alt_ft !== null}
-                    <span><Icon name="arrowUp" size={13} />{height(r.a)}</span>
-                    {#if open}
-                      {#if (r.a.vrate_fpm ?? 0) > 200}<span class="up"><Icon name="climb" size={13} />{fpm(r.a.vrate_fpm!)}</span>
-                      {:else if (r.a.vrate_fpm ?? 0) < -200}<span class="down"><Icon name="descend" size={13} />{fpm(r.a.vrate_fpm!)}</span>
-                      {:else}<span><Icon name="level" size={13} />level</span>{/if}
-                    {/if}
+                    <span>{#if climb}<i class="way" class:up={climb === 'climb'} class:down={climb === 'descend'}><Icon name={climb} size={13} /></i>{/if}{height(r.a)}</span>
+                    {#if open && climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : fpm(r.a.vrate_fpm!)}</span>{/if}
                   {/if}
                   {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{Math.round(r.a.speed_kt * MPH_PER_KT)} mph</span>{/if}
                   {#if open && r.a.heading_deg !== null}<span title={compassWord(r.a.heading_deg)}><i class="arrow" style:transform={`rotate(${Math.round(r.a.heading_deg)}deg)`}><Icon name="arrowUp" size={13} /></i>{compassLetters(r.a.heading_deg)}</span>{/if}
@@ -901,6 +898,19 @@
   .row .art {
     grid-row: 1 / 3;
     align-self: center;
+    transition: transform 0.4s;
+  }
+  /* steeper than a real climb, 3 to 8°, which does not show at this size; the art's nose is at the right */
+  .art.noseup {
+    transform: rotate(-12deg);
+  }
+  .art.nosedown {
+    transform: rotate(12deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .row .art {
+      transition: none;
+    }
   }
   .row.drawn small {
     grid-column: 2 / -1;
@@ -950,7 +960,8 @@
   .line .down {
     color: var(--orange);
   }
-  .line .arrow {
+  .line .arrow,
+  .line .way {
     display: inline-grid;
   }
   .line .note {

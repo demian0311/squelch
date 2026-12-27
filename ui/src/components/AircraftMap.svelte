@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { PATHS } from './Icon.svelte';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
   import MapHere from './MapHere.svelte';
@@ -57,6 +58,25 @@
   /** the trail key lies over this much of the map's foot */
   const KEY_PX = 36;
   const SITE_PX = 4;
+  // the climb arrow after a name: its size, its gap, and the letters' worth of room both take
+  const WAY_PX = 10;
+  const WAY_GAP_PX = 2;
+  const WAY_ROOM = ' '.repeat(Math.ceil((WAY_PX + WAY_GAP_PX) / CHAR_PX));
+  // the arrow stands where the drawn name ends, and letters differ in width: measured once per name, in the label's font
+  const pen = document.createElement('canvas').getContext('2d')!;
+  let widths = new Map<string, number>();
+  function nameWidth(name: string, picked: boolean): number {
+    const font = `${picked ? 700 : 500} ${LABEL_PX}px ${getComputedStyle(document.body).fontFamily}`;
+    const key = font + name;
+    let w = widths.get(key);
+    if (w === undefined) {
+      if (widths.size > 500) widths = new Map();
+      pen.font = font;
+      widths.set(key, (w = pen.measureText(name).width));
+    }
+    return w;
+  }
+  const wayOf = (p: MapPlane) => (p.climb && p.climb !== 'level' ? p.climb : null);
   const PICKED_SCALE = 1.6;
   // half a plane on screen, px: a drawn one is as large as its kind
   const reachPx = (p: MapPlane) => (p.icao === selected ? PICKED_SCALE : 1) * (p.look ? LONG_PX[p.look.kind] / 2 : ARROW_PX);
@@ -102,7 +122,7 @@
     const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: airportR(a) + 1 }));
     const ringLabels = you ? rings.map((d) => ({ id: `#${d}`, x: you.x + d * 0.71 + 2 * kmPerPx, y: you.y - d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
-    const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
+    const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name + (wayOf(p) ? WAY_ROOM : ''), r: reachPx(p) }));
     return [...ringLabels, ...corner, ...spots, ...names];
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
@@ -256,6 +276,7 @@
   </g>
   {#each drawn as p (p.icao)}
     {@const l = labels.get(p.icao)}
+    {@const way = wayOf(p)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
       <!-- only for a plane whose name found no room on the map -->
@@ -272,6 +293,12 @@
         <circle r={ARROW_PX * 0.5 * kmPerPx} class="arrow" />
       {/if}
       {#if l}<text x={l.x - p.x} y={l.y - p.y} font-size={LABEL_PX * kmPerPx} class="label">{p.name}</text>{/if}
+      {#if l && way}
+        <g class="way" class:down={way === 'descend'} transform="translate({l.x - p.x + (nameWidth(p.name, p.icao === selected) + WAY_GAP_PX) * kmPerPx} {l.y - p.y - WAY_PX * 0.9 * kmPerPx}) scale({(WAY_PX / 24) * kmPerPx})">
+          {#each PATHS[way] as d (d)}<path {d} class="halo" />{/each}
+          {#each PATHS[way] as d (d)}<path {d} />{/each}
+        </g>
+      {/if}
     </g>
   {/each}
 </svg>
@@ -443,6 +470,21 @@
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
+  }
+  .way path {
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .way.down path {
+    stroke: var(--orange);
+  }
+  .way path.halo {
+    stroke: var(--well);
+    stroke-width: 4.5;
   }
   .attrib {
     position: absolute;

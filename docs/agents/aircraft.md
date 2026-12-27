@@ -18,6 +18,10 @@
   - Seen live 2026-11-03: N37547 Boeing 737-9, United, with photo.
   - Tabs Overhead now / Messages / Earlier are icons (plane, msg, clock; the word is the tooltip).
   - Every plane row carries one glyph line (height, climb green / descent orange, speed, a heading arrow that turns + `compassLetters`, message count) and a chevron (down when open, click again closes).
+  - Climb and descent (#134, option 1 of https://claude.ai/artifact/8vKwMrSLxycDpYKgBPAcLN): `climbOf` in `adsb.ts`, level under `LEVEL_FPM`, null on the ground or with no rate sent.
+    - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and the icon before the height is climb, descend or level. No rate: no tilt, no icon.
+    - Map: the climb or descend arrow follows the name; `placeLabels` keeps room for it (`WAY_ROOM`). Nothing for level.
+    - Seen 2026-12-26 through `squelch serve` with the simulator in headless Chromium, five made-up planes, light and dark, a row opened. Not seen with live planes or in the app window.
   - No photo (none known, offline, still loading): the open card has no picture. The row above already has the drawing (owner, 2026-12-25, #113).
   - With a photo in a card 330 px wide or less, the links go on a line under it; before 2026-12-25 the details ran under them.
   - The open card: photo, type and airline with the look-up links stacked at the right (box-arrow icon), route and alarm lines, then one foot line: the channel guess as a small play button and name (the why is the button's tooltip; the record button joins it while listening), the message count or "no messages yet", and "More", the last two folding their lists under the card (`msgsOpen`, `moreOpen`).
