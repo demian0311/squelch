@@ -282,9 +282,11 @@
           <div class="own guess">
             <Icon name="anchor" size={16} />
             <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}<br />{@render placed(own)}</span>
-            <button class="no yes" onclick={() => onMine(own.mmsi)}>My ship</button>
-            <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
-            <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
+            <div class="answers">
+              <button class="no yes" onclick={() => onMine(own.mmsi)}>My ship</button>
+              <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
+              <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
+            </div>
           </div>
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
         {:else if onLand}
@@ -397,15 +399,23 @@
     min-width: 0;
     color: var(--fg);
   }
-  /* two buttons beside a name leave it no room: they go on a line of their own */
+  /* the answers beside a name leave it no room: they go on a line of their own, from edge to edge of the box */
   .own.guess {
     flex-wrap: wrap;
   }
   .own.guess span {
     flex-basis: calc(100% - 24px);
   }
-  .own.guess .no:first-of-type {
-    margin-left: 24px;
+  .answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .answers .no {
+    flex: 1 1 auto;
+    padding: 4px 5px;
+    white-space: nowrap;
   }
   .own.none {
     background: none;

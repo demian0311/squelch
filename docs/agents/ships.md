@@ -42,6 +42,7 @@
 - The guess needs `OWN_LOUDER_DB` over every ship still heard, also one heard for under `OWN_HEARD_MS` or with no position (#99, 2026-12-22). Before, a sole candidate skipped the check. Rules re-run in a script on the real 39-minute log from land at Port Canaveral, 34 start times: 776 s of wrong guess before, 9 s after.
 - Owner, 2026-12-22: the listener may be on land, so the guess reads "You may be on", and "I'm on land" stops it. It must be reversible and not remembered long: "I'm on a ship" undoes it, it is in memory only, and it runs out after `ANSWER_MS`.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium, real log replayed: the guess, "I'm on land", "I'm on a ship" and the guess back. The 6-hour end is not tested.
+- The guess's three answers are one row from edge to edge of its box (`.answers`), at the panel's narrowest too (owner, 2026-12-26: "bad design" when the third wrapped under the anchor).
 - Owner, 2026-12-23: "My ship" settles the guess (`ownShip`, #106): the box becomes a yellow first row, "Your ship"; the undo, "Not my ship", is in its card. In memory only.
 - Owner, 2026-12-25: any listed ship can be made yours: "My ship" is in its card (#122). It replaces an earlier pick and ends "I'm on land" (`setMine`).
 - The card's own-ship line is at its top and is scrolled into view on a pick: at the bottom it was under the fold.
