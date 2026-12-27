@@ -4,7 +4,7 @@
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
   import { untrack, type Snippet } from 'svelte';
-  import { coastFor, hillsFor, hillsNow, loadHills } from '../lib/ground';
+  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, loadHills } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
   import { type Land, loadLand, world } from '../lib/world';
@@ -23,10 +23,14 @@
     floor?: boolean;
     /** hills are on the map, for its credit */
     hills?: boolean;
+    /** the map draws land finer than this coastline, with `picture` on it: here neither hills nor shallow water */
+    finer?: boolean;
+    /** the hills to draw on that finer land, not cut to this coastline; km from 0, 0 */
+    picture?: { url: string; x: number; y: number; w: number; h: number } | null;
     /** drawn over the land and its hills, under the shoreline */
     children?: Snippet;
   }
-  let { lat, lon, box, palette, rough = false, floor = false, hills = $bindable(false), children }: Props = $props();
+  let { lat, lon, box, palette, rough = false, floor = false, hills = $bindable(false), finer = false, picture = $bindable(null), children }: Props = $props();
 
   /** a drag or a wheel passes many views: hills are fetched for the one it stops at */
   const SETTLE_MS = 150;
@@ -43,7 +47,7 @@
   const FULL_KM = 150;
   let near = $derived(Math.min(1, Math.sqrt(FULL_KM / ((box.north - box.south) * 111))));
 
-  let want = $derived(hillsFor(box));
+  let want = $derived(hillsFor(box, HILL_LEVELS));
   // the box is new on every status; its picture seldom is
   let place = $derived(`${want.level.zoom} ${want.frame.site.lat} ${want.frame.site.lon}`);
   let landPath = $derived.by(() => {
@@ -57,25 +61,26 @@
     const wide = toKm({ lat, lon }, site.lon + 1, site.lat)[0] - x;
     return `translate(${x} ${y}) scale(${wide / toKm(site, site.lon + 1, site.lat)[0]} 1)`;
   });
-  let shown = $state.raw<{ url: string; frame: Frame } | null>(null);
+  let shown = $state.raw<{ url: string; frame: Frame; uncut: boolean } | null>(null);
   let tries = $state(0);
   $effect(() => {
     place;
     tries;
     const l = land;
-    const p = palette;
-    if (!l || !p) return;
+    const uncut = finer;
+    if (!l || !palette) return;
     const { frame, level } = untrack(() => want);
-    const now = hillsNow(frame, p);
+    const p = coloursAt(palette, level);
+    const now = hillsNow(frame, p, uncut);
     if (now) {
-      shown = { url: now, frame };
+      shown = { url: now, frame, uncut };
       return;
     }
     let stale = false;
     let t = setTimeout(async () => {
-      const { url, whole } = await loadHills(frame, p, level, l);
+      const { url, whole } = await loadHills(frame, p, level, l, uncut);
       if (stale) return;
-      if (url || whole) shown = url ? { url, frame } : null;
+      if (url || whole) shown = url ? { url, frame, uncut } : null;
       if (!whole) t = setTimeout(() => tries++, RETRY_MS);
     }, SETTLE_MS);
     return () => {
@@ -114,17 +119,20 @@
     hills = !!visible;
   });
   let at = $derived(visible && placeOf({ lat, lon }, visible.frame));
+  $effect(() => {
+    picture = finer && visible && at ? { url: visible.url, ...at } : null;
+  });
 </script>
 
 {#if sea && seaAt}<image href={sea.url} x={seaAt.x} y={seaAt.y} width={seaAt.w} height={seaAt.h} preserveAspectRatio="none" />{/if}
 <!-- the sea floor has shallows of its own, and pale water at the shore hides the land's edge -->
-{#if landPath && palette && !seaAt}
+{#if landPath && palette && !finer && !seaAt}
   {#each SHALLOWS as [px, opacity] (px)}
     <path d={landPath} transform={landAt} class="shallow" style:stroke-width={px * near} style:stroke-opacity={opacity} />
   {/each}
 {/if}
 {#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
-{#if visible && at}<image href={visible.url} x={at.x} y={at.y} width={at.w} height={at.h} preserveAspectRatio="none" />{/if}
+{#if visible && at && !finer && !visible.uncut}<image href={visible.url} x={at.x} y={at.y} width={at.w} height={at.h} preserveAspectRatio="none" />{/if}
 {@render children?.()}
 {#if landPath}<path d={landPath} transform={landAt} class="shore" class:rough />{/if}
 

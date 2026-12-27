@@ -8,26 +8,35 @@ import { keepNewest } from './radio';
 import { fromKm, groundKey, mercator, shade, terrarium, tilesFor, TILE, toKm, type Box, type Frame, type Palette } from './terrain';
 import type { Land } from './world';
 
+export interface Level {
+  halfHKm: number;
+  zoom: number;
+  /** coloured by the palette's `low` heights */
+  low?: boolean;
+}
 /** Each level is twice as wide as the one before, one tile zoom out, in the same number of pixels. */
-export const LEVELS = [
+export const LEVELS: Level[] = [
   { halfHKm: 135, zoom: 9 },
   { halfHKm: 270, zoom: 8 },
   { halfHKm: 540, zoom: 7 },
   { halfHKm: 1080, zoom: 6 },
 ];
-export type Level = (typeof LEVELS)[number];
+/** The hills' own levels go closer (#136). Rain and the sea floor stay on `LEVELS`: they have nothing finer to show. */
+export const HILL_LEVELS: Level[] = [{ halfHKm: 16.875, zoom: 12, low: true }, { halfHKm: 33.75, zoom: 11, low: true }, { halfHKm: 67.5, zoom: 10 }, ...LEVELS];
 const WIDE = 2;
 const HEIGHT_PX = 800;
 /** the grid's cells are this share of a picture, so a view of up to 3/4 of it fits in one */
 const CELL = 0.25;
 /** tiles asked for at one time: a browser opens 6 connections to a served radio, and the feed needs one (seen starved at 8) */
 const AT_ONCE = 3;
+/** an uncut picture has hills this far past the coastline, km: the real shore can be that far out */
+const PAST_COAST_KM = 3;
 
 /** The picture that holds the view: the closest level that can, on the grid. */
-export function hillsFor(b: Box): { frame: Frame; level: Level } {
+export function hillsFor(b: Box, levels = LEVELS): { frame: Frame; level: Level } {
   const mid: [number, number] = [(b.west + b.east) / 2, (b.north + b.south) / 2];
   let last!: { frame: Frame; level: Level };
-  for (const level of LEVELS) {
+  for (const level of levels) {
     const { halfHKm } = level;
     const halfWKm = halfHKm * WIDE;
     const origin = { lat: 0, lon: 0 };
@@ -59,11 +68,15 @@ export function coastFor({ site, halfWKm, halfHKm }: Frame, land: Land): string 
   return d;
 }
 
+/** The palette with the level's own height colours. */
+export const coloursAt = (p: Palette, { low }: Level): Palette => (low && p.low ? { ...p, heights: p.low } : p);
+const keyOf = (f: Frame, p: Palette, uncut: boolean) => groundKey(f, p) + (uncut ? 'u' : '');
+
 const memory = new Map<string, string>();
 const HILLS = 12;
 /** The hills if they are in memory. Asking makes them the newest, so a picture on a map is not the one dropped. */
-export function hillsNow(f: Frame, p: Palette) {
-  const key = groundKey(f, p);
+export function hillsNow(f: Frame, p: Palette, uncut = false) {
+  const key = keyOf(f, p, uncut);
   const url = memory.get(key);
   if (url) keepNewest(memory, key, url, HILLS);
   return url ?? null;
@@ -84,7 +97,7 @@ export interface Hills {
   whole: boolean;
 }
 
-async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land): Promise<Hills> {
+async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land, uncut: boolean): Promise<Hills> {
   const perKm = HEIGHT_PX / (2 * f.halfHKm);
   const h = HEIGHT_PX;
   const w = HEIGHT_PX * WIDE;
@@ -98,6 +111,10 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land): Promise<
   const coast = new Path2D(coastFor(f, land));
   g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
   g.fill(coast, 'evenodd');
+  if (uncut) {
+    g.lineWidth = 2 * PAST_COAST_KM;
+    g.stroke(coast);
+  }
   const isLand = g.getImageData(0, 0, w, h).data;
 
   // where each row and column falls in the tiles; tiles with no land are not asked for
@@ -163,21 +180,24 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land): Promise<
   g.resetTransform();
   g.putImageData(new ImageData(shade(heights, w, h, 1 / perKm, p), w, h), 0, 0);
   // cut to the coast here, once: a clip path would cost on every redraw of the map
-  g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
-  g.globalCompositeOperation = 'destination-in';
-  g.fill(coast, 'evenodd');
+  if (!uncut) {
+    g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
+    g.globalCompositeOperation = 'destination-in';
+    g.fill(coast, 'evenodd');
+  }
   return { url: g.canvas.toDataURL('image/png'), whole: came === wanted.size };
 }
 
-/** The frame's hills from memory, the disk, or drawn and saved. One with a tile missing is not kept, so it is tried again. */
-export async function loadHills(f: Frame, p: Palette, level: Level, land: Land): Promise<Hills> {
-  const key = groundKey(f, p);
+/** The frame's hills from memory, the disk, or drawn and saved. One with a tile missing is not kept, so it is tried again.
+ * `uncut`: past the coastline too, for a map that draws finer water over them. */
+export async function loadHills(f: Frame, p: Palette, level: Level, land: Land, uncut = false): Promise<Hills> {
+  const key = keyOf(f, p, uncut);
   const kept = memory.get(key) ?? (await api.ground(key).catch(() => null));
   if (kept) {
     keepNewest(memory, key, kept, HILLS);
     return { url: kept, whole: true };
   }
-  const drawn = await draw(f, p, level, land);
+  const drawn = await draw(f, p, level, land, uncut);
   if (drawn.url && drawn.whole) {
     keepNewest(memory, key, drawn.url, HILLS);
     api.saveGround(key, drawn.url).catch(() => {});

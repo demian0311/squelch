@@ -93,6 +93,8 @@ export interface Palette {
   light: string;
   /** the land's colour by height, rising: metres, colour, how much it covers the land's own (0..1) */
   heights: [number, string, number][];
+  /** the same for close views: it changes from the first metres, so a low coast has a gradient too */
+  low?: [number, string, number][];
   /** rain on the map (`rainColour`) */
   rain?: string;
   /** the sea floor by depth (`seaFloor`) */

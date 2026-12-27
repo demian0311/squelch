@@ -185,8 +185,9 @@
   /** close in with nothing but the world coastline, which can be a mile out */
   let rough = $derived(placed.length > 0 && halfKm <= CLOSE_HALF_KM && !pieces.some((p) => holds(p, middle)));
   let hills = $state(false);
+  let picture = $state.raw<{ url: string; x: number; y: number; w: number; h: number } | null>(null);
   let detailed = $derived(tiles.length + saved.length > 0);
-  let attrib = $derived(tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : `${hills ? 'Terrain: USGS · ' : ''}Natural Earth`);
+  let attrib = $derived((hills && (detailed || halfKm > DETAIL_HALF_KM) ? 'Terrain: USGS · ' : '') + (tiles.length ? 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' : saved.length ? '© OpenStreetMap contributors' : 'Natural Earth'));
   let creditPx = $state(0);
   let isHeadingUnder = $derived((box?.width ?? 0) / 2 < creditPx + HEADING_HALF_PX);
   // the note's own button: it saves the ports where the map lacks one
@@ -199,6 +200,14 @@
     const [x, y] = toKm({ lat, lon }, p.west, p.north);
     const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
     return `translate(${x} ${y}) scale(${(x2 - x) / p.units} ${(y2 - y) / p.units})`;
+  }
+
+  /** where the hills lie in a piece's own units */
+  function hillsIn(p: Piece, h: { x: number; y: number; w: number; h: number }) {
+    const [x, y] = toKm({ lat, lon }, p.west, p.north);
+    const [x2, y2] = toKm({ lat, lon }, p.east, p.south);
+    const [kx, ky] = [p.units / (x2 - x), p.units / (y2 - y)];
+    return { x: (h.x - x) * kx, y: (h.y - y) * ky, width: h.w * kx, height: h.h * ky };
   }
 
   // ---- names of seas, nations and islands: ships and their names have the room first ----
@@ -302,7 +311,7 @@
   {#each list as p (p.id)}<rect width={p.units} height={p.units} transform={place(p)} class="earth" />{/each}
   <!-- the shoreline lies under the water, so only its land side shows, and is cut at the box, so the box's own edge does not -->
   {#each list as p (p.id)}
-    <g transform={place(p)}><svg width={p.units} height={p.units} class="cut"><path d={p.water} class="shore" /></svg></g>
+    <g transform={place(p)}><svg width={p.units} height={p.units} class="cut">{#if picture}<image href={picture.url} {...hillsIn(p, picture)} preserveAspectRatio="none" />{/if}<path d={p.water} class="shore" /></svg></g>
   {/each}
   {#each list as p (p.id)}
     <g transform={place(p)}>
@@ -332,8 +341,8 @@
   oncontextmenu={(e) => { e.preventDefault(); if (!isTurned && !(e.target as Element).closest('.ship')) hereAt?.offer(g.kmAt(e)); }}
 >
   <g transform="rotate({-up})">
-    <!-- no hills where the harbour maps take over: they are coarse there, and piers matter more -->
-    <MapGround {lat} {lon} box={viewBox} palette={halfKm > DETAIL_HALF_KM ? palette : undefined} {rough} floor={halfKm >= FLOOR_HALF_KM} bind:hills>
+    <!-- close in, the hills lie on the harbour maps' land, whose shore is finer than this coastline -->
+    <MapGround {lat} {lon} box={viewBox} {palette} finer={halfKm <= DETAIL_HALF_KM} bind:picture {rough} floor={halfKm >= FLOOR_HALF_KM} bind:hills>
       {#if !detailed}{@render rain()}{/if}
     </MapGround>
     {@render ground(tiles)}
@@ -413,6 +422,9 @@
   }
   .cut {
     overflow: hidden;
+  }
+  image {
+    pointer-events: none;
   }
   svg.dragging {
     cursor: grabbing;

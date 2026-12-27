@@ -11,10 +11,10 @@ use std::time::{Duration, SystemTime};
 
 const URL: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 pub(crate) const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
-/// Deepest zoom we ask for; the local maps go to 9.
-pub const MAX_ZOOM: u8 = 10;
+/// Deepest zoom we ask for; the hills of a close view (`HILL_LEVELS` in `lib/ground.ts`).
+pub const MAX_ZOOM: u8 = 12;
 /// Shaded maps kept: one per theme, zoom level and cell of the grid the maps share (`lib/ground.ts`).
-pub const MAX_GROUNDS: usize = 100;
+pub const MAX_GROUNDS: usize = 300;
 /// Tiles kept, about 100 KB each. A map takes up to 60, fewer where there is sea.
 pub const MAX_TILES: usize = 1500;
 /// Anything not used for a year goes.

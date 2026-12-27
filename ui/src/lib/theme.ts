@@ -184,7 +184,7 @@ export function seaFloor(t: Theme): string[] {
 const ROCK = '#f3e3c4';
 /** What the hills are shaded with over the chart's land, and its colour by height: green at the sea, drier with height, pale
  * rock on top. It stays in the land's hue: orange over green went muddy, and a grey top looked like water. */
-export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][]; rain: string; sea: string[] } {
+export function terrainColours(t: Theme): { shadow: string; light: string; heights: [number, string, number][]; low: [number, string, number][]; rain: string; sea: string[] } {
   const { land, shore } = chartColours(t);
   const light = t.mode === 'light';
   // by night no brighter than the land at the sea, or planes and names fade over the mountains (seen over Colorado)
@@ -196,7 +196,11 @@ export function terrainColours(t: Theme): { shadow: string; light: string; heigh
   const heights: [number, string, number][] = light
     ? [[0, land, 0], [600, mix(land, t.yellow, 0.35), 0.55], [1800, mix(land, t.orange, 0.4), 0.6], [3200, mix(t.background, t.orange, 0.12), 0.8]]
     : [[0, land, 0], [500, dim(mix(land, t.yellow, 0.16)), 0.8], [1700, dim(mix(land, t.yellow, 0.34)), 0.85], [3300, dim(mix(land, ROCK, 0.62)), 0.9]];
-  return { heights, rain: rainColour(t), sea: seaFloor(t), shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
+  // close in, a coast may never reach the first of those: its colours start at 40 m and join them higher up (#136)
+  const low: [number, string, number][] = light
+    ? [[0, land, 0], [40, mix(land, t.yellow, 0.22), 0.6], [150, mix(land, t.yellow, 0.4), 0.7], [600, mix(land, t.orange, 0.35), 0.75], ...heights.slice(-2)]
+    : [[0, land, 0], [40, dim(mix(land, t.yellow, 0.2)), 0.85], [150, dim(mix(land, t.yellow, 0.35)), 0.9], [600, dim(mix(land, t.yellow, 0.5)), 0.9], ...heights.slice(-2)];
+  return { heights, low, rain: rainColour(t), sea: seaFloor(t), shadow: light ? shore : mix(land, t.darker_background, 0.75), light: light ? t.background : mix(land, shore, 0.6) };
 }
 
 /** A sea's name: the theme's blue, taken towards the text colour until it reads on the water and over the sea floor.
