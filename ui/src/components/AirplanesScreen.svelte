@@ -7,7 +7,7 @@
   import { lookOf, type Look } from '../lib/planeart';
   import { planeKinds } from '../lib/planetypes.svelte';
   import Icon from './Icon.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import * as api from '../lib/api';
   import type { Snippet } from 'svelte';
   import type { AcarsMessage, Aircraft, Airport, Flight, PlaneInfo, TrackPoint } from '../lib/api';
@@ -223,6 +223,17 @@
     track = [];
     tab = 'now';
   }
+  let map_el = $state<ReturnType<typeof AircraftMap>>();
+  /** Picked in the list, where the plane may be off the map: the map moves to hold it. */
+  function pickInList(icao: string) {
+    pickPlane(icao);
+    if (pickId) showOnMap(icao);
+  }
+  async function showOnMap(icao: string) {
+    // an earlier flight's path framed the map until now
+    await tick();
+    map_el?.show(icao);
+  }
   const height = (a: Aircraft) => (a.alt_ft === null ? '' : `${a.alt_ft.toLocaleString('en-US')} ft`);
   const fpm = (v: number) => `${Math.abs(v).toLocaleString('en-US')} ft/min`;
   const msgCount = (a: Aircraft) => messages.filter((m) => isFrom(m, a)).length;
@@ -240,6 +251,7 @@
       flight = null;
       track = [];
       tab = 'now';
+      showOnMap(p.icao);
     } else openMessage = openMessage === key ? null : key;
   }
 
@@ -361,7 +373,7 @@
     <div class="map" class:paused={!!listening}>
       <div class="mapbody">
       {#if frame}
-        <AircraftMap planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
+        <AircraftMap bind:this={map_el} planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
@@ -409,7 +421,7 @@
           {#each pickedFirst(rows, pickId) as r (r.a.icao)}
               {@const open = r.a.icao === pickId}
               {@const climb = climbOf(r.a)}
-              <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickPlane(r.a.icao)}>
+              <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickInList(r.a.icao)}>
                 <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
                 {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}

@@ -36,6 +36,21 @@ export function zoomView(v: MapView, factor: number, lim: MapLimits, at?: { x: n
   return clampView({ x: a.x + (v.x - a.x) * f, y: a.y + (v.y - a.y) * f, halfKm }, lim);
 }
 
+/** A spot counts as in view inside this share of the map: at the very edge it is hard to see. */
+export const SHOWN_SHARE = 0.85;
+/** A spot brought into view lands inside this share: its name needs room beside it. */
+export const BROUGHT_SHARE = 0.7;
+/**
+ * The view moved, and widened when that is not enough, so that `at` (km) shows; the same object when it shows already.
+ * What was in the middle stays in view, so the user sees where the spot is from there. `aspect` is width over height.
+ */
+export function viewHolding(v: MapView, at: { x: number; y: number }, aspect: number, lim: MapLimits): MapView {
+  // half-heights needed to reach the spot from the middle
+  const reach = Math.max(Math.abs(at.x - v.x) / aspect, Math.abs(at.y - v.y));
+  if (reach <= v.halfKm * SHOWN_SHARE) return v;
+  return clampView({ x: (v.x + at.x) / 2, y: (v.y + at.y) / 2, halfKm: Math.max(v.halfKm, reach / 2 / BROUGHT_SHARE) }, lim);
+}
+
 /** Distance rings to choose from, km. */
 export const RING_STEPS_KM = [1, 2, 5, 10, 20, 25, 50, 100, 200, 400];
 /** The widest ring that fits the view: `share` of its half-height at most. */

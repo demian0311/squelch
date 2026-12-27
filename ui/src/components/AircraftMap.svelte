@@ -4,7 +4,7 @@
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
   import { untrack } from 'svelte';
   import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
-  import { mapGestures, clampView, ringKm, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { mapGestures, clampView, ringKm, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { PATHS } from './Icon.svelte';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
@@ -94,6 +94,11 @@
   // a map taller than wide needs more height to hold the same width
   let view = $derived(user ?? { x: fit.x, y: fit.y, halfKm: Math.min(LIMITS.widestKm, fit.halfKm / Math.min(1, aspect)) });
   const setView = (v: MapView) => (user = v);
+  /** Bring a plane into view. A map that follows its planes holds it already, and goes on following. */
+  export function show(icao: string) {
+    const p = user && planes.find((q) => q.icao === icao);
+    if (p) setView(viewHolding(view, p, aspect, LIMITS));
+  }
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);

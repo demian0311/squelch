@@ -1,7 +1,7 @@
 <script lang="ts">
   // Ships near you: AIS ships on a map beside a list, a guess at which ship you are on, and the ships heard on earlier days.
   // Mockup 2026-12-17 (layout 1), issue "Ships near you" (#81).
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import * as api from '../lib/api';
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
@@ -53,6 +53,9 @@
   let tab = $state<'near' | 'earlier'>('near');
   let days = $state.raw<ShipDay[]>([]);
   let pickMmsi = $state<number | null>(null);
+  /** the ship pointed at, on the map or in the list: both light it */
+  let hoverId = $state<number | null>(null);
+  let map_el = $state<ReturnType<typeof ShipsMap>>();
   let list_el = $state<HTMLElement | undefined>();
 
   // names from the FCC's licences for the ships that have sent none, asked for when such a ship is new, and again
@@ -106,6 +109,14 @@
 
   function pick(mmsi: number | null) {
     pickMmsi = pickMmsi === mmsi ? null : mmsi;
+    // picked in the list, where the ship may be off the map: the map moves to hold it
+    const shown = pickMmsi;
+    if (shown !== null) tick().then(() => map_el?.show(shown));
+  }
+  function hoverOnMap(mmsi: number | null) {
+    hoverId = mmsi;
+    // its row may be out of sight; an open card being read stays where it is
+    if (mmsi !== null && pickedMmsi === null) list_el?.querySelector(`[data-mmsi="${mmsi}"]`)?.scrollIntoView({ block: 'nearest' });
   }
   function mapPick(mmsi: number) {
     pickMmsi = mmsi;
@@ -203,7 +214,7 @@
 {/snippet}
 
 {#snippet row(s: Ship, right: string, yours = false)}
-  <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} onclick={() => pick(s.mmsi)}>
+  <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
     {@render glyph(s, yours)}
     <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
     <span class="r" class:fig={!yours}>{right}</span>
@@ -262,7 +273,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap nowMs={clockMs} {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}
@@ -279,7 +290,7 @@
           {@render row(own, 'Your ship', true)}
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
         {:else if own}
-          <div class="own guess">
+          <div class="own guess" class:hl={own.mmsi === hoverId} data-mmsi={own.mmsi} role="group" onpointerenter={() => (hoverId = own!.mmsi)} onpointerleave={() => (hoverId = null)}>
             <Icon name="anchor" size={16} />
             <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}<br />{@render placed(own)}</span>
             <div class="answers">
@@ -519,6 +530,13 @@
   button.row:hover,
   .row.picked {
     background: var(--raise);
+  }
+  /* pointed at, here or on the map */
+  button.row.hl {
+    background: color-mix(in srgb, var(--fg) 8%, var(--raise));
+  }
+  .own.guess.hl {
+    background: color-mix(in srgb, var(--yellow) 26%, var(--ground));
   }
   /* the picked row and its card under it are one box */
   .row.picked {

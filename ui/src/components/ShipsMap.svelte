@@ -12,7 +12,7 @@
   import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Piece } from '../lib/harbour';
   import { cornerBox, type Taken } from '../lib/places';
   import { Shore } from '../lib/shore.svelte';
-  import { clampView, mapGestures, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { clampView, mapGestures, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
@@ -41,10 +41,13 @@
     /** MMSI of the picked ship */
     picked: number | null;
     onPick: (mmsi: number) => void;
+    /** the ship pointed at, here or in the list beside the map: both light it */
+    hoverId?: number | null;
+    onHover?: (mmsi: number | null) => void;
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, nowMs, own, site, palette, picked, onPick, onClear }: Props = $props();
+  let { ships, nowMs, own, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** a letter's width: ships send capitals, which are wide */
@@ -102,6 +105,9 @@
   // the picked ship last, so it lies over the rest
   let drawn = $derived(picked === null ? dots : [...dots].sort((a, b) => Number(a.s.mmsi === picked) - Number(b.s.mmsi === picked)));
 
+  // its ring is drawn over every ship; the ships keep their order, since one moved in the page under the pointer is left and entered again
+  let hovered = $derived(hoverId === null ? undefined : dots.find((d) => d.s.mmsi === hoverId));
+
   // ---- zoom and pan; null = the map frames its ships by itself ----
   let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
   let ownDot = $derived(own ? dots.find((d) => d.s.mmsi === own.mmsi) : undefined);
@@ -135,17 +141,12 @@
     });
   });
 
-  // a ship picked in the list comes into view
-  let pickedWas: number | null = null;
-  $effect(() => {
-    const p = picked;
-    if (p === pickedWas) return;
-    pickedWas = p;
-    untrack(() => {
-      const d = dots.find((d) => d.s.mmsi === p);
-      if (d && (Math.abs(d.x - view.x) > halfW || Math.abs(d.y - view.y) > halfKm)) user = clampView({ x: d.x, y: d.y, halfKm }, LIMITS);
-    });
-  });
+  /** Bring a ship into view. A map that frames its ships by itself goes on doing so when it holds this one. */
+  export function show(mmsi: number) {
+    const d = dots.find((d) => d.s.mmsi === mmsi);
+    if (!d || (!user && Math.abs(d.x - view.x) <= halfW && Math.abs(d.y - view.y) <= halfKm)) return;
+    user = viewHolding(view, d, aspect, LIMITS);
+  }
 
   // ---- close in: shoreline, piers and roads, from the ports downloaded in Settings, the disk or the network ----
   let viewBox = $derived.by<Box>(() => {
@@ -260,6 +261,8 @@
     const k = hullSize(s, kmPerPx);
     return (Math.max(k.wide, k.long) / 2) * (!k.true && s.mmsi === picked ? PICKED_SCALE : 1);
   }
+  /** the circle round a picked or pointed-at ship, px */
+  const markPx = (s: Ship) => Math.max(18, reach(s) + 5);
   /** A long hull is in the way of labels along its length, not as a square as wide as it is long. */
   function hullSpots(d: Dot) {
     const k = hullSize(d.s, kmPerPx);
@@ -357,7 +360,7 @@
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
-      <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:old={isOld(d.s)} class:dim={picked !== null && d.s.mmsi !== picked} />
+      <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:old={isOld(d.s)} class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId} />
     {/each}
   </g>
   {#each drawn as d (d.s.mmsi)}
@@ -371,7 +374,7 @@
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     {@const line = a && lineAhead(d, spot(a.lon, a.lat), k, grow)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
+    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked && s.mmsi !== hoverId} onpointerenter={() => onHover?.(s.mmsi)} onpointerleave={() => onHover?.(null)} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
       {#if line}<line {...line} class="ahead" />{/if}
       <g class:old={isOld(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
@@ -380,10 +383,11 @@
           {:else}<path d={p.d} fill={p.fill} />{/if}
         {/each}
       </g>
-      {#if isPicked}<circle cx={d.x} cy={d.y} r={Math.max(18, reach(s) + 5) * kmPerPx} class="mark" />{/if}
+      {#if isPicked}<circle cx={d.x} cy={d.y} r={markPx(s) * kmPerPx} class="mark" />{/if}
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{labelText(s)}</text>{/if}
     </g>
   {/each}
+  {#if hovered}<circle cx={hovered.x} cy={hovered.y} r={markPx(hovered.s) * kmPerPx} class="pointed" />{/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -539,6 +543,13 @@
     stroke-width: 1.5;
     stroke-dasharray: 3 2;
     vector-effect: non-scaling-stroke;
+  }
+  .pointed {
+    fill: none;
+    stroke: var(--fg-bright);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .picked .label {
     font-weight: 700;
