@@ -50,6 +50,10 @@
   const LABEL_PX = 11;
   const CHAR_PX = LABEL_PX * 0.56;
   const LINE_PX = LABEL_PX * 1.15;
+  /** an airport is a plane in a disc, the sign on roads and other maps (#135); the plane is in a 24-unit box, its nose up */
+  const AIRPORT_PLANE = 'M21.5 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5l-2-1.5v-5.5l8 2.5z';
+  /** its disc's radius, px */
+  const airportR = (a: { big: boolean }) => (a.big ? 8 : 6);
   /** the trail key lies over this much of the map's foot */
   const KEY_PX = 36;
   const SITE_PX = 4;
@@ -95,7 +99,7 @@
   // the attribution are in the way; with `meet` the visible top right corner is half the box out from the middle
   let inWay = $derived.by((): { id: string; x: number; y: number; text: string; r?: number; fixed?: boolean }[] => {
     const order = [...planes].sort((a, b) => Number(b.icao === selected) - Number(a.icao === selected) || Math.hypot(a.x - view.x, a.y - view.y) - Math.hypot(b.x - view.x, b.y - view.y));
-    const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: (a.big ? 6 : 4.5) + 1 }));
+    const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: airportR(a) + 1 }));
     const ringLabels = you ? rings.map((d) => ({ id: `#${d}`, x: you.x + d * 0.71 + 2 * kmPerPx, y: you.y - d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
     const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
@@ -230,11 +234,10 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="airport" class:hit={a.hit} class:busy={a.busy} class:big={a.big} class:clickable={!!onairport} onclick={(e) => { e.stopPropagation(); pick(() => onairport?.(a.id)); }}>
       <title>{a.name}{a.busy ? ': someone is talking on one of its channels' : ''}{onairport ? '. Click to hear it' : ''}</title>
-      {#if a.busy}<circle cx={a.x} cy={a.y} r={(a.big ? 11 : 9) * kmPerPx} class="blip" />{/if}
-      <!-- a ring crossed by a runway, the way aviation charts draw an airport -->
-      <g transform="translate({a.x} {a.y}) scale({(a.big ? 6 : 4.5) * kmPerPx})">
-        <circle r="1" />
-        <line x1="-0.7" y1="0.7" x2="0.7" y2="-0.7" />
+      {#if a.busy}<circle cx={a.x} cy={a.y} r={(airportR(a) + 4) * kmPerPx} class="blip" />{/if}
+      <g transform="translate({a.x} {a.y}) scale({airportR(a) * kmPerPx})">
+        <circle r="1" class="disc" />
+        <path d={AIRPORT_PLANE} transform="scale(0.0604) translate(-12 -12)" />
       </g>
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
@@ -300,49 +303,40 @@
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
-  .airport circle {
-    fill: var(--well);
-    stroke: var(--fg-dim);
-    stroke-width: 1.2;
-    vector-effect: non-scaling-stroke;
+  /* pink: near the magenta of pilots' charts, and no height, place name or state on this map has it (#135) */
+  .airport {
+    --mark: color-mix(in srgb, var(--red) 50%, var(--magenta));
   }
-  .airport line {
-    stroke: var(--fg-dim);
+  .airport.busy {
+    --mark: var(--green);
+  }
+  .airport.hit {
+    --mark: var(--yellow);
+  }
+  .airport .disc {
+    fill: var(--mark);
+    stroke: var(--well);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
+  .airport path {
+    fill: var(--well);
+  }
   .airport text {
-    fill: var(--fg-dim);
+    fill: var(--mark);
+    font-weight: 600;
     paint-order: stroke;
     stroke: var(--well);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  .airport.big circle,
-  .airport.big line {
-    stroke: var(--fg-bright);
-  }
-  .airport.big text {
-    fill: var(--fg-bright);
-  }
   /* someone is on one of its channels in the capture: a steady ring, no animation (CLAUDE.md, page cost) */
-  .airport.busy circle.blip {
+  .airport .blip {
     fill: none;
     stroke: var(--green);
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
-  }
-  .airport.busy text {
-    fill: var(--green);
-  }
-  .airport.hit circle,
-  .airport.hit line {
-    stroke: var(--yellow);
-  }
-  .airport.hit text {
-    fill: var(--yellow);
-    font-weight: 600;
   }
   .pin {
     fill: var(--orange);
