@@ -242,7 +242,7 @@
   <!-- under every plane; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
-      <g transform="translate({x} {y})" class:stale={p.stale} class:dim={selected && p.icao !== selected}>
+      <g transform="translate({x} {y})" class:dim={selected && p.icao !== selected}>
         {#if p.heading !== null}
           <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * PLANE_SHADOW * kmPerPx})" />
         {:else}
@@ -254,7 +254,7 @@
   {#each drawn as p (p.icao)}
     {@const l = labels.get(p.icao)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g transform="translate({p.x} {p.y})" class="plane" class:stale={p.stale} class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
+    <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
       <!-- only for a plane whose name found no room on the map -->
       {#if !l}<title>{p.name}</title>{/if}
       {#if p.heading !== null && p.look}
@@ -449,9 +449,6 @@
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
-  }
-  .stale:not(.picked):not(.dim) {
-    opacity: 0.45;
   }
   .attrib {
     position: absolute;

@@ -36,7 +36,7 @@
   - The card's play/record are the top bar's.
   - While watching, the one `Waterfall` sits under the list in the side panel (`.sidewf`, never under about two rows; the list scrolls), its view follows the capture (`status.center_hz`, so it clears at each turn: row centres are 16-bit bin offsets), the big digits show that centre and the sub-line says which turn it is;
   - rows sort by the minute of their last position, then distance (`aircraftRows(.., true)`).
-  - Listen turns the turns off and freezes the list; no waterfall is drawn. There is no strip over the map: the card says what plays and has Stop. Only the planes and their lines fade; the map key says "Planes as of 10:27 AM". The card stays open after Stop.
+  - Listen turns the turns off and freezes the list; no waterfall is drawn. There is no strip over the map: the card says what plays and has Stop. Only the planes' lines fade (the planes did too until 2026-12-26); the map key says "Planes as of 10:27 AM". The card stays open after Stop.
   - `listenTo` keeps the view within the capture: a wider remembered view won over the channel in `captureCenter`, and an approach at the band's edge was silent (found and fixed 2026-12-25, simulator).
   - Seen 2026-12-25 through `squelch serve` with the simulator in headless Chromium, planes and a carrier put in by the script, light and dark: Denver's card, a lit row, one channel picked, Stop, a plane's card.
   - Seen 2026-12-25 on the real dongle in the macOS window, at sea: live planes with trails, 121.5 played from "Every airfield", the planes faded with "Planes as of", Stop. No airport was in range, so an airport's own card is not seen there.
@@ -57,6 +57,7 @@
   - Planes have a shadow from the sun (`lib/shadow.ts`, #125, notes in `ships.md`): its distance grows with the square root of the altitude (`planeShadowPx`), because the real one is miles away; it is drawn `PLANE_SHADOW` of the plane's size.
   - Owner, 2026-12-25, on the running app: the shadows had holes and crowded the map. Holes: the left wing ran the other way round from the body, so `outlineOf` cancelled where they met; every shape in `aboveOf` runs clockwise now (tested). Crowding: about half as dark, smaller and nearer.
   - No shadow on the ground or with no altitude.
+  - A plane with an old position is not faded (owner, 2026-12-26). Its trail still fades, and stops growing after `STALE_POS_S`.
   - A plane has a tooltip only when its name found no room on the map: it repeated the label (owner, 2026-12-26).
   - The height is over the land under the plane (2026-12-25): `lib/landheight.ts` reads the hills' elevation tiles at `ZOOM`, one at a time. Until a tile is here, or offline without it, the height is over the sea.
   - Seen 2026-12-25 on a test page with real tiles: at 6,500 ft over Denver the shadow touches the plane, over Miami it lies apart.

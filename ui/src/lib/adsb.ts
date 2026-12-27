@@ -6,7 +6,7 @@ import type { MapView } from './mapview';
 import { kmBetween } from './repeaters';
 import { toKm, type Site } from './terrain';
 
-/** A position older than this is drawn faded: the aircraft has moved on since. */
+/** A position older than this adds nothing to a trail: the aircraft has moved on since. */
 export const STALE_POS_S = 30;
 /** Map half-heights to choose from, km: the smallest that holds every aircraft. */
 export const MAP_STEPS_KM = [50, 100, 150, 200, 300, 400, 600, 800];
@@ -76,7 +76,6 @@ export interface MapPlane {
   x: number;
   y: number;
   heading: number | null;
-  stale: boolean;
   /** Emergency, advisory or transponder alert. */
   alarm: boolean;
   alt_ft?: number | null;
@@ -130,7 +129,7 @@ export function mapFrame(list: Aircraft[], extra: TrackPoint[] = [], was: Site |
   const view = { x: Math.round((x0 + x1) / 2 / grid) * grid || 0, y: Math.round((y0 + y1) / 2 / grid) * grid || 0, halfKm };
   const planes = placed.map((a) => {
     const [x, y] = toKm(centre, a.lon, a.lat);
-    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, stale: (a.pos_age_s ?? Infinity) > STALE_POS_S, alarm: isAlarm(a), alt_ft: a.alt_ft, ground: a.on_ground === true };
+    return { icao: a.icao, name: aircraftName(a), x, y, heading: a.heading_deg, alarm: isAlarm(a), alt_ft: a.alt_ft, ground: a.on_ground === true };
   });
   return { centre, view, planes };
 }

@@ -83,7 +83,6 @@ describe('aircraft map', () => {
     expect(f.centre).toEqual({ lat: 40, lon: -105 });
     expect(f.view).toEqual({ x: 0, y: 0, halfKm: 150 });
     expect(f.planes[0].x).toBeCloseTo(-f.planes[1].x, 5);
-    expect(f.planes[0].stale).toBe(true);
     expect(mapFrame([plane('B')])).toBeNull();
   });
   it('keeps its zero point while the planes stay near it, and the view follows them', () => {
