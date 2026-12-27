@@ -140,6 +140,7 @@
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
 - `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
 - The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
+- The line ahead starts where it leaves the hull (`hullEnd`), not at the ship's middle: an old position's hull is see-through and showed it (owner, 2026-12-26). Seen that day in the simulator through `squelch serve` in headless Chromium, light and dark; not in the app window.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
 ## Names on the map (2026-12-24, issue "Ships map: name the seas, nations and islands" (#110))

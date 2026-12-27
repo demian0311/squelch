@@ -18,7 +18,7 @@
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
   import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, placeAge, shipFamily, shipName, shipUp, turned } from '../lib/ships';
-  import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
+  import { hullEnd, lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
@@ -282,6 +282,15 @@
     });
   });
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
+  /** Half the dark edge drawn round a hull (`.hull`'s stroke), px. */
+  const HULL_EDGE_PX = 2.5;
+  /** The line ahead from where it leaves the hull: an old ship is see-through and would show it. Null when it ends inside. */
+  function lineAhead(d: Dot, to: { x: number; y: number }, k: { long: number; wide: number }, grow: number) {
+    const [x, y] = [to.x - d.x, to.y - d.y];
+    const off = (Math.atan2(x, -y) * 180) / Math.PI - (facing(d.s) - up);
+    const from = (hullEnd(artOf(shipFamily(d.s.ship_type), d.s.length_m), k, off) * grow + HULL_EDGE_PX * kmPerPx) / Math.hypot(x, y);
+    return from < 1 ? { x1: d.x + x * from, y1: d.y + y * from, x2: to.x, y2: to.y } : null;
+  }
 </script>
 
 {#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} close={rainClose} />{/snippet}
@@ -358,12 +367,12 @@
     {@const isOwn = s.mmsi === own?.mmsi}
     {@const l = labels.get(String(s.mmsi))}
     {@const a = ahead(s, aheadMinutes(halfKm))}
-    {@const to = a && spot(a.lon, a.lat)}
     {@const k = hullSize(s, kmPerPx)}
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
+    {@const line = a && lineAhead(d, spot(a.lon, a.lat), k, grow)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
-      {#if to}<line x1={d.x} y1={d.y} x2={to.x} y2={to.y} class="ahead" />{/if}
+      {#if line}<line {...line} class="ahead" />{/if}
       <g class:old={isOld(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
           {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lightAt, outline, planeShadowPx, shipShadow } from './shadow';
+import { hullEnd, lightAt, outline, planeShadowPx, shipShadow } from './shadow';
 import { DECK } from './shipart';
 import type { Family } from './ships';
 
@@ -139,5 +139,27 @@ describe('shipShadow', () => {
   it('shows past the edge of the smallest ship', () => {
     const b = box(shipShadow('unknown', { long: 23, wide: 7 }, 0, { ...noon, bearing: 0 }));
     expect(-11.5 - b.n).toBeGreaterThan(3);
+  });
+});
+
+describe('hullEnd', () => {
+  const size = { long: 200, wide: 56 };
+  it('is the bow ahead, the stern behind and the side abeam', () => {
+    expect(hullEnd('passenger', size, 0)).toBeCloseTo(100, 3);
+    expect(hullEnd('passenger', size, 180)).toBeCloseTo(100, 3);
+    expect(hullEnd('passenger', size, 90)).toBeCloseTo(27, 3);
+    expect(hullEnd('passenger', size, -90)).toBeCloseTo(27, 3);
+  });
+  it('is short of the bow for a ship that crabs', () => {
+    const end = hullEnd('passenger', size, 10);
+    expect(end).toBeLessThan(100);
+    expect(end).toBeGreaterThan(80);
+  });
+  it('passes both bows of a ferry', () => {
+    expect(hullEnd('fast', size, 0)).toBeCloseTo(60, 3);
+    expect(hullEnd('fast', size, 10)).toBeGreaterThan(80);
+  });
+  it('is somewhere on every hull, whichever way', () => {
+    for (const f of Object.keys(DECK) as Family[]) for (let off = 0; off < 360; off += 7) expect(hullEnd(f, size, off), `${f} ${off}`).toBeGreaterThan(20);
   });
 });

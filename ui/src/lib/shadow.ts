@@ -166,3 +166,19 @@ export function shipShadow(art: Family, size: { long: number; wide: number }, fa
     })
     .join('');
 }
+
+const EDGE = Object.fromEntries(Object.entries(DECK).map(([f, layers]) => [f, outline(layers[0].d)])) as Record<Family, Point[]>;
+/** How far from a ship's middle its hull ends, px, `off` degrees clockwise of its bow. The last edge that way: between a ferry's two bows is still the ferry. */
+export function hullEnd(art: Family, size: { long: number; wide: number }, off: number): number {
+  const [dx, dy] = [Math.sin(off * RAD), -Math.cos(off * RAD)];
+  const pts = EDGE[art].map(([x, y]): Point => [(x * size.wide) / DECK_WIDE, (y * size.long) / DECK_LONG]);
+  // each point as how far along the way out and how far to its side: an edge that changes side is crossed
+  const turned = pts.map(([x, y]) => ({ out: x * dx + y * dy, side: x * dy - y * dx }));
+  let end = 0;
+  turned.forEach((a, i) => {
+    const b = turned[(i + 1) % turned.length];
+    if (a.side > 0 === b.side > 0) return;
+    end = Math.max(end, a.out + ((b.out - a.out) * a.side) / (a.side - b.side));
+  });
+  return end;
+}
