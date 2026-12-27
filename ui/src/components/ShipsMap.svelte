@@ -440,10 +440,11 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  /* the thin stroke hides the hairline where two boxes of water meet */
+  /* not evenodd: a bay's shape can lie over the ocean's, and the two would cancel to land (#137). Holes run the other way
+     round. The thin stroke hides the hairline where two boxes of water meet */
   .water {
     fill: var(--map-water);
-    fill-rule: evenodd;
+    fill-rule: nonzero;
     stroke: var(--map-water);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;

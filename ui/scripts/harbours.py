@@ -21,6 +21,7 @@ import urllib.request
 
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
+from shapely.geometry.polygon import orient
 from shapely.ops import linemerge, polygonize, unary_union
 
 API = "https://overpass-api.de/api/interpreter"
@@ -220,9 +221,10 @@ def build(raw, slug):
             last = p
         return out.replace(" -", "-").rstrip() + "z"
 
+    # holes run the other way round: the map fills water by that
     def area(g):
         polys = [p for p in getattr(g, "geoms", [g]) if isinstance(p, Polygon) and p.area >= MIN_AREA]
-        return "".join(ring(r) for p in polys for r in [p.exterior, *[i for i in p.interiors if Polygon(i).area >= MIN_AREA]])
+        return "".join(ring(r) for p in map(orient, polys) for r in [p.exterior, *[i for i in p.interiors if Polygon(i).area >= MIN_AREA]])
 
     def lines(gs):
         m = unary_union([g for g in gs if not g.is_empty])
