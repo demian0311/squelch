@@ -57,6 +57,7 @@
   - Planes have a shadow from the sun (`lib/shadow.ts`, #125, notes in `ships.md`): its distance grows with the square root of the altitude (`planeShadowPx`), because the real one is miles away; it is drawn `PLANE_SHADOW` of the plane's size.
   - Owner, 2026-12-25, on the running app: the shadows had holes and crowded the map. Holes: the left wing ran the other way round from the body, so `outlineOf` cancelled where they met; every shape in `aboveOf` runs clockwise now (tested). Crowding: about half as dark, smaller and nearer.
   - No shadow on the ground or with no altitude.
+  - A plane has a tooltip only when its name found no room on the map: it repeated the label (owner, 2026-12-26).
   - The height is over the land under the plane (2026-12-25): `lib/landheight.ts` reads the hills' elevation tiles at `ZOOM`, one at a time. Until a tile is here, or offline without it, the height is over the sea.
   - Seen 2026-12-25 on a test page with real tiles: at 6,500 ft over Denver the shadow touches the plane, over Miami it lies apart.
   - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
