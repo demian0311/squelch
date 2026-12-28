@@ -20,6 +20,8 @@
   import Ft8Screen from './components/Ft8Screen.svelte';
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
+  import AprsScreen from './components/AprsScreen.svelte';
+  import { APRS_CENTRE_HZ, APRS_HZ, NO_STATIONS, aprsSay } from './lib/aprs';
   import { EXACT_KM, heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
   import { ANSWER_MS, comingBy, mineKept, noticeOf, noticeWord, shipName, type Coming, mineStands, withMine, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
@@ -282,7 +284,7 @@
     const fitsAcars = [vs, ve, tuned].every((f) => Math.abs(f - ACARS_CENTRE_HZ) <= half);
     // a control-channel scan owns the dongle until a hand tune (the engine's tuned frequency still matches)
     const scanning = !!p25?.scan && status !== null && Math.abs(status.tuned_hz - tuned) < 1;
-    center = repScreen && repCentre !== null ? repCentre : scanning ? status!.center_hz : band?.decoder === 'acars' && fitsAcars ? ACARS_CENTRE_HZ : metersScreen ? METERS_CENTRE_HZ : shipsScreen ? SHIPS_CENTRE_HZ : captureCenter(center, vs, ve, tuned, half, DC_OFFSET);
+    center = repScreen && repCentre !== null ? repCentre : scanning ? status!.center_hz : band?.decoder === 'acars' && fitsAcars ? ACARS_CENTRE_HZ : metersScreen ? METERS_CENTRE_HZ : shipsScreen ? SHIPS_CENTRE_HZ : aprsScreen ? APRS_CENTRE_HZ : captureCenter(center, vs, ve, tuned, half, DC_OFFSET);
     send();
   }
 
@@ -777,7 +779,7 @@
   // Every band has the same views under its name in the top bar: its own screen when it has one (Map, Towers, Repeaters,
   // FT8 map), Radio (the waterfall and its panel) and About (the guide). The view is the user's: it is remembered per
   // band and nothing switches it by itself. Esc goes from Radio back to the band's own screen.
-  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'meters' | 'ships' | 'ft8' | 'radio';
+  type BandView = 'air' | 'ems' | 'rep' | 'fm' | 'am' | 'meters' | 'ships' | 'aprs' | 'ft8' | 'radio';
   const VIEW_TAB: Record<BandView, { name: string; icon: string; tip: string }> = {
     air: { name: 'Map', icon: 'map', tip: 'Planes overhead on a map, their messages, and the channels pilots talk on' },
     ems: { name: 'Towers', icon: 'tower', tip: 'The receiver finds the trunked system, reads it and follows calls' },
@@ -786,6 +788,7 @@
     am: { name: 'Map', icon: 'map', tip: 'Every AM station near you on a map, and the far ones that come in after dark' },
     meters: { name: 'Meters', icon: 'gauge', tip: 'Gas, water and power meters near you: their numbers and readings' },
     ships: { name: 'Ships', icon: 'ship', tip: 'Ships around you on a map, from what they send about themselves (AIS)' },
+    aprs: { name: 'APRS map', icon: 'pin', tip: 'Hams near you who send where they are (APRS): cars, walkers, balloons and weather stations' },
     ft8: { name: 'FT8 map', icon: 'map', tip: 'Hams around the world sending FT8, on a globe; tunes the FT8 frequency' },
     radio: { name: 'Radio', icon: 'waterfall', tip: 'The waterfall: every signal in the band, click one to listen' },
   };
@@ -802,6 +805,7 @@
     if (band?.id === 'am') out.push('am');
     if (band?.id === 'ism915') out.push('meters');
     if (band?.id === 'marine') out.push('ships');
+    if (band?.id === '2m') out.push('aprs');
     if (ft8DialList.length) out.push('ft8');
     out.push('radio');
     return out;
@@ -817,7 +821,7 @@
   let view = $derived<BandView>(viewReady(wantView) ? wantView : 'radio');
   let seeRadio = $derived(view === 'radio');
   /** The band's own screen, where Esc goes back to from Radio. */
-  let homeView = $derived<BandView>(bandViews.find((v) => v !== 'radio' && v !== 'ft8' && viewReady(v)) ?? 'radio');
+  let homeView = $derived<BandView>(bandViews.find((v) => v !== 'radio' && v !== 'ft8' && v !== 'aprs' && viewReady(v)) ?? 'radio');
   function rememberView(v: BandView) {
     viewBy = { ...viewBy, [viewKey]: v };
     store.setState('view', viewBy);
@@ -1328,6 +1332,33 @@
       recenter();
     });
   });
+  // Ham stations (APRS) are decoded on 2 m, but not on the Repeaters screen, which hops the dongle elsewhere. The list
+  // changes when a packet came or a station was forgotten, not with every status.
+  let aprsScreen = $derived(view === 'aprs');
+  let aprsOn = $derived(band?.id === '2m' && (aprsScreen || seeRadio));
+  let aprsHeard = $derived(status?.aprs?.heard ?? 0);
+  let aprsCount = $derived(status?.aprs?.stations.length ?? 0);
+  let aprsListening = $derived(status?.aprs?.listening ?? true);
+  let aprsList = $derived.by(() => {
+    aprsHeard;
+    aprsCount;
+    return untrack(() => status?.aprs?.stations) ?? NO_STATIONS;
+  });
+  $effect(() => {
+    api.setAprs(aprsOn);
+  });
+  $effect(() => {
+    if (aprsScreen) untrack(() => {
+      tuned = APRS_HZ;
+      // the Repeaters or FT8 screen may have left DMR or USB
+      if (mode !== 'nfm') {
+        mode = 'nfm';
+        api.setMode(mode);
+      }
+      [vs, ve] = [APRS_CENTRE_HZ - maxSpan / 2, APRS_CENTRE_HZ + maxSpan / 2];
+      recenter();
+    });
+  });
   $effect(() => {
     if (metersScreen) untrack(() => {
       tuned = METERS_CENTRE_HZ;
@@ -1586,7 +1617,7 @@
     return same ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   }
   // What is going on, beside the screen's name and never repeating it: with nothing to name, the state line is the headline.
-  let nowName = $derived(playTitle ?? airListen?.name ?? (airWatching || emsScreen || metersScreen || shipsScreen ? null : repScreen ? repPlayingRow?.p.call : ((rds && rdsName(rds)) || (listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (cw?.text ? 'Morse' : null)))));
+  let nowName = $derived(playTitle ?? airListen?.name ?? (airWatching || emsScreen || metersScreen || shipsScreen || aprsScreen ? null : repScreen ? repPlayingRow?.p.call : ((rds && rdsName(rds)) || (listeningMark?.name ?? (mode === 'wfm' ? stationName(tuned) : undefined) ?? amNameAt(tuned) ?? (listening?.byFreq ? null : listening?.title) ?? tunedChannel?.name ?? (cw?.text ? 'Morse' : null)))));
   let muted = $derived(playing && status?.squelch_open === false);
   let metersLine = $derived(metersSay(meters, nowS * 1000));
   let nowSub = $derived(
@@ -1598,6 +1629,7 @@
     repScreen ? repSub :
     metersScreen ? metersLine :
     shipsScreen ? shipsLine :
+    aprsScreen ? aprsSay(aprsCount, aprsListening) :
     dmr ? dmrSummary(dmr) :
     airListen ? hearingSay(airHearing, nowS * 1000) :
     cw?.text ? cwTail(cw.text) :
@@ -1616,6 +1648,7 @@
     repScreen ? (repPlayingRow ? 'speaker' : 'tower') :
     metersScreen ? 'gauge' :
     shipsScreen ? 'ship' :
+    aprsScreen ? 'pin' :
     dmr ? 'users' :
     airListen ? 'headphones' :
     cw?.text ? 'zap' :
@@ -1866,7 +1899,7 @@
     else pickBand(marine);
     rememberView('ships');
   }
-  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen || shipsScreen) && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen);
+  let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen || shipsScreen || aprsScreen) && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen);
   // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
   // (above the dial) at the narrowest view, the whole capture for meters (they hop all over it), else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
   const MINI_SPAN_HZ = 200_000;
@@ -3078,6 +3111,9 @@
       {/if}
       {#if metersScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
+      {/if}
+      {#if aprsScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
+        <AprsScreen stations={aprsList} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsSeen}
         <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />

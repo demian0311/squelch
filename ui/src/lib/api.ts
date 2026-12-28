@@ -142,6 +142,8 @@ export interface Status {
   /** Utility meters, while the 915 MHz band is selected. */
   meters: Meters | null;
   ships: Ships | null;
+  /** Ham stations, while 2 m is open. */
+  aprs: Aprs | null;
   /** FT8 messages, while USB sits on a band's FT8 frequency. */
   ft8: Ft8 | null;
   cw: Cw | null;
@@ -438,6 +440,50 @@ export interface ShipDay {
   ships: ShipSeen[];
 }
 
+export interface AprsWeather {
+  wind_deg: number | null;
+  wind_mph: number | null;
+  gust_mph: number | null;
+  temp_f: number | null;
+  /** Rain in the last hour, inches. */
+  rain_in: number | null;
+  humidity: number | null;
+  pressure_mb: number | null;
+}
+
+export interface AprsStation {
+  /** Its callsign, or the object's own name. */
+  name: string;
+  /** Who sent it, when it is an object. */
+  by: string | null;
+  /** Symbol table and code, two characters. */
+  symbol: string | null;
+  lat: number | null;
+  lon: number | null;
+  course: number | null;
+  speed_kn: number | null;
+  alt_ft: number | null;
+  weather: AprsWeather | null;
+  comment: string;
+  status: string | null;
+  /** The last message it sent another station: to whom, and the text. */
+  message: [string, string] | null;
+  /** The relays the last packet came through; '' is one that gave no name. Empty: heard straight from the station. */
+  via: string[];
+  heard: number;
+  at_ms: number;
+  pos_ms: number;
+  power_db: number;
+}
+
+export interface Aprs {
+  /** The channel is in the capture. */
+  listening: boolean;
+  stations: AprsStation[];
+  /** Packets since decoding started. */
+  heard: number;
+}
+
 export interface Ft8 {
   /** Messages of the last few slots, oldest slot first; the panel keeps its own list. */
   messages: Ft8Message[];
@@ -712,6 +758,8 @@ export const setFt8 = (dials: Ft8Dial[]) => invoke('set_ft8', { dials });
 /** Read gas, water and power meters anywhere in the capture. */
 export const setMeters = (on: boolean) => invoke('set_meters', { on });
 export const setShips = (on: boolean) => invoke('set_ships', { on });
+/** Decode ham stations (APRS) on 144.390 MHz. */
+export const setAprs = (on: boolean) => invoke('set_aprs', { on });
 export const setShipsTape = (on: boolean) => invoke('set_ships_tape', { on });
 export const shipsHeard = (days: number) => invoke<ShipDay[]>('ships_heard', { days });
 export const setAcars = (on: boolean) => invoke('set_acars', { on });

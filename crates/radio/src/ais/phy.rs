@@ -41,8 +41,9 @@ pub struct Frame {
     pub power_db: f32,
 }
 
-#[derive(Default)]
-struct Hdlc {
+/// HDLC framing out of NRZI levels. APRS uses it too (`aprs::phy`).
+pub(crate) struct Hdlc {
+    max_bits: usize,
     level: bool,
     ones: u32,
     bits: Vec<bool>,
@@ -50,8 +51,12 @@ struct Hdlc {
 }
 
 impl Hdlc {
+    pub(crate) fn new(max_bits: usize) -> Self {
+        Hdlc { max_bits, level: false, ones: 0, bits: Vec::new(), open: false }
+    }
+
     /// One NRZI level; a frame that ends here and passes its CRC is returned.
-    fn push(&mut self, level: bool) -> Option<Vec<u8>> {
+    pub(crate) fn push(&mut self, level: bool) -> Option<Vec<u8>> {
         let bit = level == self.level;
         self.level = level;
         if bit {
@@ -82,7 +87,7 @@ impl Hdlc {
         }
         if self.open {
             self.bits.push(false);
-            if self.bits.len() > MAX_BITS {
+            if self.bits.len() > self.max_bits {
                 self.open = false;
                 self.bits.clear();
             }
@@ -186,7 +191,7 @@ impl Channel {
             on: false,
             power: 0.0,
             phase: 0,
-            framers: (0..SPS).map(|_| Hdlc::default()).collect(),
+            framers: (0..SPS).map(|_| Hdlc::new(MAX_BITS)).collect(),
             t: 0,
             recent: Vec::new(),
             ifb: Vec::new(),

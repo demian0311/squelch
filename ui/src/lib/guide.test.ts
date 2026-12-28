@@ -67,7 +67,7 @@ describe('the guides', () => {
   });
   it('ties sections only to views that exist', () => {
     const tags = Object.entries(GUIDES).flatMap(([id, md]) => [...md.matchAll(/^## .*\{(.*)\}\s*$/gm)].map((m) => `${id}:${m[1]}`));
-    const allowed: Record<string, string[]> = { air: ['air'], ems: ['ems'], '6m': ['rep', 'ft8'], '2m': ['rep', 'ft8'], '125': ['rep'], '70cm': ['rep'], fm: ['fm'], am: ['am'], ism915: ['meters'], marine: ['ships'], '10m': ['ft8'], hf: ['ft8'] };
+    const allowed: Record<string, string[]> = { air: ['air'], ems: ['ems'], '6m': ['rep', 'ft8'], '2m': ['rep', 'aprs', 'ft8'], '125': ['rep'], '70cm': ['rep'], fm: ['fm'], am: ['am'], ism915: ['meters'], marine: ['ships'], '10m': ['ft8'], hf: ['ft8'] };
     expect([...new Set(tags)].sort()).toEqual(Object.entries(allowed).flatMap(([id, v]) => v.map((x) => `${id}:${x}`)).sort());
   });
   it('the ship marks are the map\'s and the list\'s own drawings and words', () => {

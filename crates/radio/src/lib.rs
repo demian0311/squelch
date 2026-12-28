@@ -1,5 +1,6 @@
 pub mod acars;
 pub mod ais;
+pub mod aprs;
 pub mod aircast;
 pub mod adsb;
 pub mod airlog;

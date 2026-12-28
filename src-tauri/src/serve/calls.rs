@@ -102,6 +102,7 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "set_acars" => want(Want::Acars, Command::SetAcars(get(a, "on")?)),
         "set_meters" => want(Want::Meters, Command::SetMeters(get(a, "on")?)),
         "set_ships" => want(Want::Ships, Command::SetShips(get(a, "on")?)),
+        "set_aprs" => want(Want::Aprs, Command::SetAprs(get(a, "on")?)),
         "set_adsb" => want(Want::Adsb, Command::SetAdsb(get(a, "on")?)),
         "set_cw" => want(Want::Cw, Command::SetCw(get(a, "on")?)),
         "set_ft8" => want(Want::Ft8, Command::Ft8Dials(get(a, "dials")?)),
