@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aboveOf, kindOf, KINDS, LIVERIES, lookOf, outlineOf, sideOf } from './planeart';
+import { aboveOf, kindOf, KINDS, lookOf, outlineOf, sideOf } from './planeart';
+import { DRAWN_CODES, hasLivery, liveryOf } from './liveries';
+import logoColours from './logocolours.json';
 
 describe('kindOf', () => {
   it('knows every type in the owner\'s log of 2026-12, whatever size the plane sends', () => {
@@ -45,7 +47,7 @@ describe('lookOf', () => {
 
 describe('the drawings', () => {
   it('has both views of every kind in every livery', () => {
-    for (const kind of KINDS) for (const airline of ['', ...Object.keys(LIVERIES)]) for (const l of [...sideOf({ kind, airline }), ...aboveOf({ kind, airline })]) {
+    for (const kind of KINDS) for (const airline of ['', ...DRAWN_CODES]) for (const l of [...sideOf({ kind, airline }), ...aboveOf({ kind, airline })]) {
       expect(l.d, `${kind} ${airline}`).toMatch(/^M[^N]*$/);
       expect(l.fill, `${kind} ${airline}`).toMatch(/^#/);
     }
@@ -78,6 +80,26 @@ describe('aboveOf', () => {
       return pts.reduce((a, [px, py], i) => a + px * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * py, 0);
     });
   it('runs every shape the same way round, so none cuts a hole in the outline', () => {
-    for (const kind of KINDS) for (const a of turns(outlineOf({ kind, airline: '' }))) expect(a, kind).toBeGreaterThan(0);
+    for (const kind of KINDS) for (const airline of ['', ...DRAWN_CODES]) for (const a of turns(outlineOf({ kind, airline }))) expect(a, `${kind} ${airline}`).toBeGreaterThan(0);
+  });
+});
+
+describe('liveries', () => {
+  it('gives an airline that flies for one other the other\'s paint', () => {
+    expect(liveryOf('ENY')).toBe(liveryOf('AAL'));
+    expect(liveryOf('EJU')).toBe(liveryOf('EZY'));
+  });
+  it('takes a logo\'s colours for an airline not drawn by hand, and never for one that is', () => {
+    const codes = Object.entries(logoColours as Record<string, string[]>);
+    expect(codes.length).toBeGreaterThan(100);
+    for (const [code, colours] of codes) {
+      expect(DRAWN_CODES, code).not.toContain(code);
+      expect(colours.every((c) => /^#[0-9a-f]{6}$/.test(c)), code).toBe(true);
+      expect(liveryOf(code)?.tail, code).toContain(colours[0]);
+    }
+  });
+  it('knows nothing of a code nobody has', () => {
+    expect(hasLivery('ZZZ')).toBe(false);
+    expect(liveryOf('ZZZ')).toBeNull();
   });
 });

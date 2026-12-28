@@ -817,6 +817,14 @@ export interface PlaneInfo {
   photo: string | null;
 }
 export const planeInfo = (icao: string) => invoke<PlaneInfo | null>('plane_info', { icao });
+/** A free photo of one aircraft; its author and licence must be shown with it. */
+export interface PlanePhoto {
+  photo: string;
+  by: string;
+  licence: string;
+  page: string;
+}
+export const planePhoto = (registration: string) => invoke<PlanePhoto | null>('plane_photo', { registration });
 /** The airports a flight (CFG144) usually calls at, in the order flown; empty when not known. */
 export const usualRoute = (callsign: string) => invoke<string[]>('usual_route', { callsign });
 /** The types of these aircraft (B738) by address, from the list downloaded in Settings; one it does not have is left out. */

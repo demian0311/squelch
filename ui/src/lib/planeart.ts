@@ -1,6 +1,11 @@
 // What each kind of plane looks like, in its airline's colours: from the side for the list, from above for the map.
 // Issue "Airplanes: draw each kind of plane, in its airline's colours" (#109), mockup https://claude.ai/artifact/SF5TiySzpQNnGKYe7Yrynz, option 1.
+import { hasLivery, liveryOf, NOTHING, PLAIN, type Livery } from './liveries';
 import type { Layer } from './shipart';
+
+const DARK = '#2a3542';
+const GREY = '#98a4b0';
+const WING = '#aab5c0';
 
 export const KINDS = ['wide', 'narrow', 'regional', 'business', 'turboprop', 'high', 'low', 'heli', 'unknown'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -9,53 +14,6 @@ export const KIND_WORD: Record<Kind, string> = {
   high: 'Light, high wing', low: 'Light, low wing', heli: 'Helicopter', unknown: 'Not known yet',
 };
 
-/** Colours only, never a logo. `tail`: from the top of the fin down. */
-export interface Livery {
-  body: string;
-  belly?: string;
-  /** the fuselage under the fin */
-  rear?: string;
-  tail: string[];
-  engine?: string;
-  /** a freighter has no windows */
-  cargo?: boolean;
-}
-
-const WHITE = '#f4f7fa';
-const DARK = '#2a3542';
-const GREY = '#98a4b0';
-const WING = '#aab5c0';
-/** No airline, or one whose colours are not here. */
-export const PLAIN: Livery = { body: '#c3ccd5', tail: ['#8a96a3'] };
-const NOTHING: Livery = { body: '#76828f', tail: ['#5f6b78'], engine: '#5f6b78' };
-/** Flies for several airlines in their colours, and the callsign does not say whose. */
-const FOR_OTHERS: Livery = { body: WHITE, tail: ['#7f95ab'], engine: '#aeb8c2' };
-
-// Set beside photos of each airline's planes, 2026-12-24. Special paint, such as Frontier's animals, is not drawn.
-const AMERICAN: Livery = { body: '#d3d9df', tail: ['#2a62b0', WHITE, '#cf2e3c', WHITE, '#2a62b0'], engine: '#aeb8c2' };
-const DELTA: Livery = { body: WHITE, belly: '#24406f', tail: ['#c8203a', '#24406f', '#c8203a'], engine: '#24406f' };
-const ALASKA: Livery = { body: WHITE, rear: '#1f5c7f', tail: ['#1b4468', '#3f8fa8', '#1b4468'], engine: '#1b4468' };
-export const LIVERIES: Record<string, Livery> = {
-  UAL: { body: WHITE, belly: '#b9c3ce', tail: ['#1d4fb8', '#3f86e0', '#1d4fb8'], engine: '#1d4fb8' },
-  SWA: { body: '#3557c8', belly: '#d5382f', tail: ['#f5b52e', '#d5382f', '#3557c8'], engine: '#3557c8' },
-  DAL: DELTA,
-  AAL: AMERICAN,
-  ASA: ALASKA,
-  FFT: { body: WHITE, tail: ['#0b7a4b', '#43ad62'], engine: '#0b7a4b' },
-  JBU: { body: WHITE, belly: '#1c3f7c', tail: ['#2f7fd0', '#7cc0ee', '#2f7fd0'], engine: '#1c3f7c' },
-  NKS: { body: '#f3d21c', tail: ['#f3d21c', '#3a3a3a', '#f3d21c'], engine: '#f3d21c' },
-  AAY: { body: WHITE, rear: '#1f6fc4', tail: ['#1f6fc4', '#f7b52c', '#f08a24'], engine: '#1f6fc4' },
-  HAL: { body: WHITE, rear: '#6b3fa0', tail: ['#6b3fa0', '#d0418f', '#6b3fa0'], engine: '#c9d0d7' },
-  WJA: { body: WHITE, rear: '#1f7f95', tail: ['#1f7f95', '#8fd0d4', '#1d4a73'], engine: '#c9d0d7' },
-  BAW: { body: WHITE, belly: '#2b4a86', tail: ['#cf2e3c', WHITE, '#2b4a86'], engine: '#2b4a86' },
-  DLH: { body: WHITE, tail: ['#2a3f86', '#f2b32a', '#2a3f86'], engine: '#c9d0d7' },
-  KLM: { body: '#38a4e0', belly: '#dfe5ea', tail: [WHITE, '#38a4e0', WHITE], engine: '#c9d0d7' },
-  FDX: { body: WHITE, rear: '#5a3a9c', tail: ['#5a3a9c', '#5a3a9c', '#f26a21'], engine: '#c9d0d7', cargo: true },
-  UPS: { body: WHITE, rear: '#6b4629', tail: ['#6b4629', '#f2b32a', '#6b4629'], engine: '#c9d0d7', cargo: true },
-  // these fly for one airline only
-  EDV: DELTA, ENY: AMERICAN, JIA: AMERICAN, PDT: AMERICAN, QXE: ALASKA,
-  SKW: FOR_OTHERS, RPA: FOR_OTHERS, ASH: FOR_OTHERS, GJS: FOR_OTHERS,
-};
 /** The airline in a callsign: UAL2128. A tail number such as N45941 has none. */
 const liveryCode = (callsign: string | null | undefined) => callsign?.match(/^([A-Z]{3})\d/)?.[1] ?? '';
 
@@ -84,10 +42,10 @@ export interface Look {
 }
 export function lookOf(p: { callsign: string | null; category: string | null }, type?: string | null): Look {
   const code = liveryCode(p.callsign);
-  const airline = code in LIVERIES ? code : '';
+  const airline = hasLivery(code) ? code : '';
   return { kind: kindOf(type, p.category, !!airline), airline };
 }
-const coloursOf = (l: Look): Livery => LIVERIES[l.airline] ?? (l.kind === 'unknown' ? NOTHING : PLAIN);
+const coloursOf = (l: Look): Livery => liveryOf(l.airline) ?? (l.kind === 'unknown' ? NOTHING : PLAIN);
 
 const n = (v: number) => String(Math.round(v * 100) / 100);
 const box = (x: number, y: number, w: number, h: number) => `M${n(x)} ${n(y)}h${n(w)}v${n(h)}h${n(-w)}z`;
@@ -111,13 +69,21 @@ const FIN: Record<Kind, [Point, Point, Point, Point]> = {
   heli: [[-50, -30], [-44, -30], [-40, -18], [-46, -17]],
   unknown: [[-51, -39], [-42, -39], [-27, -19], [-46, -17]],
 };
-function fin(kind: Kind, colours: string[]): Layer[] {
+/** The fin in its bands, top down or (`upright`) front to back, then the round mark. */
+function fin(kind: Kind, l: Livery): Layer[] {
   const [topBack, topFront, frontLow, backLow] = FIN[kind];
-  const at = (a: Point, b: Point, t: number) => `${n(a[0] + (b[0] - a[0]) * t)} ${n(a[1] + (b[1] - a[1]) * t)}`;
-  return colours.map((fill, i) => {
-    const [t, u] = [i / colours.length, (i + 1) / colours.length];
-    return { fill, d: `M${at(topBack, backLow, t)}L${at(topFront, frontLow, t)}L${at(topFront, frontLow, u)}L${at(topBack, backLow, u)}Z` };
+  const between = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const quad = (...p: Point[]) => `M${p.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`;
+  const bands = l.tail.map((fill, i) => {
+    const [t, u] = [i / l.tail.length, (i + 1) / l.tail.length];
+    const d = l.upright
+      ? quad(between(topFront, topBack, t), between(frontLow, backLow, t), between(frontLow, backLow, u), between(topFront, topBack, u))
+      : quad(between(topBack, backLow, t), between(topFront, frontLow, t), between(topFront, frontLow, u), between(topBack, backLow, u));
+    return { fill, d };
   });
+  if (!l.mark) return bands;
+  const [x, y] = between(between(topBack, backLow, 0.42), between(topFront, frontLow, 0.42), 0.48);
+  return [...bands, { fill: l.mark, d: dot(x, y, 3.6) }];
 }
 const NARROW = 'M-49 -16C-42 -19 -36 -19.5 -28 -19.5H33C42 -19.5 48 -14.5 50 -10.5C48 -7 42 -6 35 -6H-18C-30 -6 -41 -12 -49 -16Z';
 const PROP_PLANE_WHEELS = 'M-4 -7V-2M30 -8V-2';
@@ -127,6 +93,8 @@ const BODY: Record<Kind, (l: Livery) => Layer[]> = {
     { fill: l.body, d: 'M-49 -18C-42 -22 -36 -23 -28 -23H32C42 -23 48 -16 50 -11C48 -6 42 -4.5 34 -4.5H-16C-30 -4.5 -41 -12 -49 -18Z' },
     ...(l.rear ? [{ fill: l.rear, d: 'M-49 -18C-42 -22 -36 -23 -28 -23H-22L-32 -8.2C-39 -11.5 -44 -14.6 -49 -18Z' }] : []),
     ...(l.belly ? [{ fill: l.belly, d: 'M-40 -12.8C-32 -7.4 -26 -4.5 -16 -4.5H34C42 -4.5 48 -6 50 -11C40 -9 -20 -9 -40 -12.8Z' }] : []),
+    ...(l.hoops ? [{ fill: l.hoops, d: row(7, (i) => box(-22 + i * 8, -23, 4, 18.5)) + 'M-38 -22.5L-34 -23V-9L-38 -11.2Z' }] : []),
+    ...(l.line ? [{ fill: l.line, d: 'M-44 -14.6H49.4L48 -12.4H-40Z' }] : []),
     { fill: DARK, d: (l.cargo ? box(28, -18, 1, 9) : row(24, (i) => box(-30 + i * 2.7, -17, 1.4, 2))) + 'M41 -20L46.5 -15.5H40Z' },
     { fill: l.engine ?? GREY, d: pod(-3, -6.5, 17, 7) },
     { fill: GREY, d: 'M-46 -17L-54 -14H-47L-34 -16ZM14 -9L-16 -2.5H-23L-8 -11Z' },
@@ -135,6 +103,8 @@ const BODY: Record<Kind, (l: Livery) => Layer[]> = {
     { fill: l.body, d: NARROW },
     ...(l.rear ? [{ fill: l.rear, d: 'M-49 -16C-42 -19 -36 -19.5 -28 -19.5H-23L-31 -8.8C-38 -11 -44 -13.8 -49 -16Z' }] : []),
     ...(l.belly ? [{ fill: l.belly, d: 'M-41 -12.4C-33 -8.6 -26 -6 -18 -6H35C42 -6 48 -7 50 -10.5C40 -9.4 -20 -9.4 -41 -12.4Z' }] : []),
+    ...(l.hoops ? [{ fill: l.hoops, d: row(7, (i) => box(-22 + i * 8, -19.5, 4, 13.5)) + 'M-38 -18.8L-34 -19.3V-9.7L-38 -11Z' }] : []),
+    ...(l.line ? [{ fill: l.line, d: 'M-43 -12.6H49L49.8 -10.8H-38Z' }] : []),
     { fill: DARK, d: (l.cargo ? box(28, -16, 1, 7) : row(20, (i) => box(-28 + i * 3.1, -15, 1.6, 2.1))) + 'M41 -17.6L46 -14H40Z' },
     { fill: l.engine ?? GREY, d: pod(-1, -6.5, 13, 5.4) },
     { fill: GREY, d: 'M-46 -15L-54 -12H-47L-34 -14ZM12 -8.5L-14 -3H-20L-7 -10Z' },
@@ -197,7 +167,7 @@ function kept<T>(make: (l: Look) => T): (l: Look) => T {
     return all.get(key)!;
   };
 }
-export const sideOf = kept((l: Look): Layer[] => [...fin(l.kind, coloursOf(l).tail), ...BODY[l.kind](coloursOf(l))]);
+export const sideOf = kept((l: Look): Layer[] => [...fin(l.kind, coloursOf(l)), ...BODY[l.kind](coloursOf(l))]);
 
 // ---- from above: nose up, 100 long (-50..50) ----
 /** `sweep`: how far the wing tips lie behind the wing's root. */
@@ -237,6 +207,7 @@ export const aboveOf = kept((look: Look): Layer[] => {
       { fill: DARK, d: 'M-7 -20Q0 -28 7 -20V-14H-7Z' },
     ];
   const { span, body, chord, sweep, power } = PLAN[look.kind];
+  const edge = l.upright ? l.tail : [...l.tail].reverse();
   const [half, side, root] = [span / 2, body / 2, sweep > 10 ? -12 : -22];
   const tip = root + sweep + chord * 0.45;
   const tail = half * 0.4;
@@ -252,7 +223,10 @@ export const aboveOf = kept((look: Look): Layer[] => {
     { fill: WING, d: tipToTip(root, half, tip, chord * 0.36, root + chord + sweep * 0.35) },
     { fill: l.tail[0], d: tipToTip(32, tail, 35 + sweep * 0.35, 6, 45) },
     { fill: l.body, d: `M0 -50C${n(side * 0.8)} -48 ${n(side)} -40 ${n(side)} -32V26L${n(side * 0.35)} 50H${n(-side * 0.35)}L${n(-side)} 26V-32C${n(-side)} -40 ${n(-side * 0.8)} -48 0 -50Z` },
-    { fill: l.tail[0], d: box(-2.2, 24, 4.4, 24) },
+    ...(l.rear ? [{ fill: l.rear, d: `M${n(-side)} 22H${n(side)}V26L${n(side * 0.35)} 50H${n(-side * 0.35)}L${n(-side)} 26Z` }] : []),
+    ...(l.hoops ? [{ fill: l.hoops, d: row(7, (i) => box(-side, -30 + i * 8, body, 4)) }] : []),
+    // the fin's edge, front to back: what is seen of it from above
+    ...edge.map((fill, i) => ({ fill, d: box(-2.2, 24 + (i * 24) / edge.length, 4.4, 24 / edge.length) })),
   ];
 });
 /** The whole shape from above as one path, for the edge round it. */

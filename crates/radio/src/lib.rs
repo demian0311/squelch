@@ -5,6 +5,7 @@ pub mod aircast;
 pub mod adsb;
 pub mod airlog;
 pub mod planeinfo;
+pub mod planephoto;
 pub mod planetypes;
 pub mod shipinfo;
 pub mod audio;

@@ -10,7 +10,7 @@
   import { tick, untrack } from 'svelte';
   import * as api from '../lib/api';
   import type { Snippet } from 'svelte';
-  import type { AcarsMessage, Aircraft, Airport, Flight, PlaneInfo, TrackPoint } from '../lib/api';
+  import type { AcarsMessage, Aircraft, Airport, Flight, PlaneInfo, PlanePhoto, TrackPoint } from '../lib/api';
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
@@ -306,15 +306,30 @@
   // a public database's answer for the plane opened, asked once per opening
   let pickedIcao = $derived(picked?.a.icao ?? null);
   let info = $state.raw<PlaneInfo | null>(null);
+  let asked = $state(false);
   $effect(() => {
     const icao = pickedIcao;
     info = null;
+    asked = false;
     if (!icao) return;
     let stale = false;
     api.planeInfo(icao).then((i) => {
-      if (!stale) info = i;
+      if (stale) return;
+      info = i;
+      asked = true;
       if (i?.icao_type) planeKinds.learn(icao, i.icao_type);
     });
+    return () => (stale = true);
+  });
+  // no photo there: a free one, once it is known which aircraft this is
+  let photoOf = $derived(asked && !info?.photo ? (picked?.a.registration ?? info?.registration ?? null) : null);
+  let photo = $state.raw<PlanePhoto | null>(null);
+  $effect(() => {
+    const registration = photoOf;
+    photo = null;
+    if (!registration) return;
+    let stale = false;
+    api.planePhoto(registration).then((p) => stale || (photo = p)).catch(() => {});
     return () => (stale = true);
   });
   // the flight's usual airports, for a plane whose messages have not said its route
@@ -459,7 +474,7 @@
               {@const a = r.a}
               <div class="card plane">
               <div class="about">
-                {#if info?.photo}<img src={info.photo} alt="" />{/if}
+                {#if info?.photo ?? photo?.photo}<img src={info?.photo ?? photo?.photo} alt="" />{/if}
                 <div class="what">
                   {#if info?.maker || info?.model}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
@@ -472,6 +487,7 @@
                   {/each}
                 </div>
               </div>
+              {#if photo}{@const p = photo}<button class="linkish credit" onclick={() => api.openLink(p.page)} title="Opens in the browser">Photo: {[p.by, p.licence].filter(Boolean).join(', ')}</button>{/if}
               {#if route}<p class="route">{routeText(route, routeAirports)}</p>{:else if leg && usual}<p class="route">Usually {routeText(leg, usual.airports)}</p>{/if}
               {#if isAlarm(a)}<p class="alarm">{a.emergency ?? 'Alert from this plane'}</p>{/if}
               <!-- the foot line: the channel (a guess, as loud as a link), the messages, and the rest folded under "More" -->
@@ -823,6 +839,11 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+  }
+  .credit {
+    align-self: flex-start;
+    font-size: 12px;
+    text-align: left;
   }
   .bits {
     margin: 2px 0 0;

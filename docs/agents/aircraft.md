@@ -20,6 +20,7 @@
     - adsbdb did not know 12 of the 33 planes opened on the owner's Mac; the list had all 12, but only a type for some.
     - hexdb.io also had all 12. Its terms ask a paid plan for any app other people use, so it is not asked (read 2026-12-27).
     - Planespotters has photos of many of them; its terms page answered 403, so it is not used.
+  - No photo from adsbdb: `planephoto.rs` takes one from the aircraft's own Commons category ("D-ANRI (aircraft)"), the newest that names the plane, and the card shows author and licence as a link (the licences ask it). 12 of 20 airliners tried had one (2026-12-27).
   - The usual route (`usual_route`, `usualLeg`): one CSV per airline from vradarserver/standing-data (CC0), kept `ROUTES_AGE` in `~/.cache/squelch/routes/`; the server learns the airline, not the flight.
     - Shown as "Usually A → B" only when messages gave no route and the plane is on that leg by place and heading (climb or descent near an airport). adsbdb and hexdb had CFG144 as Düsseldorf to Pristina while it left the Caribbean.
     - It does not feed `talkGuess`.
@@ -71,8 +72,13 @@
 - Plane drawings (`lib/planeart.ts`, 2026-12-24, issue "Airplanes: draw each kind of plane, in its airline's colours" (#109)).
   - Owner picked option 1 of https://claude.ai/artifact/SF5TiySzpQNnGKYe7Yrynz: kind and airline colours in the list (`sideOf`, `PlaneArt.svelte`) and on the map (`aboveOf`). Height left the plane and stays on its trail.
   - `lookOf` makes a `Look`: the kind from the ICAO type (`TYPES`), else the size the plane sends (`BY_SIZE`), else an airliner if the airline is known, else grey. Drawings are kept per kind and airline.
-  - `LIVERIES` is keyed by the callsign's three letters. Colours only, no logos. Set beside photos 2026-12-24. Frontier's photo had a one-off tail, so its green tail is not checked.
-  - `FOR_OTHERS`: SkyWest, Republic, Mesa and GoJet fly in other airlines' colours and the callsign does not say whose, so they are neutral.
+  - Paint is in `lib/liveries.ts` (#144, owner's choice 2026-12-27): the biggest airlines drawn by hand (`DRAWN`), any other from its logo's colours (`logocolours.json`), then `PLAIN`. Colours only, no logos.
+    - Who is drawn: worldwide rank, not the owner's log. Mean of two shares on 2026-12-28: known flight numbers (vradarserver/standing-data, leans to Europe) and airliners in the air at 03:00 UTC (OpenSky, 6,266, leans to the Americas and Asia). Codes in one paint were added together (`SAME_PAINT`).
+    - The top 47, plus FedEx and UPS (largest freighters, 57th and 71st) and Condor (64th, asked for). The top 50 made about 62% of flights by that measure.
+    - Set beside photos 2026-12-24 and 2026-12-27. No photo was found for IndiGo, and Air India Express's showed its old paint: those two are from memory. Frontier's photo had a one-off tail. Condor paints each plane in one of several colours; the drawing has one.
+    - `ui/scripts/logocolours.py` writes the JSON from Wikidata and Commons. It takes about 20 minutes, because Wikimedia refuses faster (429). A grey or black logo gives nothing.
+    - Colours cannot be read from photos: the sky wins (tried 2026-12-27).
+  - `HIRED`: SkyWest, Republic, Mesa and GoJet fly in other airlines' colours and the callsign does not say whose, so they are neutral.
   - `AircraftMap` names seas, nations and islands as the Ships map does (`PlaceNames.svelte`, #110, notes in `ships.md`), in the room that planes, airports, ring distances and the trail key (`KEY_PX`) leave. Seen 2026-12-24 in the simulator from Cape Canaveral, light and dark; the simulator sends no planes, so names giving way to planes is not seen.
   - Planes have a shadow from the sun (`lib/shadow.ts`, #125, notes in `ships.md`): its distance grows with the square root of the altitude (`planeShadowPx`), because the real one is miles away; it is drawn `PLANE_SHADOW` of the plane's size.
   - Owner, 2026-12-25, on the running app: the shadows had holes and crowded the map. Holes: the left wing ran the other way round from the body, so `outlineOf` cancelled where they met; every shape in `aboveOf` runs clockwise now (tested). Crowding: about half as dark, smaller and nearer.

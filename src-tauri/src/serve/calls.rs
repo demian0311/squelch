@@ -176,6 +176,7 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "air_tracks" => out(block_on(crate::air_tracks(get(a, "sinceMs")?))),
         "air_messages" => out(block_on(crate::air_messages(get(a, "days")?, get(a, "max")?))),
         "plane_info" => out(block_on(crate::plane_info(get(a, "icao")?))),
+        "plane_photo" => out(block_on(crate::plane_photo(get(a, "registration")?))),
         "usual_route" => out(block_on(crate::usual_route(get(a, "callsign")?))),
         "plane_types" => out(block_on(crate::plane_types(get(a, "icaos")?))),
         "plane_types_saved" => out(crate::plane_types_saved()),
