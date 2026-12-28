@@ -149,7 +149,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 10px 8px 8px;
+    padding: 6px 8px 8px;
     display: flex;
     flex-direction: column;
   }
@@ -157,14 +157,14 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
   .head {
     display: flex;
     align-items: center;
     gap: 8px;
     flex: none;
-    height: 28px;
+    height: 26px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--r-sm);
@@ -297,7 +297,7 @@
   .foot {
     flex: none;
     margin: 0 8px;
-    padding: 6px 0 10px;
+    padding: 4px 0 6px;
     border-top: 1px solid var(--muted);
   }
   .row {
@@ -305,7 +305,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    height: 32px;
+    height: 26px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--r);
@@ -328,11 +328,11 @@
     display: grid;
     place-items: center;
     flex: 0 0 32px;
-    height: 32px;
+    height: 26px;
   }
   .dot {
     position: absolute;
-    top: 5px;
+    top: 2px;
     right: 5px;
     width: 7px;
     height: 7px;
