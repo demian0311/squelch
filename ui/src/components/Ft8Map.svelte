@@ -13,7 +13,7 @@
   import type { Ft8Message } from '../lib/api';
   import { EARTH_KM, FAMILIES, arcPath, distanceBearing, familyColour, familyOf, ft8Time, globeAt, gridCentre, gridCorner, messagesOf, placeGrid, readMessage, type Ft8Station } from '../lib/ft8';
   import { compassLetters } from '../lib/radio';
-  import { clampView, mapGestures, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { clampView, mapGestures, viewHolding, viewOf, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { loadLakes } from '../lib/world';
   import MapZoom from './MapZoom.svelte';
 
@@ -136,7 +136,15 @@
   let fitKm = $derived(marks.length ? Math.min(LIMITS.widestKm, Math.max(MIN_FIT_KM, ...marks.map((m) => m.km * 1.15))) : EMPTY_FIT_KM);
   let view = $derived(user ?? clampView(viewOf(fitKm), LIMITS));
   let halfKm = $derived(view.halfKm);
-  let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : 1));
+  let aspect = $derived(box?.width && box.height ? box.width / box.height : 1);
+  /** on a narrow map the card covers nearly all of it, and no move helps */
+  const MOST_COVERED = 0.6;
+  /** Bring a station into view. A map that follows its stations holds it already, and goes on following. `coverPx` at the right lie under the station's card. */
+  export function show(call: string, coverPx = 0) {
+    const m = user && byCall.get(call);
+    if (m) user = viewHolding(view, m.mid, aspect, LIMITS, Math.min(MOST_COVERED, coverPx / (box?.width || 1)));
+  }
+  let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let svg = $state<SVGSVGElement>();
   let dragging = $state(false);

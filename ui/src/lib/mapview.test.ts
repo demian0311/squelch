@@ -33,6 +33,18 @@ describe('map view', () => {
       expect(shows(far, v, aspect)).toBe(true);
     }
   });
+  it('counts a spot under a card at the right as out of view', () => {
+    const v = { x: 0, y: 0, halfKm: 20 };
+    const at = { x: 5, y: 0 };
+    expect(viewHolding(v, at, 1, lim)).toBe(v);
+    const w = viewHolding(v, at, 1, lim, 0.4);
+    // left of the covered 40 %, which starts at 0.2 half-widths right of the middle
+    expect((at.x - w.x) / w.halfKm).toBeLessThan(0.2);
+    expect(w.halfKm).toBe(20);
+    // also where the view is held at the edge of what the map may show
+    const far = viewHolding({ x: 0, y: 0, halfKm: 100 }, { x: 200, y: 0 }, 1, lim, 0.4);
+    expect((200 - far.x) / far.halfKm).toBeLessThan(0.2);
+  });
   it('picks the widest ring that fits', () => {
     expect([50, 100, 400, 1.5, 36].map((h) => ringKm(h))).toEqual([50, 100, 400, 1, 25]);
     expect(ringKm(75, 0.9)).toBe(50);

@@ -42,13 +42,21 @@ export const SHOWN_SHARE = 0.85;
 export const BROUGHT_SHARE = 0.7;
 /**
  * The view moved, and widened when that is not enough, so that `at` (km) shows; the same object when it shows already.
- * What was in the middle stays in view, so the user sees where the spot is from there. `aspect` is width over height.
+ * What was in the middle stays in view, so the user sees where the spot is from there. `aspect` is width over height; `cover` is
+ * the share of the width at the right that a card lies over: a spot under it does not show.
  */
-export function viewHolding(v: MapView, at: { x: number; y: number }, aspect: number, lim: MapLimits): MapView {
-  // half-heights needed to reach the spot from the middle
-  const reach = Math.max(Math.abs(at.x - v.x) / aspect, Math.abs(at.y - v.y));
+export function viewHolding(v: MapView, at: { x: number; y: number }, aspect: number, lim: MapLimits, cover = 0): MapView {
+  // the middle of the part no card covers, and that part's own shape
+  const off = aspect * cover;
+  const free = aspect - off;
+  const x = v.x - off * v.halfKm;
+  // half-heights needed to reach the spot from there
+  const reach = Math.max(Math.abs(at.x - x) / free, Math.abs(at.y - v.y));
   if (reach <= v.halfKm * SHOWN_SHARE) return v;
-  return clampView({ x: (v.x + at.x) / 2, y: (v.y + at.y) / 2, halfKm: Math.max(v.halfKm, reach / 2 / BROUGHT_SHARE) }, lim);
+  const halfKm = Math.min(lim.widestKm, Math.max(v.halfKm, reach / 2 / BROUGHT_SHARE));
+  // the limits hold for the part no card covers, so bare ground can show only under the card
+  const w = clampView({ x: (x + at.x) / 2, y: (v.y + at.y) / 2, halfKm }, lim);
+  return { ...w, x: w.x + off * halfKm };
 }
 
 /** Distance rings to choose from, km. */

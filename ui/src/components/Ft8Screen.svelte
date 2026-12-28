@@ -39,6 +39,15 @@
   let square = $derived(filter && 'square' in filter ? filter.square : null);
   // a second click on what is kept lets it go
   const pickCall = (c: string | null) => onFilter(c && c !== call ? { call: c } : null);
+  /** the station card's width (`Ft8Station.svelte`) and its gap to the map's edge */
+  const CARD_PX = 338;
+  let map_el = $state<ReturnType<typeof Ft8Map>>();
+  /** Picked in the list, where the station may be off the map: the map moves to hold it. */
+  function pickInList(c: string) {
+    const kept = c === call;
+    pickCall(c);
+    if (!kept) map_el?.show(c, CARD_PX);
+  }
   const pickSquare = (g: string) => onFilter(g !== square ? { square: g } : null);
   let said = $derived(call ? all.filter((m) => m.text.split(/\s+/).includes(call!)) : []);
   // calls under the pointer, on the map or in the list: both light them
@@ -49,7 +58,7 @@
 
 {#snippet mapCell()}
   <div class="map">
-    <Ft8Map {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} messages={all} {hover} {onhover} />
+    <Ft8Map bind:this={map_el} {stations} {site} {newest} picked={call} pickedSquare={square} onpick={pickCall} onsquare={pickSquare} messages={all} {hover} {onhover} />
     {#if square}
       <div class="kept">
         <span>Square <b class="fig">{square}</b> · {inSquare} station{inSquare === 1 ? '' : 's'}</span>
@@ -64,7 +73,7 @@
 {/snippet}
 {#snippet rowsCell()}
   <div class="rows">
-    <Ft8List {list} {squares} {site} picked={call} onCall={pickCall} {show} {onShow} {hover} {onhover} />
+    <Ft8List {list} {squares} {site} picked={call} onCall={pickInList} {show} {onShow} {hover} {onhover} />
     {#if waterfall && onSeeRadio}<MiniWaterfall {waterfall} {marks} onOpen={onSeeRadio} />{/if}
   </div>
 {/snippet}

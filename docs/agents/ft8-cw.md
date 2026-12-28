@@ -28,6 +28,9 @@
   - The listener is their own square (`placeGrid`, orange, no label; the grid is in its tooltip).
   - Cards are not drawn at rest (owner's call 2026-12-13: too much on the screen): only for the hovered station and its partner, the kept station and the kept square's (`showsCard`); a hover ends `LEAVE_MS` after the pointer leaves, so moving from a square onto its card keeps it.
   - Hover (`hover` in `Ft8Screen`, shared by map and list) dims everything but the station, its partner and their rows, draws a dashed line between two stations talking to each other, and opens a tooltip (last 3 messages via `messagesOf`, km, compass; on the listener's square: 6-character grid, count, farthest); the legend's chips light one family.
+  - A call sign clicked in the list brings its station into view (`show` on the map, `viewHolding`; owner, 2026-12-27): only when the user has moved the map. The strip under the station card (`CARD_PX`) counts as out of view. No square known: nothing moves.
+    - Seen 2026-12-27 on a test page in headless WebKit (dark) and Chromium (light): zoomed in, then US, London, Tokyo and Brazil calls, all clear of the card. Not seen in the running app.
+  - Pointing at a station on the map does not scroll the list: one station has many rows, and the tooltip has its last messages (offered to the owner 2026-12-27, advised against).
   - Built 2026-12-13 (issue "FT8 map: hover, my own square, colour by message type" (#62), mockup https://claude.ai/artifact/DmnTQjLiobMmFeFjjzMhNm, option 1), seen in headless Chromium on a harness with 29 messages; not yet in the app.
   - Design 2026-11-27: https://claude.ai/artifact/VUpvKcg39gnrupzqVMhhDd, options 1 + 3 built; option 2 (conversations) not built.
   - The space-station tab is left out while FT8 decodes (owner's call 2026-11-27: it crowded the title).
