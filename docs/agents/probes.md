@@ -15,6 +15,7 @@
 - NXDN: `cargo run -p radio --release --example nxdn_probe -- <file.wav>` (mono 48 kHz FM audio) or `-- <MHz> <secs>` (close the app first) prints frames and every message past its check.
   - App audio can be recorded while listening: `pactl list short sink-inputs`, then `parec --monitor-stream=<id> --format=s16le --rate=48000 --channels=1 --file-format=wav out.wav`.
 - DMR live: `cargo run -p radio --release --example dmr_probe -- <MHz> [secs]` prints syncs, colour code and every call (close the app first). RepeaterBook's DMR repeaters within 5 km of downtown Miami (export of 2026-11-05): 442.225, 443.075, 443.175, 444.9 and 444.9875 MHz.
+- APRS offline: `cargo run -p radio --release --example aprs_file -- <file.u8> [rate] [centre MHz]` prints every packet in an 8-bit I/Q recording (from `iq_dump` at 144.7, or `rtl_sdr -f 144700000 -s 960000`).
 - ADS-B live: `cargo run -p radio --release --example adsb_probe -- <secs>` tunes 1090 MHz and prints the aircraft table every 5 s.
 - Raw capture to a file: `cargo run -p radio --release --example iq_dump -- <centre MHz> <secs> <out.u8>` (8-bit I/Q as the engine reads it, first second after the tune skipped).
   - `adsb_file -- <file.u8> [passes]` runs the aircraft decoder over one in engine-sized blocks and prints the time, aircraft and frames: the regression gate for `adsb/phy.rs`.

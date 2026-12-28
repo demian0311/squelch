@@ -23,4 +23,5 @@
 
 ## Seen
 - 2026-12-27, simulator through `squelch serve` in headless Chromium: 7 made-up stations in 16 s, dark 1280x800, light 800x900, a row open. No page errors.
-- Not seen: a real station (the owner's app held the dongle), the macOS window, Omarchy, no location, many stations at once. CPU cost not measured.
+- 2026-12-27, real dongle, 150 s at 144.7 MHz: no packet and no burst on the channel. Inconclusive: FM and NOAA weather were nearly absent at that place too, while ADS-B gave 3 aircraft.
+- Not seen: a real station, the macOS window, Omarchy, no location, many stations at once. CPU cost not measured.
