@@ -10,6 +10,9 @@
 - Owner, 2026-12-27: a row says how near the ship will pass and when (`passOf`, `passWord`): both ships moved on from their last positions to now, then held at speed and course. Only for "My ship".
 - Told for a pass within `CLOSE_MI` and `PASS_MIN`, also for a ship not close yet; "Moving away" only for a close one. Under `PASS_LEAST_MI` it gives no figure; under `PASS_LEAST_KN` of relative speed it says nothing. Moored and old positions say nothing.
 - Seen 2026-12-27 in the simulator through `squelch serve` in headless Chromium, dark: "Passes 2.9 mi away in 8 min", the same by hand. "Nearest now" and "Moving away" only in tests. Not seen on the real dongle.
+- Owner, 2026-12-27: a pass is also told on other screens: one chip in the notices row (`noticeOf`), the soonest within `NOTICE_MIN`, hidden while the Ships screen is in sight. A click opens Ships; × puts that ship away for `PASS_MIN`.
+- Ships are heard only while Marine is tuned. On another band the last list (`coming` in `App.svelte`) counts down and says "should pass"; no new ship can be found there.
+- Seen 2026-12-27 in the simulator through `squelch serve` in headless Chromium: chip on About and on FM, the click back to Ships, ×. Not seen on the real dongle.
 - Not close: a ship at anchor or moored, a still one while yours is still (a port would fill the group), and any with an old position, yours or theirs.
 - Seen 2026-12-27 in the simulator through `squelch serve` in headless Chromium, dark and light: the group, the map name, all three ring labels. Not seen on the real dongle or in WKWebView.
 - Owner, 2026-12-17: own ship = the loudest steady ship; "Not my ship" moves the guess on. NMEA output is out of scope for #81.

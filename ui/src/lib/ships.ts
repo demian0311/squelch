@@ -342,14 +342,15 @@ export function passOf(own: Ship, s: Ship, nowMs: number): Pass | null {
   const min = -(x * vx + y * vy) / v2;
   return { km: Math.hypot(x + vx * min, y + vy * min), min };
 }
+/** "0.8 mi away". */
+const passAway = (km: number) => `${km < PASS_LEAST_MI * KM_PER_MI ? `under ${PASS_LEAST_MI} mi` : milesWord(km)} away`;
 /** "Passes 0.8 mi away in 6 min", for a ship that comes close soon; "Moving away" only for one that is close now. */
 export function passWord(p: Pass | null, isClose: boolean): string | null {
   if (!p) return null;
   if (p.min < -0.5) return isClose ? 'Moving away' : null;
-  const mi = p.km / KM_PER_MI;
-  if (mi > CLOSE_MI || p.min > PASS_MIN) return null;
+  if (p.km > CLOSE_MI * KM_PER_MI || p.min > PASS_MIN) return null;
   if (p.min < 0.5) return 'Nearest now';
-  return `Passes ${mi < PASS_LEAST_MI ? `under ${PASS_LEAST_MI} mi` : milesWord(p.km)} away in ${Math.round(p.min)} min`;
+  return `Passes ${passAway(p.km)} in ${Math.round(p.min)} min`;
 }
 /** What each row says of its pass, by MMSI. A ship at anchor or moored says nothing. */
 export function passWords(rows: ShipRow[], own: Ship | null, close: ReadonlyMap<number, number>, nowMs: number): Map<number, string> {
@@ -361,6 +362,35 @@ export function passWords(rows: ShipRow[], own: Ship | null, close: ReadonlyMap<
     if (w) out.set(s.mmsi, w);
   }
   return out;
+}
+
+/** A pass this near in time is told on the other screens, minutes. */
+export const NOTICE_MIN = 10;
+/** A ship that will pass close to yours, as last worked out: it stands while another band is open and no ship is heard. */
+export interface Coming {
+  ship: Ship;
+  km: number;
+  /** when it is nearest */
+  atMs: number;
+}
+/** The ships that will pass close to yours within `PASS_MIN`, soonest first. */
+export function comingBy(ships: Ship[], own: Ship | null, nowMs: number): Coming[] {
+  if (!own) return [];
+  return ships
+    .flatMap((ship) => {
+      if (ship.mmsi === own.mmsi || isStation(ship.mmsi) || ship.status === 1 || ship.status === 5) return [];
+      const p = passOf(own, ship, nowMs);
+      return p && p.min > 0 && p.min <= PASS_MIN && p.km <= CLOSE_MI * KM_PER_MI ? [{ ship, km: p.km, atMs: nowMs + p.min * 60_000 }] : [];
+    })
+    .sort((a, b) => a.atMs - b.atMs);
+}
+/** The one to tell now: the soonest within `NOTICE_MIN`, but for those the user put away less than `PASS_MIN` ago. */
+export const noticeOf = (coming: Coming[], hidden: ReadonlyMap<number, number>, nowMs: number): Coming | null =>
+  coming.find((c) => c.atMs > nowMs - 30_000 && c.atMs <= nowMs + NOTICE_MIN * 60_000 && nowMs - (hidden.get(c.ship.mmsi) ?? -Infinity) >= PASS_MIN * 60_000) ?? null;
+/** "passes 0.8 mi away in 6 min"; "should pass" once the ships are no longer heard and it can have turned. */
+export function noticeWord(c: Coming, heard: boolean, nowMs: number): string {
+  const min = Math.round((c.atMs - nowMs) / 60_000);
+  return `${heard ? 'passes' : 'should pass'} ${passAway(c.km)} ${min < 1 ? 'about now' : `in ${min} min`}`;
 }
 
 export interface RowGroup {

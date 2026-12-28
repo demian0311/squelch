@@ -21,7 +21,7 @@
   import MetersScreen from './components/MetersScreen.svelte';
   import ShipsScreen from './components/ShipsScreen.svelte';
   import { EXACT_KM, heardPlace, planesHeard, shipHeard, type Whereabouts } from './lib/whereabouts';
-  import { ANSWER_MS, mineKept, mineStands, withMine, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
+  import { ANSWER_MS, comingBy, mineKept, noticeOf, noticeWord, shipName, type Coming, mineStands, withMine, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, type Refused, isStation, ownShip, refusedNow, shipPlace } from './lib/ships';
   import { ACARS_CENTRE_HZ, LOG_DAYS, MAX_MESSAGES, acarsPosition, acarsSummary, acarsTime, acarsWho, filterMessages, joinBlocks, labelName, mergeMessages } from './lib/acars';
   import { ageDays, ageLabel, clock, compass, dayLabel, freshness, freshnessNote, groundAt, issRailLine, issTitle, localTime, shortTime, utcTime, overhead, passColour, passWhy, passWord, RECEPTION_DB, until, upcoming } from './lib/iss';
   import BandRail from './components/BandRail.svelte';
@@ -1267,6 +1267,19 @@
       if (home && shipsHeard.some((s) => s.mmsi === own.mmsi && s.lat !== null)) setHeardLater(shipHeard(own, home.site, location));
     } else if (was && (onLand || refused.has(was.mmsi))) shipAboard = null; // still close by, so `whereabouts` stays
   });
+  // A ship that will pass close to "My ship", told in the notices while the Ships screen is not in sight. Ships are heard
+  // on Marine only: on another band the passes worked out last count down, and none are added.
+  const COMING_STEP_S = 10;
+  let comingStep = $derived(Math.floor(nowS / COMING_STEP_S));
+  let shipsLive = $derived(!!status?.ships);
+  let coming = $state.raw<Coming[]>([]);
+  let comingHidden = $state.raw<ReadonlyMap<number, number>>(new Map());
+  $effect(() => {
+    void comingStep;
+    const mine = shipsMine;
+    if (mine === null) coming = [];
+    else if (shipsLive) coming = untrack(() => comingBy(shipList, shipList.find((s) => s.mmsi === mine) ?? null, Date.now()));
+  });
   // "I'm here" on a map: the saved location, unless your ship already says where you are
   const UNDO_MS = 30_000;
   let hereSet = $state.raw<{ lat: number; lon: number; was: string; heard: Whereabouts | null; text: string } | null>(null);
@@ -1838,6 +1851,21 @@
 
   // The FT8, Repeaters and EMS screens show the one waterfall as a strip under their lists; a click there is `seeRadio`.
   // Issue "A way back to the waterfall from the FT8 screen" (#61).
+  let shipsSeen = $derived(shipsScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen);
+  let shipNotice = $derived(shipsSeen ? null : noticeOf(coming, comingHidden, nowS * 1000));
+  // a ship that has sent no name yet: the one on its licence
+  let noticeNameless = $derived(shipNotice && !shipNotice.ship.name?.trim() ? shipNotice.ship.mmsi : null);
+  let noticeListed = $state.raw<Record<string, string>>({});
+  $effect(() => {
+    if (noticeNameless !== null) api.shipNames([noticeNameless]).then((n) => (noticeListed = n), () => {});
+  });
+  function seeShips() {
+    const marine = plan.bands.find((b) => b.id === 'marine');
+    if (!marine) return;
+    if (band?.id === 'marine') closeYours();
+    else pickBand(marine);
+    rememberView('ships');
+  }
   let wfMini = $derived((ft8Screen || repScreen || stScreen || amScreen || emsScreen || metersScreen || shipsScreen) && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen);
   // The strip looks closer than the full waterfall, around what the screen listens to: on FT8 the dial's 3 kHz passband
   // (above the dial) at the narrowest view, the whole capture for meters (they hop all over it), else `MINI_SPAN_HZ` around the tuned channel. The full view is left as it was.
@@ -2636,6 +2664,13 @@
             <button onclick={() => (dismissed = new Set(dismissed).add(r.key))} aria-label="Dismiss" title="Dismiss">×</button>
           </span>
         {/each}
+        {#if shipNotice}
+          {@const c = shipNotice}
+          <span class="chip warn remind">
+            <button onclick={seeShips} title={shipsLive ? 'Open Ships' : 'Worked out when Squelch last heard the ships. Tunes Marine and opens Ships'}><Icon name="ship" size={13} />{shipName({ ...c.ship, listed: noticeListed[c.ship.mmsi] })} · {noticeWord(c, shipsLive, nowS * 1000)}</button>
+            <button onclick={() => (comingHidden = new Map(comingHidden).set(c.ship.mmsi, Date.now()))} aria-label="Dismiss" title="Dismiss">×</button>
+          </span>
+        {/if}
         {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
         {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
         {#if link?.radio && lost === null}
@@ -3044,7 +3079,7 @@
       {#if metersScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <MetersScreen {hue} {meters} named={metersNamed} hidden={metersHidden} now={nowS} onName={nameMeter} onHide={(n) => hideMeter(n, true)} onShow={(n) => hideMeter(n, false)} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
-      {#if shipsScreen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
+      {#if shipsSeen}
         <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}

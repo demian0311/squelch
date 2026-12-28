@@ -3,7 +3,7 @@ import type { Ship } from './api';
 import { toKm } from './terrain';
 import { ANSWER_MS, reanchored, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
-import { ahead, bearing, closeShips, CLOSE_TITLE, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -263,6 +263,29 @@ describe('how ships pass', () => {
     const o = ship({ mmsi: 2, lat: 0.05, lon: 0, speed: 0, status: 5 });
     const say = (me: Ship | null, s: Ship) => passWords(shipRows([s], me, null, 0), me, new Map(), 0).size;
     expect([say(own, o), say(own, { ...o, status: 0 }), say(null, { ...o, status: 0 })]).toEqual([0, 1, 0]);
+  });
+});
+
+describe('the notice of a pass', () => {
+  const own = ship({ mmsi: 999_000_101, lat: 0, lon: 0, speed: 12, course: 0 });
+  // meets yours in 2.5 minutes for each mile of `nm`
+  const meets = (mmsi: number, nm: number, o: Partial<Ship> = {}) => ship({ mmsi, lat: nm / 60, lon: 1 / 60, speed: 12, course: 180, ...o });
+  it('finds the ships that will pass close, soonest first', () => {
+    const list = [own, meets(999_000_102, 6), meets(999_000_103, 2), meets(999_000_104, 2, { lon: 0.2 }), meets(999_000_105, 14), meets(999_000_106, -2), meets(999_000_107, 2, { speed: 0, status: 5 }), meets(3_660_001, 2)];
+    expect(comingBy(list, own, 0).map((c) => c.ship.mmsi)).toEqual([999_000_103, 999_000_102]);
+    expect(comingBy(list, null, 0)).toEqual([]);
+  });
+  it('tells one within 10 minutes, until it has passed or is put away', () => {
+    const list = comingBy([meets(999_000_102, 6)], own, 0);
+    const at = (min: number, hidden = new Map<number, number>()) => noticeOf(list, hidden, min * 60_000)?.ship.mmsi ?? null;
+    expect([at(4), at(6), at(15), at(16)]).toEqual([null, 999_000_102, 999_000_102, null]);
+    expect(at(6, new Map([[999_000_102, 5.5 * 60_000]]))).toBeNull();
+  });
+  it('is less sure once the ships are not heard', () => {
+    const [c] = comingBy([meets(999_000_103, 2)], own, 0);
+    expect(noticeWord(c, true, 0)).toBe('passes 1.2 mi away in 5 min');
+    expect(noticeWord(c, false, 60_000)).toBe('should pass 1.2 mi away in 4 min');
+    expect(noticeWord(c, false, 300_000)).toBe('should pass 1.2 mi away about now');
   });
 });
 
