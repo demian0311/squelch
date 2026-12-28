@@ -61,7 +61,7 @@
 - No hover card on a ship: it repeated the label (owner, 2026-12-22).
 - Pointing at a ship on the map or at its row lights both (`hoverId` in `ShipsScreen.svelte`; owner, 2026-12-27), as on Airplanes: a solid ring, no fade behind a picked ship, a filled row. The "You may be on" box counts as its ship's row.
 - A ship picked in the list comes into view (`show` on the map, `viewHolding`; owner, 2026-12-27): the map moves, widens when it must, and keeps what was in its middle. Before, it centred on the ship and lost the place. A pick on the map moves nothing.
-- Seen 2026-12-27 on a test page in headless WebKit (light) and Chromium (dark), 24 made-up ships, one of them 100 nm off. Not seen in the running app.
+- Seen 2026-12-27 on a test page in headless WebKit (light) and Chromium (dark), 24 made-up ships, one of them 100 nm off. The owner confirmed it in the running app the same day; with live or simulated ships is not known.
 
 ## Age of a position (2026-12-25)
 - Owner, 2026-12-25: show when the last position came and how sure the place on the map is. `placeAge` in `lib/ships.ts`.

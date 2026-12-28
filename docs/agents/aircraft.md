@@ -25,9 +25,9 @@
   - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a ring drawn over every plane, a thicker trail, no fade behind a picked plane, a filled row.
     - The hovered plane is not moved to the end of `drawn`: a node moved under the pointer is left and entered again.
     - From the map, a row out of sight scrolls into view, but not while a plane's or an airport's card is open.
-    - Seen 2026-12-27 on a test page in headless WebKit (light and dark) and Chromium, 26 made-up planes updated every 300 ms: the ring never dropped. Not seen in the running app.
+    - Seen 2026-12-27 on a test page in headless WebKit (light and dark) and Chromium, 26 made-up planes updated every 300 ms: the ring never dropped. The owner confirmed it in the running app the same day.
   - A plane picked in the list or by its message comes into view (`show` on the map, `viewHolding` in `lib/mapview.ts`; owner, 2026-12-27): the map moves, and widens when it must, and keeps what was in its middle. In view already: nothing moves. A pick on the map moves nothing.
-    - Seen 2026-12-27 on a test page in headless WebKit and Chromium: zoomed in on a corner, then a row whose plane was off the map. A message's pick was not seen, nor any of it in the running app.
+    - Seen 2026-12-27 on a test page in headless WebKit and Chromium: zoomed in on a corner, then a row whose plane was off the map. The owner confirmed it in the running app the same day; whether a message's pick was among what they tried is not known.
   - No photo (none known, offline, still loading): the open card has no picture. The row above already has the drawing (owner, 2026-12-25, #113).
   - With a photo in a card 330 px wide or less, the links go on a line under it; before 2026-12-25 the details ran under them.
   - The open card: photo, type and airline with the look-up links stacked at the right (box-arrow icon), route and alarm lines, then one foot line: the channel guess as a small play button and name (the why is the button's tooltip; the record button joins it while listening), the message count or "no messages yet", and "More", the last two folding their lists under the card (`msgsOpen`, `moreOpen`).
