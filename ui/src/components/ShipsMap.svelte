@@ -1,7 +1,7 @@
 <script lang="ts">
   // AIS ships on a map in km around your ship (else your site, else the ships): shoreline, piers and roads close in
   // (`lib/harbour.ts`), the world coastline farther out, a hull per ship turned to its heading and at true size once
-  // that is larger than its symbol, a line to where it will be soon, rings at 5, 10 and 20 nm around your ship that name
+  // that is larger than its symbol, a line to where it will be soon, rings at `RINGS_MI` around your ship that name
   // themselves under the pointer. The map frames the ships by itself until the user zooms or drags.
   // The compass turns it so your ship's bow is up (#107, #129): points are turned about your ship right after
   // `toKm`, so the view, labels and gestures know nothing of it; only the ground is turned as a group.
@@ -17,7 +17,7 @@
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
-  import { ahead, aheadMinutes, frameAhead, frameShips, measureFrom, nmToKm, placeAge, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { ahead, aheadMinutes, frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { hullEnd, lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
@@ -35,6 +35,8 @@
     nowMs: number;
     /** the ship you are on: the map centres on it and draws rings round it */
     own: Ship | null;
+    /** the ships close to yours, km: each name says how far off */
+    close: ReadonlyMap<number, number>;
     site: Site | null;
     /** shades the hills */
     palette: Palette;
@@ -47,7 +49,7 @@
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, nowMs, own, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
+  let { ships, nowMs, own, close, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** a letter's width: ships send capitals, which are wide */
@@ -62,7 +64,6 @@
   const CREDIT_PX = 22;
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
-  const RINGS_NM = [5, 10, 20];
   const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 800 };
   let box = $state<DOMRectReadOnly | undefined>();
 
@@ -232,7 +233,9 @@
   const isOld = (s: Ship) => placeAge(s, nowMs)?.old ?? false;
   function labelText(s: Ship) {
     const a = placeAge(s, nowMs);
-    return a?.old ? `${shipName(s)} · ${a.ago}` : shipName(s);
+    if (a?.old) return `${shipName(s)} · ${a.ago}`;
+    const km = close.get(s.mmsi);
+    return km === undefined ? shipName(s) : `${shipName(s)} · ${milesWord(km)}`;
   }
   /** Where your ship and the picked one can be by now, once that is more than the drawing covers. */
   let spreads = $derived(
@@ -352,13 +355,13 @@
   </g>
   {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {kmPerPx} {up} {taken} {shore} />{/if}
   {#if ownDot && ringed}
-    {#each RINGS_NM as nm (nm)}
-      {@const r = nmToKm(nm)}
-      <g class="ring" class:on={ringAt === nm}>
+    {#each RINGS_MI as mi (mi)}
+      {@const r = mi * KM_PER_MI}
+      <g class="ring" class:on={ringAt === mi}>
         <circle cx={ownDot.x} cy={ownDot.y} {r} class="line" />
-        <circle cx={ownDot.x} cy={ownDot.y} {r} class="hit" role="presentation" onpointerenter={() => (ringAt = nm)} onpointerleave={() => (ringAt = null)} />
-        {#if ringAt === nm}
-          <text x={ownDot.x + r * 0.71 + 3 * kmPerPx} y={ownDot.y - r * 0.71 - 3 * kmPerPx} font-size={LABEL_PX * kmPerPx}>{nm} nm</text>
+        <circle cx={ownDot.x} cy={ownDot.y} {r} class="hit" role="presentation" onpointerenter={() => (ringAt = mi)} onpointerleave={() => (ringAt = null)} />
+        {#if ringAt === mi}
+          <text x={ownDot.x + r * 0.71 + 3 * kmPerPx} y={ownDot.y - r * 0.71 - 3 * kmPerPx} font-size={LABEL_PX * kmPerPx}>{mi} mi · {kmWord(r)}</text>
         {/if}
       </g>
     {/each}

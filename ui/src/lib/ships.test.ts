@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
-import { ahead, bearing, distance, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { kmBetween } from './repeaters';
+import { ahead, bearing, closeShips, CLOSE_TITLE, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -48,9 +49,7 @@ describe('sizeStep', () => {
 
 describe('distance and bearing', () => {
   it('measures one degree of latitude', () => {
-    const d = distance({ lat: 20, lon: -87 }, { lat: 21, lon: -87 });
-    expect(d.km).toBeCloseTo(111.2, 0);
-    expect(d.nm).toBeCloseTo(60, 0);
+    expect(kmBetween({ lat: 20, lon: -87 }, { lat: 21, lon: -87 })).toBeCloseTo(111.2, 0);
   });
   it('gives compass bearings', () => {
     const a = { lat: 20, lon: -87 };
@@ -65,7 +64,7 @@ describe('ahead', () => {
   it('goes north at 6 kn for 10 minutes: one nautical mile', () => {
     const p = ahead(ship({ speed: 6, course: 0 }))!;
     expect(p.lon).toBeCloseTo(-87, 5);
-    expect(distance({ lat: 20.5, lon: -87 }, p).nm).toBeCloseTo(1, 2);
+    expect(kmBetween({ lat: 20.5, lon: -87 }, p)).toBeCloseTo(1.852, 2);
     expect(p.lat).toBeGreaterThan(20.5);
   });
   it('goes east on course 90', () => {
@@ -168,7 +167,7 @@ describe('shipRows', () => {
     const r = shipRows(list, own, null, 0);
     expect(r.map((x) => x.ship.mmsi)).toEqual([3, 2, 5, 4]);
     expect(r[0].bearing).toBeCloseTo(0, 1);
-    expect(r[0].nm).toBeGreaterThan(0);
+    expect(r[0].km).toBeGreaterThan(0);
     expect(r[2].km).toBeNull();
   });
   it('measures from the site without an own ship', () => {
@@ -177,6 +176,47 @@ describe('shipRows', () => {
   });
   it('has no distances without any place to measure from', () => {
     expect(shipRows(list, null, null, 0).every((x) => x.km === null)).toBe(true);
+  });
+});
+
+describe('distance and speed in words', () => {
+  it('says miles and km, and feet and metres close by', () => {
+    const km = 2.4 * 1.852;
+    expect([milesWord(km), kmWord(km)]).toEqual(['2.8 mi', '4.4 km']);
+    expect([milesWord(22), kmWord(22)]).toEqual(['14 mi', '22 km']);
+    expect([milesWord(0.45), kmWord(0.45)]).toEqual(['0.3 mi', '450 m']);
+    expect([milesWord(0.09), kmWord(0.09)]).toEqual(['300 ft', '90 m']);
+    expect([kmWord(0.997), kmWord(9.97)]).toEqual(['1.0 km', '10 km']);
+  });
+  it('says knots as mph', () => {
+    expect([14.2, 22, 5].map(speedWord)).toEqual(['16 mph', '25 mph', '5.8 mph']);
+  });
+});
+
+describe('closeShips', () => {
+  const own = ship({ mmsi: 1, speed: 18 });
+  // 0.05 degrees of latitude is 3.5 miles, 0.1 is 6.9
+  const near = (o: Partial<Ship>) => ship({ lat: 20.55, speed: 14, ...o });
+  const at = (me: Ship | null, ...others: Ship[]) => [...closeShips(shipRows(others, me, null, 0), me, 0).keys()];
+  it('takes ships within 5 miles, not farther ones', () => {
+    expect(at(own, near({ mmsi: 2 }), near({ mmsi: 3, lat: 20.6 }), near({ mmsi: 4, lat: null }))).toEqual([2]);
+  });
+  it('leaves out ships at anchor or moored, and still ones while you lie still', () => {
+    const still = [near({ mmsi: 2, speed: 0 }), near({ mmsi: 3, speed: 0, status: 1 }), near({ mmsi: 4, speed: 0, status: 5 })];
+    expect(at(own, ...still)).toEqual([2]);
+    expect(at({ ...own, speed: 0 }, ...still, near({ mmsi: 5 }))).toEqual([5]);
+  });
+  it('has none without your ship, or from an old position', () => {
+    const other = near({ mmsi: 2, pos_ms: 600_000 });
+    const from = (me: Ship | null, o: Ship) => closeShips(shipRows([o], me, null, 600_000), me, 600_000).size;
+    expect(from(null, other)).toBe(0);
+    expect(from(own, other)).toBe(0);
+    expect(from({ ...own, pos_ms: 600_000 }, { ...other, pos_ms: 0 })).toBe(0);
+    expect(from({ ...own, pos_ms: 600_000 }, other)).toBe(1);
+  });
+  it('lists them first, and only once', () => {
+    const rows = shipRows([near({ mmsi: 2 }), near({ mmsi: 3, lat: 20.6 })], own, null, 0);
+    expect(rowGroups(rows, closeShips(rows, own, 0)).map((g) => [g.title, g.rows.map((r) => r.ship.mmsi)])).toEqual([[CLOSE_TITLE, [2]], ['Moving', [3]]]);
   });
 });
 
@@ -223,7 +263,7 @@ describe('measureFrom', () => {
   });
   it('drops the site when every ship is far from it: on a cruise', () => {
     expect(measureFrom([off], null, home)).toBeNull();
-    expect(shipRows([off], null, home, 0)[0].nm).toBeNull();
+    expect(shipRows([off], null, home, 0)[0].km).toBeNull();
   });
 });
 
@@ -368,8 +408,8 @@ describe('placeAge', () => {
   });
   it('says how far off an old position can be', () => {
     expect(placeAge(at, at.pos_ms + 10 * 60_000)!.driftKm).toBeCloseTo(3 * 1.852, 6);
-    expect(say({}, 10)).toBe('10 min ago, within 3.0 nm');
-    expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 11 nm');
+    expect(say({}, 10)).toBe('10 min ago, within 3.5 mi (5.6 km)');
+    expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 13 mi (21 km)');
   });
   it('gives a ship that stood still, or sent no speed, no distance', () => {
     expect(say({ speed: 0.2 }, 10)).toBe('10 min ago');
@@ -406,8 +446,8 @@ describe('withMine', () => {
     expect(mineKept(null, 0)).toBe(false);
   });
   it('measures no distances from an old position', () => {
-    expect(shipRows([last, other], last, null, 1000 + MEASURE_MS)[0].nm).not.toBeNull();
-    expect(shipRows([last, other], last, null, 1001 + MEASURE_MS)[0].nm).toBeNull();
+    expect(shipRows([last, other], last, null, 1000 + MEASURE_MS)[0].km).not.toBeNull();
+    expect(shipRows([last, other], last, null, 1001 + MEASURE_MS)[0].km).toBeNull();
   });
 });
 

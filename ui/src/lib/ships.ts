@@ -78,17 +78,23 @@ export function sizeStep(length_m: number | null): SizeStep {
 }
 
 export const KM_PER_NM = 1.852;
-export const kmToNm = (km: number) => km / KM_PER_NM;
-export const nmToKm = (nm: number) => nm * KM_PER_NM;
+export const KM_PER_MI = 1.609344;
+const FT_PER_MI = 5280;
+/** Nearer than this, miles say nothing: feet. */
+const LEAST_MI = 0.1;
+const tenth = (n: number, u: string) => `${n < 9.95 ? n.toFixed(1) : Math.round(n)} ${u}`;
+/** "2.8 mi", "14 mi", and "300 ft" for a ship beside you. */
+export function milesWord(km: number): string {
+  const mi = km / KM_PER_MI;
+  return mi < LEAST_MI ? `${Math.round((mi * FT_PER_MI) / 10) * 10} ft` : tenth(mi, 'mi');
+}
+/** "4.4 km", "22 km", and "450 m" under one. */
+export const kmWord = (km: number): string => (km < 0.995 ? `${Math.round(km * 100) * 10} m` : tenth(km, 'km'));
+/** A ship sends knots; people read mph: "16 mph". */
+export const speedWord = (kn: number): string => tenth((kn * KM_PER_NM) / KM_PER_MI, 'mph');
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
-
-/** Distance in km and nautical miles. */
-export function distance(a: Point, b: Point): { km: number; nm: number } {
-  const km = kmBetween(a, b);
-  return { km, nm: kmToNm(km) };
-}
 
 /** Initial bearing from `a` to `b`, degrees true 0-360. */
 export function bearing(a: Point, b: Point): number {
@@ -165,10 +171,11 @@ export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'sta
   const kn = s.speed !== null && s.speed >= MIN_MOVING_KN ? s.speed : 0;
   return { ago: `${shortAgo(ms / 1000)} ago`, old: ms > ownSilenceMs(s), driftKm: (kn * KM_PER_NM * ms) / 3600_000 };
 }
-/** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.3 nm". */
+/** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi (2.4 km)". */
 export function placeAgeWord(a: PlaceAge): string {
-  const nm = Math.ceil(kmToNm(a.driftKm) * 10 - 1e-6) / 10;
-  return a.old && nm > 0 ? `${a.ago}, within ${nm < 10 ? nm.toFixed(1) : Math.ceil(nm)} nm` : a.ago;
+  // rounded up: it is no farther than this
+  const up = (n: number) => (n < 10 ? (Math.ceil(n * 10 - 1e-6) / 10).toFixed(1) : String(Math.ceil(n)));
+  return a.old && a.driftKm > 0 ? `${a.ago}, within ${up(a.driftKm / KM_PER_MI)} mi (${up(a.driftKm)} km)` : a.ago;
 }
 
 /** The ship we are on: the loudest one still heard, 6 dB above every other, once heard for 2 minutes and with a position;
@@ -252,14 +259,13 @@ export function measureFrom(ships: Ship[], own: Ship | null, site: Point | null)
   if (own && own.lat !== null && own.lon !== null) return { lat: own.lat, lon: own.lon };
   if (!site) return null;
   const placed = ships.filter((s) => s.lat !== null && s.lon !== null);
-  return !placed.length || placed.some((s) => distance(site, { lat: s.lat!, lon: s.lon! }).km < SITE_FAR_KM) ? site : null;
+  return !placed.length || placed.some((s) => kmBetween(site, { lat: s.lat!, lon: s.lon! }) < SITE_FAR_KM) ? site : null;
 }
 
 export interface ShipRow {
   ship: Ship;
   /** from the own ship, else the site; null without a position or without a place to measure from */
   km: number | null;
-  nm: number | null;
   bearing: number | null;
 }
 
@@ -271,24 +277,46 @@ export function shipRows(ships: Ship[], own: Ship | null, site: Point | null, no
   const rows = ships
     .filter((s) => s.mmsi !== own?.mmsi)
     .map<ShipRow>((ship) => {
-      if (!from || ship.lat === null || ship.lon === null) return { ship, km: null, nm: null, bearing: null };
+      if (!from || ship.lat === null || ship.lon === null) return { ship, km: null, bearing: null };
       const p = { lat: ship.lat, lon: ship.lon };
-      const d = distance(from, p);
-      return { ship, km: d.km, nm: d.nm, bearing: bearing(from, p) };
+      return { ship, km: kmBetween(from, p), bearing: bearing(from, p) };
     });
   const byName = (a: ShipRow, b: ShipRow) => shipName(a.ship).localeCompare(shipName(b.ship));
   return rows.sort((a, b) => (a.km === null ? 1 : 0) - (b.km === null ? 1 : 0) || (a.km !== null && b.km !== null ? a.km - b.km : 0) || byName(a, b));
+}
+
+/** Nearer to your ship than this is close, miles: the first ring. */
+export const CLOSE_MI = 5;
+/** Rings round your ship, miles. */
+export const RINGS_MI = [CLOSE_MI, 10, 20];
+/**
+ * The ships close to yours now, by MMSI, with how far off they are in km. One at anchor or moored is no news, nor is one
+ * lying still while you do. None from an old position, yours or theirs: it can be miles from there.
+ */
+export function closeShips(rows: ShipRow[], own: Ship | null, nowMs: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const old = (s: Ship) => placeAge(s, nowMs)?.old ?? true;
+  if (!own || old(own)) return out;
+  const moves = (s: Ship) => (s.speed ?? 0) >= MIN_MOVING_KN;
+  for (const { ship: s, km } of rows) {
+    if (km === null || km > CLOSE_MI * KM_PER_MI || old(s)) continue;
+    if (moves(s) || (moves(own) && s.status !== 1 && s.status !== 5)) out.set(s.mmsi, km);
+  }
+  return out;
 }
 
 export interface RowGroup {
   title: string;
   rows: ShipRow[];
 }
-/** The rows under what the ships are doing, in the order given; empty groups are left out. */
-export function rowGroups(rows: ShipRow[]): RowGroup[] {
+export const CLOSE_TITLE = 'Close to your ship';
+/** The ships close to yours first, then the rows under what the ships are doing, in the order given; empty groups are left out. */
+export function rowGroups(all: ShipRow[], close: ReadonlyMap<number, number> = new Map()): RowGroup[] {
+  const rows = all.filter((r) => !close.has(r.ship.mmsi));
   const placed = (r: ShipRow) => r.ship.lat !== null && r.ship.lon !== null;
   const moving = (r: ShipRow) => (r.ship.speed ?? 0) >= MIN_MOVING_KN;
   return [
+    { title: CLOSE_TITLE, rows: all.filter((r) => close.has(r.ship.mmsi)) },
     { title: 'Moving', rows: rows.filter((r) => placed(r) && moving(r)) },
     { title: 'Not moving', rows: rows.filter((r) => placed(r) && !moving(r)) },
     { title: 'No position yet', rows: rows.filter((r) => !placed(r)) },

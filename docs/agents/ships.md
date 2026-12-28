@@ -3,7 +3,12 @@
 - Issue "Ships: AIS on a map" (#81). Mockup: https://claude.ai/artifact/AQwoNMEMDdgqXbBmm1nRSE.
 - Owner, 2026-12-17: a Ships tab on the Marine band (`marine`), not a rail entry. Map left, ships right (`MapSplit`). Built for a Caribbean cruise, where there is no site but ships send GPS positions.
 - Owner, 2026-12-17: hull glyph turned to heading, coloured by family; a plain hull until the static report arrives (a triangle before 2026-12-22); 3 least sizes by length; a line to where the ship will be in 10 minutes (2 close in since 2026-12-22).
-- Owner, 2026-12-17: rings at 5, 10 and 20 nm around your own ship only; a ring's label shows only on hover.
+- Owner, 2026-12-17: rings around your own ship only; a ring's label shows only on hover. Miles since 2026-12-27 (`RINGS_MI`), nautical miles before.
+- Owner, 2026-12-27 (issue "Ships: show distance in miles and km, not nautical miles" (#138)): miles and km together, speed in mph, no nm or knots on screen. `milesWord`, `kmWord`, `speedWord`. `Ship.speed` stays in knots.
+- Owner, 2026-12-27: "especially want to know when the ships are close to what i've marked as my ship". `closeShips`: within `CLOSE_MI` (the first ring) of "My ship"; not round a ship only guessed.
+- Close ships are the first group in the list, with the distance bold, and their map names carry it. It is a steady state: no sound and no notice outside Ships.
+- Not close: a ship at anchor or moored, a still one while yours is still (a port would fill the group), and any with an old position, yours or theirs.
+- Seen 2026-12-27 in the simulator through `squelch serve` in headless Chromium, dark and light: the group, the map name, all three ring labels. Not seen on the real dongle or in WKWebView.
 - Owner, 2026-12-17: own ship = the loudest steady ship; "Not my ship" moves the guess on. NMEA output is out of scope for #81.
 - Simulator MMSIs are 999000101-108, made up. Never put a real MMSI in a test.
 
@@ -55,7 +60,7 @@
 - "Not my ship" works like "I'm on land" (owner, 2026-12-22): in memory only, forgotten after `ANSWER_MS`, and undone on the ship's card ("Undo"). The old `ships.notMine` in `state.json` is no longer read.
 - With no own ship, distances are from the site only while a ship is within `SITE_FAR_KM` of it; else none, and the map frames the ships.
 - The saved location is not drawn on the Ships map (owner, 2026-12-25): it was an unlabelled yellow dot beside your own ship, and at sea it only marked where "I'm here" was last clicked.
-- Rows are grouped Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.
+- Rows are grouped Close to your ship, Moving, Not moving, No position yet (`rowGroups`). A ship with no name is "US ship" by its MMSI's first three digits (`flagOf`, `mids.json`, taken from Wikipedia's copy of the ITU table 2026-12-22). `kindWord` names tugs, pilots and law enforcement.
 - An MMSI under 10,000,000 is a shore station (00MIDxxxx): one line under the list, never a ship, a mark or the own-ship guess (`isStation`).
 - Speed 1022 means "102.2 kn or more" and is read as unknown; a moored ship sent it, real dongle, 2026-12-22.
 - No hover card on a ship: it repeated the label (owner, 2026-12-22).
@@ -66,10 +71,10 @@
 ## Age of a position (2026-12-25)
 - Owner, 2026-12-25: show when the last position came and how sure the place on the map is. `placeAge` in `lib/ships.ts`.
 - A ship stays drawn at the last position it sent, never moved on by guess. Its age is always in its row, in the "You may be on" box and in its card.
-- Old means silent longer than `ownSilenceMs`: the hull fades, the map label gets the age, and the row turns orange and adds "within n nm".
+- Old means silent longer than `ownSilenceMs`: the hull fades, the map label gets the age, and the row turns orange and adds "within n mi (n km)".
 - "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
 - A solid circle of that size is drawn round your own ship and the picked one only, once larger than the hull. No fill: it tinted the whole sea close in.
-- The 5, 10 and 20 nm rings are gone while your ship's position is old and it was moving (owner, 2026-12-25): they would measure from the wrong place. A moored ship keeps them.
+- The rings are gone while your ship's position is old and it was moving (owner, 2026-12-25): they would measure from the wrong place. A moored ship keeps them.
 - The map's own framing widens in its steps so your ship's circle fits once its position is old (`roundKm`), north up or turned; a view the user zoomed stays.
 - Seen 2026-12-25 through `squelch serve` in headless Chromium, the owner's log of that day replayed, page clock moved on: guess, own ship, picked ship, light and dark. Not seen: WKWebView, a busy harbour.
 

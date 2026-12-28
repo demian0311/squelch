@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { flagOf, infoFacts, isStation, kindWord, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
@@ -83,7 +83,10 @@
   let refused = $derived(refusedNow(notMine, clockMs));
   let own = $derived(onLand ? null : ownShip(ships, mine, refused, clockMs));
   let settled = $derived(own !== null && own.mmsi === mine);
-  let groups = $derived(rowGroups(shipRows(ships, own, site, clockMs)));
+  let rows = $derived(shipRows(ships, own, site, clockMs));
+  // only round the ship the user marked: a guess can be the wrong ship
+  let close = $derived(closeShips(rows, settled ? own : null, clockMs));
+  let groups = $derived(rowGroups(rows, close));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
 
@@ -149,8 +152,6 @@
 
   // ── words ─────────────────────────────
   const fix = (n: number | null, digits = 0) => (n === null ? '' : n.toFixed(digits));
-  const dist = (nm: number | null) => (nm === null ? '' : `${nm < 10 ? nm.toFixed(1) : Math.round(nm)} nm`);
-  const speedWord = (s: Ship) => (s.speed === null ? null : `${fix(s.speed, 1)} kn`);
   /** What a row says under the name: what it is, then what it does. */
   function doing(s: Ship): string {
     const moving = (s.speed ?? 0) >= MIN_MOVING_KN;
@@ -159,7 +160,7 @@
     const words = [
       kindWord(s.ship_type) ?? (s.name?.trim() || !flagOf(s.mmsi) ? null : `MMSI ${s.mmsi}`),
       s.length_m ? `${Math.round(s.length_m)} m` : null,
-      moving ? `${speedWord(s)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
+      moving ? `${speedWord(s.speed!)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
       // "Under way" adds nothing to a speed, and is wrong for a ship that stands still
       status && s.status !== 0 ? status : !moving && s.speed !== null ? 'Stopped' : null,
       s.destination ? `to ${s.destination}` : null,
@@ -187,7 +188,7 @@
       ['Size', size(s)],
       ['Going to', s.destination],
       ['Draught', s.draught === null ? null : `${fix(s.draught, 1)} m`],
-      ['Speed', speedWord(s)],
+      ['Speed', s.speed === null ? null : speedWord(s.speed)],
       ['Course', degWord(s.course)],
       ['Heading', degWord(s.heading)],
       ['Status', statusWord(s.status)],
@@ -213,11 +214,11 @@
   {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{/if}
 {/snippet}
 
-{#snippet row(s: Ship, right: string, yours = false)}
+{#snippet row(s: Ship, right: string, yours = false, under = '')}
   <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
     {@render glyph(s, yours)}
     <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
-    <span class="r" class:fig={!yours}>{right}</span>
+    <span class="r" class:fig={!yours} class:close={close.has(s.mmsi)}>{right}{#if under}<small>{under}</small>{/if}</span>
     <small class="line">
       <span>{doing(s)}</span>
       {@render placed(s)}
@@ -273,7 +274,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {own} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {own} {close} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}
@@ -317,7 +318,7 @@
           <h3 class="sect">{g.title}</h3>
           {#each g.rows as r (r.ship.mmsi)}
             {@const s = r.ship}
-            {@render row(s, r.nm === null ? '' : `${dist(r.nm)} ${compassLetters(r.bearing!)}`)}
+            {@render row(s, r.km === null ? '' : `${milesWord(r.km)} ${compassLetters(r.bearing!)}`, false, r.km === null ? '' : kmWord(r.km))}
             {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
           {/each}
         {:else}
@@ -551,10 +552,22 @@
     font-weight: 400;
   }
   .row .r {
+    text-align: right;
     font-size: 12.5px;
     color: var(--fg-dim);
   }
-  .row small {
+  .row .r small {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--fg-dim);
+  }
+  .row .r.close {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--fg-bright);
+  }
+  .row > small {
     grid-column: 2 / -1;
   }
   .line {
