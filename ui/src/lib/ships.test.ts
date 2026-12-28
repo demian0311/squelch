@@ -3,7 +3,7 @@ import type { Ship } from './api';
 import { toKm } from './terrain';
 import { ANSWER_MS, reanchored, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
-import { ahead, bearing, closeShips, CLOSE_TITLE, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { ahead, bearing, closeShips, CLOSE_TITLE, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -218,6 +218,51 @@ describe('closeShips', () => {
   it('lists them first, and only once', () => {
     const rows = shipRows([near({ mmsi: 2 }), near({ mmsi: 3, lat: 20.6 })], own, null, 0);
     expect(rowGroups(rows, closeShips(rows, own, 0)).map((g) => [g.title, g.rows.map((r) => r.ship.mmsi)])).toEqual([[CLOSE_TITLE, [2]], ['Moving', [3]]]);
+  });
+});
+
+describe('how ships pass', () => {
+  // at the equator, where a minute of either is a nautical mile; both 12 kn
+  const own = ship({ mmsi: 1, lat: 0, lon: 0, speed: 12, course: 0 });
+  const nm = 1.852;
+  it('meets one coming the other way, a mile to the side', () => {
+    const p = passOf(own, ship({ mmsi: 2, lat: 4 / 60, lon: 1 / 60, speed: 12, course: 180 }), 0)!;
+    expect(p.min).toBeCloseTo(10, 1);
+    expect(p.km).toBeCloseTo(nm, 1);
+    expect(passWord(p, true)).toBe('Passes 1.2 mi away in 10 min');
+  });
+  it('meets one that crosses', () => {
+    const p = passOf(own, ship({ mmsi: 2, lat: 2 / 60, lon: 2 / 60, speed: 12, course: 270 }), 0)!;
+    expect(p.min).toBeCloseTo(10, 1);
+    expect(passWord(p, true)).toBe('Passes under 0.2 mi away in 10 min');
+  });
+  it('moves both on to now, each from its own last position', () => {
+    // a minute old, so 0.2 nm farther on
+    const p = passOf({ ...own, pos_ms: 60_000 }, ship({ mmsi: 2, lat: 4 / 60, lon: 1 / 60, speed: 12, course: 180 }), 60_000)!;
+    expect(p.min).toBeCloseTo(9.5, 1);
+  });
+  it('works across the date line', () => {
+    const p = passOf({ ...own, lon: 179.99 }, ship({ mmsi: 2, lat: 4 / 60, lon: -179.99, speed: 12, course: 180 }), 0)!;
+    expect(p.km).toBeCloseTo(2.2, 1);
+  });
+  it('cannot tell without a speed or direction, from an old position, or for two that keep pace', () => {
+    const o = ship({ mmsi: 2, lat: 0.05, speed: 12, course: 180, lon: 0 });
+    expect(passOf(own, { ...o, speed: null }, 0)).toBeNull();
+    expect(passOf(own, { ...o, course: null }, 0)).toBeNull();
+    expect(passOf(own, o, 600_000)).toBeNull();
+    expect(passOf(own, { ...o, course: 0 }, 0)).toBeNull();
+  });
+  it('says only what is near and soon', () => {
+    expect(passWord({ km: 1, min: 31 }, true)).toBeNull();
+    expect(passWord({ km: 9, min: 5 }, true)).toBeNull();
+    expect(passWord({ km: 1, min: 0.2 }, true)).toBe('Nearest now');
+    expect(passWord({ km: 1, min: -5 }, true)).toBe('Moving away');
+    expect(passWord({ km: 1, min: -5 }, false)).toBeNull();
+  });
+  it('says nothing of a moored ship, and nothing without yours', () => {
+    const o = ship({ mmsi: 2, lat: 0.05, lon: 0, speed: 0, status: 5 });
+    const say = (me: Ship | null, s: Ship) => passWords(shipRows([s], me, null, 0), me, new Map(), 0).size;
+    expect([say(own, o), say(own, { ...o, status: 0 }), say(null, { ...o, status: 0 })]).toEqual([0, 1, 0]);
   });
 });
 

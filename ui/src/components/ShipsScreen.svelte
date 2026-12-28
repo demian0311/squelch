@@ -6,7 +6,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
@@ -86,6 +86,7 @@
   let rows = $derived(shipRows(ships, own, site, clockMs));
   // only round the ship the user marked: a guess can be the wrong ship
   let close = $derived(closeShips(rows, settled ? own : null, clockMs));
+  let passes = $derived(passWords(rows, settled ? own : null, close, clockMs));
   let groups = $derived(rowGroups(rows, close));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
@@ -224,6 +225,7 @@
     {@render glyph(s, yours)}
     <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
     <span class="r" class:fig={!yours} class:close={close.has(s.mmsi)}>{right}{#if under}<small>{under}</small>{/if}</span>
+    {#if passes.has(s.mmsi)}<small class="pass"><Icon name="arc" size={13} />{passes.get(s.mmsi)}</small>{/if}
     <small class="line">
       <span>{doing(s)}</span>
       {@render placed(s)}
@@ -570,6 +572,16 @@
   .row .r.close {
     font-size: 14px;
     font-weight: 700;
+    color: var(--fg-bright);
+  }
+  .row .pass {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--fg-bright);
   }
   .row > small {

@@ -35,6 +35,7 @@ The radio hears the ships directly, with no internet. It listens on two channels
 - The line ahead of a ship ends where it will be in 10 minutes, or in 2 minutes when you are zoomed in close.
 - The dashed rings are 5, 10 and 20 miles from your own ship. Point at a ring to read its distance.
 - Once you mark your ship, others within 5 miles are listed first, and their names on the map say how far off they are.
+- A ship on its way past yours says how near it will pass and when, if both keep their speed and course.
 - The compass above the zoom buttons turns the map so your own ship points straight up. The direction shows at the top, such as "SE 113°". Wind or current can push a ship a little sideways, and then the line ahead of it leans. Click the compass again for north up. It shows only when Squelch knows your ship.
 - Click a ship, on the map or in the list, for its callsign, size, destination and status.
 

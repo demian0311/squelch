@@ -306,6 +306,63 @@ export function closeShips(rows: ShipRow[], own: Ship | null, nowMs: number): Ma
   return out;
 }
 
+/** A pass farther ahead than this is not told, minutes: ships turn. */
+export const PASS_MIN = 30;
+/** Two ships whose speeds and courses differ by less than this keep their distance, knots: when they pass is noise. */
+const PASS_LEAST_KN = 1;
+/** Speed and course are not exact enough to call a pass nearer than this, miles. */
+const PASS_LEAST_MI = 0.2;
+/** How two ships pass if both hold speed and course. */
+export interface Pass {
+  /** how near, km */
+  km: number;
+  /** minutes until then; negative once it is past */
+  min: number;
+}
+/** km/min east and north; null for one that moves and gave no direction, or gave no speed. */
+function velocity(s: Ship): [number, number] | null {
+  if (s.speed === null) return null;
+  if (s.speed < MIN_MOVING_KN) return [0, 0];
+  const dir = s.course ?? s.heading;
+  if (dir === null) return null;
+  const v = (s.speed * KM_PER_NM) / 60;
+  return [v * Math.sin(rad(dir)), v * Math.cos(rad(dir))];
+}
+/** Where and when `s` is nearest to `own`, each first moved on from its last position to now. Null when it cannot be told, or they keep their distance. */
+export function passOf(own: Ship, s: Ship, nowMs: number): Pass | null {
+  if ([own, s].some((x) => placeAge(x, nowMs)?.old ?? true)) return null;
+  const [a, b, va, vb] = [shipPlace(own, nowMs), shipPlace(s, nowMs), velocity(own), velocity(s)];
+  if (!a || !b || !va || !vb) return null;
+  const kmPerDeg = (6371 * Math.PI) / 180;
+  const x = (((b.lon - a.lon + 540) % 360) - 180) * kmPerDeg * Math.cos(rad((a.lat + b.lat) / 2));
+  const y = (b.lat - a.lat) * kmPerDeg;
+  const [vx, vy] = [vb[0] - va[0], vb[1] - va[1]];
+  const v2 = vx * vx + vy * vy;
+  if (Math.sqrt(v2) < (PASS_LEAST_KN * KM_PER_NM) / 60) return null;
+  const min = -(x * vx + y * vy) / v2;
+  return { km: Math.hypot(x + vx * min, y + vy * min), min };
+}
+/** "Passes 0.8 mi away in 6 min", for a ship that comes close soon; "Moving away" only for one that is close now. */
+export function passWord(p: Pass | null, isClose: boolean): string | null {
+  if (!p) return null;
+  if (p.min < -0.5) return isClose ? 'Moving away' : null;
+  const mi = p.km / KM_PER_MI;
+  if (mi > CLOSE_MI || p.min > PASS_MIN) return null;
+  if (p.min < 0.5) return 'Nearest now';
+  return `Passes ${mi < PASS_LEAST_MI ? `under ${PASS_LEAST_MI} mi` : milesWord(p.km)} away in ${Math.round(p.min)} min`;
+}
+/** What each row says of its pass, by MMSI. A ship at anchor or moored says nothing. */
+export function passWords(rows: ShipRow[], own: Ship | null, close: ReadonlyMap<number, number>, nowMs: number): Map<number, string> {
+  const out = new Map<number, string>();
+  if (!own) return out;
+  for (const { ship: s } of rows) {
+    if (s.status === 1 || s.status === 5) continue;
+    const w = passWord(passOf(own, s, nowMs), close.has(s.mmsi));
+    if (w) out.set(s.mmsi, w);
+  }
+  return out;
+}
+
 export interface RowGroup {
   title: string;
   rows: ShipRow[];
