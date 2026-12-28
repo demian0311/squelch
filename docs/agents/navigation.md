@@ -2,8 +2,11 @@
 
 - Navigation (overhaul 2026-12-13, owner: "the layout on the left is bad, the settings screen is bad, getting around is lame").
   - Rail (`BandRail.svelte`, `lib/nav.ts`): no find field (removed 2026-12-13, owner: nothing to type in it), folding groups with counts, rows of icon + name + a plain purpose line (`bandBlurb`), ham bands lowest first (`railGroups`), key numbers only in tooltips.
-  - The top row is the narrow/widen toggle, then Near you (`home.md`), Bookmarks, Recordings and Settings as icon buttons (counts in tooltips, red dot on the gear for a problem); narrow, they stack in a column.
-  - The toggle sits 14 px from the left edge in both widths, so one spot opens and closes the rail (owner, 2026-12-13).
+  - Under the list, one row each: Near you (`home.md`), Bookmarks, Recordings, Settings, then the narrow/widen toggle (counts in tooltips, red dot on the gear for a problem). Until 2026-12-27 they were icons above it.
+  - Narrow, only the words go: no shape moves (owner, 2026-12-27, issue "Band list: shapes stay in place when narrowed" (#140), mockup https://claude.ai/artifact/MQCByaKS3jj477G7x22Uxq, option 1).
+    - So heading, band and bottom row heights are fixed, icons sit 16 px from the left in both widths, and a coloured line fills the heading's place.
+    - A folded group stays folded when narrow (thicker line, click opens it).
+    - Seen 2026-12-27 on the simulator's served page in headless Chromium, dark and light, 1168x758: every icon moved 0 px, also with a group folded, the list scrolled, and Settings open. At that height the last band needs a scroll. Not seen: the macOS window, Omarchy, the "Needs a long wire" group when narrow.
   - Bands the antenna can't hear (`antennaMissing`) follow `unheard` in `settings.toml` (Settings → Band list, shown unless the antenna is `both`): `fold` (default) moves them into one closed group at the end, "Needs a long wire" / "Needs a whip", `show` dims them in place, `hide` drops them with a "N hidden for this antenna" line, and typing a frequency still tunes them;
   - the current band always stays in its group (`splitUnheard`).
   - Before 2026-12-13 every such row wore a grey `wire`/`whip` tag (issue "Band list: antenna tag, fold or hide unhearable bands, and where Yours lives" (#67), mockup https://claude.ai/artifact/HpxZBTphvCrvCpGmBH4ugS, option 1).

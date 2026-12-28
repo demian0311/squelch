@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The band list: what each band is for in plain words, your own things and the narrow toggle above it, and the bands the antenna can't hear set apart.
+  // The band list: what each band is for in plain words, your own things and the narrow toggle under it, and the bands the antenna can't hear set apart.
   import type { Band, BandPlan, Unheard } from '../lib/api';
   import { bandShort } from '../lib/radio';
   import { bandBlurb, bandRange, railGroups, splitUnheard } from '../lib/nav';
@@ -53,26 +53,6 @@
 </script>
 
 <nav aria-label="Bands" class:closed={!open}>
-  <div class="top">
-    <button class="toggle" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
-      <Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} />
-    </button>
-    <div class="mine">
-      <button class:sel={yours === 'home'} onclick={() => onYours('home')} title="Near you: what is on the air here, one click each (h)" aria-label="Near you" aria-current={yours === 'home' ? 'page' : undefined}>
-        <Icon name="home" size={16} />
-      </button>
-      <button class:sel={yours === 'bookmarks'} onclick={() => onYours('bookmarks')} title={`Bookmarks${bookmarkCount ? ` · ${bookmarkCount}` : ''}: every saved frequency, and times to tune in (b)`} aria-label="Bookmarks" aria-current={yours === 'bookmarks' ? 'page' : undefined}>
-        <Icon name="bookmark" size={16} filled={yours === 'bookmarks'} />
-      </button>
-      <button class:sel={yours === 'recordings'} onclick={() => onYours('recordings')} title={`Recordings${recordingCount ? ` · ${recordingCount}` : ''}: everything saved with the record button (r)`} aria-label="Recordings" aria-current={yours === 'recordings' ? 'page' : undefined}>
-        <Icon name="tape" size={16} />
-      </button>
-      <button class:sel={yours === 'settings'} onclick={() => onYours('settings')} title={problem ? 'Settings: something needs a look (s)' : 'Settings: where you are, antenna, receiver (s)'} aria-label="Settings" aria-current={yours === 'settings' ? 'page' : undefined}>
-        <Icon name="gear" size={16} />
-        {#if problem}<span class="dot"></span>{/if}
-      </button>
-    </div>
-  </div>
   <div class="list">
     {#snippet row(band: Band, key: number)}
       {@const sel = band.id === current && !yours}
@@ -99,31 +79,31 @@
         {/if}
       </button>
     {/snippet}
+    <!-- narrow, a line stands where the words were, at the same height; thicker while the group is folded -->
+    {#snippet heading(name: string, count: number, shut: boolean)}
+      {#if open}
+        {name}<span class="count">{count}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
+      {:else}
+        <span class="line" class:shut></span>
+      {/if}
+    {/snippet}
     {#each groups as g (g.id)}
       {@const shut = folded[g.id]}
       <div class="group" style:--c={hues[g.id]}>
-        {#if open}
-          <button class="head" onclick={() => (folded[g.id] = !folded[g.id])} aria-expanded={!shut} title={shut ? `Show ${g.name}` : `Fold ${g.name}`}>
-            {g.name}<span class="count">{g.bands.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
-          </button>
-        {:else}
-          <div class="divider"></div>
-        {/if}
+        <button class="head" onclick={() => (folded[g.id] = !folded[g.id])} aria-expanded={!shut} aria-label={g.name} title={shut ? `Show ${g.name}` : `Fold ${g.name}`}>
+          {@render heading(g.name, g.bands.length, shut)}
+        </button>
         {#each g.bands as { band, key } (band.id)}
-          {#if !open || !shut || band.id === current}{@render row(band, key)}{/if}
+          {#if !shut || band.id === current}{@render row(band, key)}{/if}
         {/each}
       </div>
     {/each}
     {#if away.length}
       {@const shut = !awayOpen}
       <div class="group away">
-        {#if open}
-          <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Band list says what to do with these.` : ''}>
-            {awayNeed ? AWAY[awayNeed] : 'Needs another antenna'}<span class="count">{away.length}</span><span class="chev"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
-          </button>
-        {:else}
-          <button class="divider more" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? AWAY[awayNeed] : ''}></button>
-        {/if}
+        <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Band list says what to do with these.` : ''}>
+          {@render heading(awayNeed ? AWAY[awayNeed] : 'Needs another antenna', away.length, shut)}
+        </button>
         {#if !shut}
           {#each away as { band, key } (band.id)}
             <div class="faint" style:--c={hues[band.group]}>{@render row(band, key)}</div>
@@ -131,9 +111,25 @@
         {/if}
       </div>
     {/if}
-    {#if hidden && open}
-      <button class="hidden" onclick={() => onYours('settings')} title="Settings → Band list">{hidden} hidden for this antenna</button>
+    {#if hidden}
+      <button class="hidden" onclick={() => onYours('settings')} title={`${open ? '' : `${hidden} hidden for this antenna · `}Settings → Band list`} aria-label="{hidden} hidden for this antenna">{open ? `${hidden} hidden for this antenna` : `+${hidden}`}</button>
     {/if}
+  </div>
+  <div class="foot">
+    {#snippet mine(id: Yours, name: string, icon: string, title: string)}
+      <button class="row" class:sel={yours === id} onclick={() => onYours(id)} {title} aria-label={name} aria-current={yours === id ? 'page' : undefined}>
+        <span class="glyph"><Icon name={icon} size={17} filled={id === 'bookmarks' && yours === id} />{#if id === 'settings' && problem}<span class="dot"></span>{/if}</span>
+        {#if open}{name}{/if}
+      </button>
+    {/snippet}
+    {@render mine('home', 'Near you', 'home', 'Near you: what is on the air here, one click each (h)')}
+    {@render mine('bookmarks', 'Bookmarks', 'bookmark', `Bookmarks${bookmarkCount ? ` · ${bookmarkCount}` : ''}: every saved frequency, and times to tune in (b)`)}
+    {@render mine('recordings', 'Recordings', 'tape', `Recordings${recordingCount ? ` · ${recordingCount}` : ''}: everything saved with the record button (r)`)}
+    {@render mine('settings', 'Settings', 'gear', problem ? 'Settings: something needs a look (s)' : 'Settings: where you are, antenna, receiver (s)')}
+    <button class="row" onclick={onToggle} aria-label={open ? 'Narrow the band list' : 'Widen the band list'} title={open ? 'Narrow the band list' : 'Widen the band list'}>
+      <span class="glyph"><Icon name={open ? 'sidebarClose' : 'sidebarOpen'} size={17} /></span>
+      {#if open}Narrow{/if}
+    </button>
   </div>
 </nav>
 
@@ -146,14 +142,14 @@
     min-height: 0;
   }
   nav.closed {
-    width: 60px;
-    flex-basis: 60px;
+    width: 64px;
+    flex-basis: 64px;
   }
   .list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 8px 8px;
+    padding: 10px 8px 8px;
     display: flex;
     flex-direction: column;
   }
@@ -167,7 +163,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 28px;
+    flex: none;
+    height: 28px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--r-sm);
@@ -188,27 +185,30 @@
     display: flex;
     margin-left: auto;
   }
-  .divider {
+  .line {
+    width: 20px;
     height: 2px;
-    margin: 8px 12px;
+    margin-left: 6px;
     border-radius: 1px;
-    background: color-mix(in srgb, var(--c) 45%, transparent);
+    background: color-mix(in srgb, var(--c) 55%, transparent);
+  }
+  .line.shut {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--c);
   }
   .band {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
-    padding: 3px 8px;
+    flex: none;
+    height: 42px;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--r);
     background: transparent;
     color: var(--fg);
     text-align: left;
-  }
-  nav.closed .band {
-    justify-content: center;
-    padding: 3px 0;
   }
   .band:hover {
     background: var(--raise);
@@ -280,13 +280,6 @@
     padding-top: 6px;
     border-top: 1px solid var(--muted);
   }
-  .away .more {
-    height: 14px;
-    border: 0;
-    padding: 0;
-    background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat;
-    cursor: pointer;
-  }
   .hidden {
     margin: 8px 8px 0;
     padding: 0;
@@ -295,51 +288,47 @@
     color: var(--fg-dim);
     font-size: 11.5px;
     text-align: left;
+    white-space: nowrap;
   }
   .hidden:hover {
     color: var(--fg);
   }
-  /* the toggle sits 14px from the left edge both wide and narrow, so one spot opens and closes */
-  .top {
+  /* the same rows wide and narrow, only the words go, so no shape moves */
+  .foot {
+    flex: none;
+    margin: 0 8px;
+    padding: 6px 0 10px;
+    border-top: 1px solid var(--muted);
+  }
+  .row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin: 10px 8px 4px 14px;
-  }
-  nav.closed .top {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
-  }
-  .mine {
-    flex: none;
-    display: flex;
-    gap: 1px;
-  }
-  nav.closed .mine {
-    flex-direction: column;
-  }
-  .mine button,
-  .toggle {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 32px;
+    gap: 10px;
+    width: 100%;
     height: 32px;
-    padding: 0;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--r);
     background: transparent;
     color: var(--fg-dim);
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
   }
-  .mine button:hover,
-  .toggle:hover {
+  .row:hover {
     background: var(--raise);
     color: var(--fg);
   }
-  .mine button.sel {
+  .row.sel {
     background: var(--sel);
     color: var(--fg-bright);
+  }
+  .glyph {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
   }
   .dot {
     position: absolute;
