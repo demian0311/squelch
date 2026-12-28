@@ -5,6 +5,7 @@ import type { MapLimits, MapView } from './mapview';
 import mids from './mids.json';
 import { kmBetween } from './repeaters';
 import { shortAgo } from './repscreen';
+import { fromKm, toKm } from './terrain';
 
 export type Family = 'passenger' | 'fast' | 'cargo' | 'tanker' | 'tug' | 'patrol' | 'sail' | 'motor' | 'fishing' | 'service' | 'other' | 'unknown';
 export type Point = { lat: number; lon: number };
@@ -368,6 +369,25 @@ export function turned(p: Km, up: number): Km {
   const c = Math.cos(rad(up));
   const s = Math.sin(rad(up));
   return { x: p.x * c + p.y * s, y: p.y * c - p.x * s };
+}
+
+/** Where a map in km is measured from, and the direction at its top. */
+export type Origin = Point & { up: number };
+/** A view kept over the same ground, at the same zoom, when the map's origin or direction changes. A turn goes round
+ * the first of `ships` in view, so that one stays where it is on screen, else round the middle. */
+export function reanchored(v: MapView, was: Origin, now: Origin, aspect: number, ships: Point[]): MapView {
+  const spot = (o: Origin, lon: number, lat: number) => {
+    const [x, y] = toKm(o, lon, lat);
+    return turned({ x, y }, o.up);
+  };
+  for (const ship of ships) {
+    const a = spot(was, ship.lon, ship.lat);
+    if (Math.abs(a.x - v.x) > v.halfKm * aspect || Math.abs(a.y - v.y) > v.halfKm) continue;
+    const b = spot(now, ship.lon, ship.lat);
+    return { x: v.x - a.x + b.x, y: v.y - a.y + b.y, halfKm: v.halfKm };
+  }
+  const p = turned(v, -was.up);
+  return { ...spot(now, ...fromKm(was, p.x, p.y)), halfKm: v.halfKm };
 }
 
 /** On a turned map your ship sits this share of the half-height under the middle, so more shows ahead. */

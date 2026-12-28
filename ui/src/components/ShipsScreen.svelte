@@ -116,6 +116,11 @@
     const shown = pickMmsi;
     if (shown !== null) tick().then(() => map_el?.show(shown));
   }
+  /** "My ship": the map stays where it is, unless the ship is out of view. */
+  function mark(mmsi: number) {
+    onMine(mmsi);
+    tick().then(() => map_el?.show(mmsi));
+  }
   function hoverOnMap(mmsi: number | null) {
     hoverId = mmsi;
     // its row may be out of sight; an open card being read stays where it is
@@ -233,7 +238,7 @@
     {:else if refused.has(s.mmsi)}
       <p class="refused">Not my ship <button class="no" title="Let the guess pick this ship again" onclick={() => onNotMine(s.mmsi, false)}>Undo</button></p>
     {:else if s.mmsi !== own?.mmsi}
-      <p class="refused"><button class="no" title="You are on this ship" onclick={() => onMine(s.mmsi)}>My ship</button></p>
+      <p class="refused"><button class="no" title="You are on this ship" onclick={() => mark(s.mmsi)}>My ship</button></p>
     {/if}
     {#if looking}
       <p class="looking">Looking it up in Wikidata…</p>
@@ -295,7 +300,7 @@
             <Icon name="anchor" size={16} />
             <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}<br />{@render placed(own)}</span>
             <div class="answers">
-              <button class="no yes" onclick={() => onMine(own.mmsi)}>My ship</button>
+              <button class="no yes" onclick={() => mark(own.mmsi)}>My ship</button>
               <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
               <button class="no" onclick={() => onOnLand(true)}>I'm on land</button>
             </div>

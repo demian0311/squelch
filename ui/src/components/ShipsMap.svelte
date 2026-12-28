@@ -17,7 +17,7 @@
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
-  import { ahead, aheadMinutes, frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { ahead, aheadMinutes, frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { hullEnd, lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import MapCredit from './MapCredit.svelte';
@@ -131,14 +131,28 @@
     if (!g.dragged()) go();
   };
 
-  // when the map turns, a view with your ship in it keeps the ship where it is on screen; one of another place keeps the place
-  let upWas = 0;
+  // The view is in km from the origin. While that is one ship the view goes along with it, and when the map turns, a view
+  // with your ship in it keeps the ship where it is on screen; one of another place keeps the place. When the origin becomes
+  // something else ("My ship", "I'm on land", another guess), the view keeps its ground (#139).
+  let origin = $derived(from || placed.length ? { ship: ownDot?.s.mmsi ?? null, lat, lon, up } : null);
+  let originWas: typeof origin = null;
   $effect.pre(() => {
-    const by = up - upWas;
-    upWas = up;
-    if (!by) return;
+    const now = origin;
+    // no ship and no site: the last origin still holds for the view
+    if (!now) return;
+    const was = originWas;
+    originWas = now;
+    if (!was) return;
     untrack(() => {
-      if (user && (Math.abs(user.x) > user.halfKm * aspect || Math.abs(user.y) > user.halfKm)) user = clampView({ ...turned(user, by), halfKm: user.halfKm }, LIMITS);
+      if (now.ship === null || now.ship !== was.ship) {
+        const own = [now, was].filter((o) => o.ship !== null);
+        const to = (v: MapView) => clampView(reanchored(v, was, now, aspect, own), LIMITS);
+        g.rebase(to);
+        if (user) user = to(user);
+        return;
+      }
+      const by = now.up - was.up;
+      if (by && user && (Math.abs(user.x) > user.halfKm * aspect || Math.abs(user.y) > user.halfKm)) user = clampView({ ...turned(user, by), halfKm: user.halfKm }, LIMITS);
     });
   });
 

@@ -88,6 +88,9 @@
 - Points are turned about your ship right after `toKm` (`spot`), so view, labels, drag and zoom are in turned km. Only the ground is a rotated group, and hulls subtract `up`. A new thing on the map goes through `spot`.
 - `viewBox` is the box round the turned view's corners, so close in it asks for more tiles than north up.
 - `frameAhead` puts your ship `SHIP_LOW` under the middle. When the map turns, a zoomed or dragged view with your ship in it keeps the ship's place on screen; one of another place turns with that place.
+- A zoomed or dragged view is in km from the origin (`measureFrom`). When the origin becomes something else ("My ship", "I'm on land", another guess), `reanchored` keeps the view's ground; until 2026-12-27 the map jumped by the distance between the two (#139).
+- Owner, 2026-12-27: "My ship" keeps the map still, and moves it only when the ship is out of view (`mark`). A turn that comes with it goes round that ship.
+- Seen 2026-12-27 in the simulator through `squelch serve` in headless Chromium: ship marked in a zoomed view, north up and turned, and "Not my ship", each on the same pixel. Not seen in the app window or with real ships.
 - Seen 2026-12-23 through `squelch serve` in headless Chromium, the owner's real log replayed: the own ship at sea, a stopped ship in Port Canaveral on fetched tiles (no seams), turn, zoom, turn back, choice kept over a reload. Not seen: WKWebView, a drag to another place while the ship turns, the direction moved under the credit (`CREDIT_BESIDE_PX`).
 
 ## Look-ups (`crates/radio/src/shipinfo.rs`, 2026-12-22, issue "Ships: the card says nothing beyond what the ship sends" (#103))

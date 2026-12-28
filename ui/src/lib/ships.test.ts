@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { ANSWER_MS, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
+import { toKm } from './terrain';
+import { ANSWER_MS, reanchored, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
 import { ahead, bearing, closeShips, CLOSE_TITLE, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
@@ -328,6 +329,45 @@ describe('frameShips', () => {
   });
   it('shortens the line ahead close in', () => {
     expect([aheadMinutes(1), aheadMinutes(30)]).toEqual([2, 10]);
+  });
+});
+
+describe('reanchored', () => {
+  const site = { lat: 28.4, lon: -80.6, up: 0 };
+  const ship = { lat: 28.6, lon: -80.1 };
+  const at = (o: { lat: number; lon: number; up: number }, lon: number, lat: number) => {
+    const [x, y] = toKm(o, lon, lat);
+    return turned({ x, y }, o.up);
+  };
+  it('keeps the marked ship in the middle, north up and turned', () => {
+    for (const up of [0, 115]) {
+      const v = reanchored({ ...at(site, ship.lon, ship.lat), halfKm: 5 }, site, { ...ship, up }, 1, []);
+      expect(v.x).toBeCloseTo(0);
+      expect(v.y).toBeCloseTo(0);
+      expect(v.halfKm).toBe(5);
+    }
+  });
+  it('turns round the marked ship when it is in view, both ways', () => {
+    const now = { ...ship, up: 115 };
+    const s = at(site, ship.lon, ship.lat);
+    const v = { x: s.x - 3, y: s.y + 2, halfKm: 5 };
+    const w = reanchored(v, site, now, 1, [{ lat: 0, lon: 0 }, ship]);
+    expect(w.x).toBeCloseTo(-3);
+    expect(w.y).toBeCloseTo(2);
+    const back = reanchored(w, now, site, 1, [{ lat: 0, lon: 0 }, ship]);
+    expect(back.x).toBeCloseTo(v.x);
+    expect(back.y).toBeCloseTo(v.y);
+  });
+  it('keeps another place, and goes back', () => {
+    const now = { ...ship, up: 115 };
+    const v = { ...at(site, -80.3, 28.5), halfKm: 5 };
+    const w = reanchored(v, site, now, 1, []);
+    const place = at(now, -80.3, 28.5);
+    expect(w.x).toBeCloseTo(place.x);
+    expect(w.y).toBeCloseTo(place.y);
+    const back = reanchored(w, now, site, 1, []);
+    expect(back.x).toBeCloseTo(v.x);
+    expect(back.y).toBeCloseTo(v.y);
   });
 });
 

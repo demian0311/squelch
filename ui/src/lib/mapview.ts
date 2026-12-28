@@ -101,6 +101,10 @@ export function mapGestures(t: GestureTarget) {
   return {
     kmAt,
     dragged: () => dragged,
+    /** The map's km changed meaning (a new origin): a drag under way goes on in the new ones. */
+    rebase(to: (v: MapView) => MapView) {
+      if (drag) drag.view = to(drag.view);
+    },
     onwheel(e: WheelEvent) {
       e.preventDefault();
       const dy = e.deltaMode === 1 ? e.deltaY * LINE_PX : e.deltaY;
