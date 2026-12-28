@@ -764,9 +764,13 @@ export interface PlaneInfo {
   icao_type: string;
   owner: string;
   registration: string;
+  /** the year it was built; empty without the list downloaded in Settings */
+  year: string;
   photo: string | null;
 }
 export const planeInfo = (icao: string) => invoke<PlaneInfo | null>('plane_info', { icao });
+/** The airports a flight (CFG144) usually calls at, in the order flown; empty when not known. */
+export const usualRoute = (callsign: string) => invoke<string[]>('usual_route', { callsign });
 /** The types of these aircraft (B738) by address, from the list downloaded in Settings; one it does not have is left out. */
 export const planeTypes = (icaos: string[]) => invoke<Record<string, string>>('plane_types', { icaos });
 /** How many aircraft the downloaded list has; 0 without one. */

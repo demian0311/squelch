@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AcarsMessage, Aircraft, Airport, BandPlan } from './api';
 import { planeKind } from './adsb';
-import { airportPins, antennaSay, airportLabel, airportShort, airportTalk, airportWindow, airportsFor, channelRows, EVERY_AIRFIELD, nearYou, countCalls, followChannel, hearingSay, lookupLinks, flightOf, friendlyCallsign, isFrom, messageReading, messageSender, messageTitle, oneAirplanes, placeLabels, positionsIn, routeIn, routeText, talkGuess, placedSenders } from './airplanes';
+import { airportPins, antennaSay, airportLabel, airportShort, airportTalk, airportWindow, airportsFor, channelRows, EVERY_AIRFIELD, nearYou, countCalls, followChannel, hearingSay, lookupLinks, flightOf, friendlyCallsign, isFrom, messageReading, messageSender, messageTitle, oneAirplanes, placeLabels, positionsIn, routeIn, routeText, talkGuess, usualLeg, placedSenders } from './airplanes';
 
 const plane = (o: Partial<Aircraft> = {}): Aircraft => ({ icao: 'A00001', callsign: null, alt_ft: null, speed_kt: null, heading_deg: null, airspeed: false, vrate_fpm: null, lat: null, lon: null, age_s: 0, pos_age_s: 0, messages: 1, snr_db: 10, registration: null, country: null, category: null, squawk: null, emergency: null, advisory: false, alert: false, spi: false, on_ground: null, gnss_alt_ft: null, selected_alt_ft: null, selected_alt_fms: false, selected_heading_deg: null, baro_hpa: null, modes: [], adsb_version: null, ...o } as Aircraft);
 const msg = (o: Partial<AcarsMessage>): AcarsMessage => ({ id: 1, at_ms: 1, hz: 1, mode: '2', registration: 'N1', ack: null, label: 'H1', block_id: '1', more: false, msn: 'M01A', flight: 'XX1', text: '', ...o });
@@ -19,6 +19,28 @@ describe('names', () => {
   it('names a message by its airline', () => {
     expect(messageSender({ flight: 'AA0213', registration: 'N1' })).toBe('American 213');
     expect(messageSender({ flight: '', registration: 'N1' })).toBe('N1');
+  });
+});
+
+describe('the usual route', () => {
+  const at = (ident: string, lat: number, lon: number): Airport => ({ ident, iata: '', size: 'L', lat, lon, name: ident, city: ident, channels: [] });
+  const known = [at('EDDF', 50.03, 8.56), at('MDPP', 19.76, -70.57), at('MDSD', 18.43, -69.67), at('EDDL', 51.29, 6.77), at('BKPR', 42.57, 21.04)];
+  const loop = ['EDDF', 'MDPP', 'MDSD', 'EDDF'];
+  const condor = plane({ lat: 20, lon: -67.7, heading_deg: 42, vrate_fpm: 960 });
+  it('picks the leg the plane is on', () => {
+    expect(usualLeg(loop, known, condor)).toEqual({ from: 'MDSD', to: 'EDDF' });
+    expect(usualLeg(loop, known, plane({ lat: 35, lon: -45, heading_deg: 235 }))).toEqual({ from: 'EDDF', to: 'MDPP' });
+  });
+  it('goes by climb or descent near an airport', () => {
+    const there = ['MDSD', 'EDDF', 'MDSD'];
+    expect(usualLeg(there, known, plane({ lat: 18.6, lon: -69.5, heading_deg: 170, vrate_fpm: 2000 }))).toEqual({ from: 'MDSD', to: 'EDDF' });
+    expect(usualLeg(there, known, plane({ lat: 18.6, lon: -69.5, heading_deg: 170, vrate_fpm: -1200 }))).toEqual({ from: 'EDDF', to: 'MDSD' });
+  });
+  it('says nothing when the route does not fit, or the plane is not placed', () => {
+    expect(usualLeg(['EDDL', 'BKPR'], known, condor)).toBeNull();
+    expect(usualLeg(loop, known, plane({ heading_deg: 42 }))).toBeNull();
+    expect(usualLeg(loop, [], condor)).toBeNull();
+    expect(usualLeg([], known, condor)).toBeNull();
   });
 });
 

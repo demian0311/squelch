@@ -15,7 +15,7 @@
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import { HEIGHT_BANDS, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
-  import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
+  import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, usualLeg, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
   interface Props {
@@ -317,6 +317,22 @@
     });
     return () => (stale = true);
   });
+  // the flight's usual airports, for a plane whose messages have not said its route
+  let pickedCall = $derived(picked?.a.callsign ?? null);
+  let usual = $state.raw<{ codes: string[]; airports: Airport[] } | null>(null);
+  $effect(() => {
+    const call = pickedCall;
+    usual = null;
+    if (!call) return;
+    let stale = false;
+    (async () => {
+      const codes = await api.usualRoute(call);
+      const airports = codes.length ? await api.airportsByCode(codes) : [];
+      if (!stale) usual = { codes, airports };
+    })().catch(() => {});
+    return () => (stale = true);
+  });
+  let leg = $derived(picked && usual && !route ? usualLeg(usual.codes, usual.airports, picked.a) : null);
   let mapAirports = $derived.by(() => {
     if (!frame) return [];
     const lit = new Set(airports.filter((a) => channelRows(a, capture, signals, {}).some((r) => r.busy)).map((a) => a.ident));
@@ -445,9 +461,9 @@
               <div class="about">
                 {#if info?.photo}<img src={info.photo} alt="" />{/if}
                 <div class="what">
-                  {#if info?.known}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
+                  {#if info?.maker || info?.model}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
-                    {#each [info?.owner, a.callsign, a.registration, planeKind(a.category)].filter((x, i, all) => x && x !== planeName(a) && all.indexOf(x) === i) as bit (bit)}<li>{bit}</li>{/each}
+                    {#each [info?.owner, a.callsign, a.registration ?? info?.registration, info?.year && `Built ${info.year}`, planeKind(a.category)].filter((x, i, all) => x && x !== planeName(a) && all.indexOf(x) === i) as bit (bit)}<li>{bit}</li>{/each}
                   </ul>
                 </div>
                 <div class="links">
@@ -456,7 +472,7 @@
                   {/each}
                 </div>
               </div>
-              {#if route}<p class="route">{routeText(route, routeAirports)}</p>{/if}
+              {#if route}<p class="route">{routeText(route, routeAirports)}</p>{:else if leg && usual}<p class="route">Usually {routeText(leg, usual.airports)}</p>{/if}
               {#if isAlarm(a)}<p class="alarm">{a.emergency ?? 'Alert from this plane'}</p>{/if}
               <!-- the foot line: the channel (a guess, as loud as a link), the messages, and the rest folded under "More" -->
               <div class="foot">

@@ -4,6 +4,7 @@ import { toKm } from './terrain';
 import { acarsPosition, labelName } from './acars';
 import airlines from './airlines.json';
 import { kmBetween } from './repeaters';
+import { bearing } from './ships';
 
 /** Seconds the dongle spends on each job while watching. */
 export const AIR_TURNS = { planesS: 20, messagesS: 10 };
@@ -315,6 +316,38 @@ export function routeText(r: { from: string; to: string }, known: Airport[]): st
     return a?.city || a?.name || c;
   };
   return `${city(r.from)} → ${city(r.to)}`;
+}
+
+/** This near an airport, climbing or descending says more than the heading. */
+const TERMINAL_KM = 100;
+/** A plane this much off the straight line between two airports is not flying between them. */
+const detourKm = (legKm: number) => 100 + legKm * 0.1;
+
+/**
+ * The leg of a flight's usual airports this plane is on, by where it is and where it heads; null when none fits. Lists of
+ * routes go out of date (one had Condor 144 in Kosovo while it left the Caribbean, 2026-12-27), so a route is never shown unchecked.
+ */
+export function usualLeg(codes: string[], known: Airport[], a: Aircraft): { from: string; to: string } | null {
+  if (a.lat === null || a.lon === null || a.on_ground) return null;
+  const at = { lat: a.lat, lon: a.lon };
+  const fits: { from: string; to: string; detour: number }[] = [];
+  for (let i = 1; i < codes.length; i++) {
+    const [from, to] = [codes[i - 1], codes[i]].map((c) => known.find((k) => k.ident === c));
+    if (!from || !to || from === to) continue;
+    const [gone, left, leg] = [kmBetween(from, at), kmBetween(at, to), kmBetween(from, to)];
+    const detour = gone + left - leg;
+    if (detour > detourKm(leg)) continue;
+    if (Math.min(gone, left) < TERMINAL_KM) {
+      if (gone < left ? (a.vrate_fpm ?? 0) < -300 : (a.vrate_fpm ?? 0) > 300) continue;
+    } else {
+      if (a.heading_deg === null) continue;
+      const off = Math.abs(((a.heading_deg - bearing(at, to) + 540) % 360) - 180);
+      if (off > 75) continue;
+    }
+    fits.push({ from: from.ident, to: to.ident, detour });
+  }
+  fits.sort((x, y) => x.detour - y.detour);
+  return fits.length ? { from: fits[0].from, to: fits[0].to } : null;
 }
 
 /** Public pages about one aircraft. A US tail starts with N and has an FAA record. */

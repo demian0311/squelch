@@ -16,6 +16,14 @@
   - Trails: `trailPieces` colours by `HEIGHT_BANDS` and fades over `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), recomputed per `FADE_TICK_MS`.
   - `crates/radio/src/planeinfo.rs`: type, owner, thumbnail from api.adsbdb.com by address when a plane opens (no key, curl, `~/.cache/squelch/aircraft/`, offline caches nothing; photo comes as a data URL because of the CSP); `open_link` hands `https://` pages to xdg-open (`lookupLinks`).
   - Seen live 2026-11-03: N37547 Boeing 737-9, United, with photo.
+  - What adsbdb leaves empty comes from the downloaded list (`with_list`, `planetypes::facts`; #141, 2026-12-27): name, year, owner, registration, type. Without the download the card is as bare as before. The merge is never cached.
+    - adsbdb did not know 12 of the 33 planes opened on the owner's Mac; the list had all 12, but only a type for some.
+    - hexdb.io also had all 12. Its terms ask a paid plan for any app other people use, so it is not asked (read 2026-12-27).
+    - Planespotters has photos of many of them; its terms page answered 403, so it is not used.
+  - The usual route (`usual_route`, `usualLeg`): one CSV per airline from vradarserver/standing-data (CC0), kept `ROUTES_AGE` in `~/.cache/squelch/routes/`; the server learns the airline, not the flight.
+    - Shown as "Usually A → B" only when messages gave no route and the plane is on that leg by place and heading (climb or descent near an airport). adsbdb and hexdb had CFG144 as Düsseldorf to Pristina while it left the Caribbean.
+    - It does not feed `talkGuess`.
+  - Seen 2026-12-27 through `squelch serve` with the simulator in headless Chromium: the real download, and CFG144 and N263SF placed by hand. Not seen with a live plane or in the app window.
   - Tabs Overhead now / Messages / Earlier are icons (plane, msg, clock; the word is the tooltip).
   - Every plane row carries one glyph line (height, climb green / descent orange, speed, a heading arrow that turns + `compassLetters`, message count) and a chevron (down when open, click again closes).
   - Climb and descent (#134, option 1 of https://claude.ai/artifact/8vKwMrSLxycDpYKgBPAcLN): `climbOf` in `adsb.ts`, level under `LEVEL_FPM`, null on the ground or with no rate sent.
@@ -76,6 +84,7 @@
   - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
   - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Downloads (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
   - It comes straight from tar1090-db. No licence is stated in that repository (looked 2026-12-24), so the list is never committed here or put in the app.
+  - `plane-facts.txt` beside it holds name, year and owner (27 MB, lines of any length, binary search on disk). A list saved before 2026-12-27 has none: Update in Settings adds it.
   - It had a type for all 257 aircraft in the owner's log; api.adsbdb.com did not know 3 of 10.
   - Seen 2026-12-24 in headless Chromium with made-up planes on the real screen, and the real download through `squelch serve` (501,833 aircraft, 12 s). Not seen with live planes, in the app window or on Linux; the cost of drawing many planes is not measured.
   - A new kind needs `KINDS`, `KIND_WORD`, `TYPES`, `FIN`, `BODY`, `PLAN` and `LONG_PX`. The guide's key is built from them (`planeMarks`).
