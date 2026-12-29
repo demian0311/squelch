@@ -17,7 +17,7 @@
   import { Shore } from '../lib/shore.svelte';
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, isJet, LONG_PX, outlineOf } from '../lib/planeart';
-  import { plumeScale, smoke, type Run, type Shape } from '../lib/plume';
+  import { plumeScale, smoke, type Plume, type Run } from '../lib/plume';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullSize } from '../lib/shipart';
   import { shipFamily, type Aboard } from '../lib/ships';
   import { terrainTile } from '../lib/api';
@@ -122,20 +122,46 @@
     return [d / 2, d];
   });
 
-  // ---- smoke behind each plane, made again only when its track, its size or the zoom step changes ----
+  // ---- smoke behind each plane, made again only when its track, its size or the zoom step at rest changes ----
   const HOVER_SCALE = 1.3;
-  let smokeScale = $derived(plumeScale(kmPerPx));
-  let jets = $derived(new Set(planes.filter((p) => p.look && isJet(p.look.kind)).map((p) => p.icao)));
-  const smokes = new WeakMap<Run, { key: string; shapes: Shape[] }>();
-  function smokeOf(icao: string, run: Run): Shape[] {
+  /** How far behind a plane's middle its smoke begins, of its half length: under the tail. */
+  const TAIL = 0.8;
+  /** A trail gets its newest place late (`extendTrails`): up to this far, km, it is moved along so that it begins at the plane. */
+  const CATCH_UP_KM = 1;
+  const uid = $props.id();
+  // made for the zoom at rest: while it moves the old shapes grow and shrink with the map
+  const REST_MS = 150;
+  let wanted = $derived(plumeScale(kmPerPx));
+  let smokeScale = $state(untrack(() => wanted));
+  let sized = false;
+  $effect(() => {
+    const to = wanted;
+    // the first size of the map is not a zoom
+    if (!sized) {
+      sized = !!box?.height;
+      smokeScale = to;
+      return;
+    }
+    const t = setTimeout(() => (smokeScale = to), REST_MS);
+    return () => clearTimeout(t);
+  });
+  let looks = $derived(new Map(planes.map((p) => [p.icao, p])));
+  const smokes = new WeakMap<Run[], { key: string; plume: Plume }>();
+  function smokeOf(icao: string, runs: Run[]): Plume {
     const size = icao === selected ? PICKED_SCALE : icao === hoverId ? HOVER_SCALE : 1;
-    const jet = jets.has(icao);
-    const key = `${smokeScale},${size},${jet}`;
-    const old = smokes.get(run);
-    if (old?.key === key) return old.shapes;
-    const shapes = smoke(run, smokeScale, size, jet);
-    smokes.set(run, { key, shapes });
-    return shapes;
+    const kind = looks.get(icao)?.look?.kind;
+    const key = `${smokeScale},${size},${kind}`;
+    const old = smokes.get(runs);
+    if (old?.key === key) return old.plume;
+    const plume = smoke(runs, smokeScale, size, !!kind && isJet(kind), TAIL * (kind ? LONG_PX[kind] / 2 : ARROW_PX));
+    smokes.set(runs, { key, plume });
+    return plume;
+  }
+  function catchUp(icao: string, plume: Plume): string | undefined {
+    const p = looks.get(icao);
+    if (!p || !plume.fade) return undefined;
+    const [dx, dy] = [p.x - plume.fade.x, p.y - plume.fade.y];
+    return Math.hypot(dx, dy) < CATCH_UP_KM ? `translate(${dx} ${dy})` : undefined;
   }
 
   // state lines and highways ship with the app; loaded on first use, then kept
@@ -282,8 +308,16 @@
     {#if !hull?.trusted}<circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />{/if}
   {/if}
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, runs] (icao)}
-    <g class="smoke" class:dim={selected && icao !== selected && icao !== hoverId}>
-      {#each runs.flatMap((r) => smokeOf(icao, r)) as t, k (k)}<path d={t.d} fill={t.fill} fill-opacity={t.opacity} />{/each}
+    {@const plume = smokeOf(icao, runs)}
+    <g class="smoke" class:dim={selected && icao !== selected && icao !== hoverId} transform={catchUp(icao, plume)}>
+      {#if plume.fade}
+        {#each plume.colors as c, k (c)}
+          <radialGradient id="{uid}-{icao}-{k}" gradientUnits="userSpaceOnUse" cx={plume.fade.x} cy={plume.fade.y} r={plume.fade.r} style:--c={c}>
+            <stop offset="0.2" /><stop offset="0.6" stop-opacity="0.45" /><stop offset="1" stop-opacity="0.12" />
+          </radialGradient>
+        {/each}
+      {/if}
+      {#each plume.shapes as t, k (k)}<path d={t.d} style:--c={t.color} fill={plume.fade ? `url(#${uid}-${icao}-${plume.colors.indexOf(t.color)})` : undefined} fill-opacity={t.opacity} />{/each}
     </g>
   {/each}
   {#each pins as p}
@@ -483,6 +517,13 @@
   }
   .smoke {
     pointer-events: none;
+  }
+  /* the height colour, pale: how much of it is left is the theme's */
+  .smoke stop {
+    stop-color: color-mix(in srgb, var(--c) var(--map-smoke), var(--map-foam));
+  }
+  .smoke path:not([fill]) {
+    fill: color-mix(in srgb, var(--c) var(--map-smoke), var(--map-foam));
   }
   .shadows {
     fill: var(--map-shadow);

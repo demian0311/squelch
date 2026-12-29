@@ -1,8 +1,9 @@
-// The smoke behind a plane. Flat bands along the path it took, wider and fainter with age. No blur and nothing
-// that moves (page cost). Issue "Maps: smoke behind planes, wakes behind ships" (#147),
-// mockup https://claude.ai/artifact/MeLJ3gwXJi7Q9VcbzGQL4V, option 1.
+// The exhaust behind a plane: sharp lines from the engines that break into flat round puffs, which grow, thin out and fade
+// to nothing at the oldest place heard, however short the trail. The same flat shapes, paler rim and fade as the bubbles
+// behind a ship (`foam.ts`). Nothing blurs or moves (page cost). Issue "Maps: smoke behind planes, wakes behind ships"
+// (#147), mockup https://claude.ai/artifact/DBmNtyVXr3xPAH95Yc2yDV, option 1.
 
-/** One place on the path, map km; `age` 0 at the craft to 1 where the plume is gone. */
+/** One place on the path, map km; `age` 0 at the craft to 1 where the trail is gone. */
 export interface Mark {
   x: number;
   y: number;
@@ -15,23 +16,18 @@ export type Run = Mark[];
 
 export interface Shape {
   d: string;
-  fill: string;
+  /** the path's own colour: the map makes the gradient of it */
+  color: string;
   opacity: number;
 }
-
-/** One band of a plume. Lengths in px, `u` the age. */
-export interface Strand {
-  half: (u: number) => number;
-  /** how far to the side of the path */
-  off?: (u: number) => number;
-  /** strength at the craft */
-  opacity: number;
-  /** in place of the path's own colours */
-  fill?: string;
+export interface Plume {
+  /** those that lie lowest first */
+  shapes: Shape[];
+  colors: string[];
+  /** the fade runs round this place, to this far, km; null: no fade */
+  fade: { x: number; y: number; r: number } | null;
 }
 
-/** The fade goes down in this many steps: each is a shape or more per craft. */
-export const FADE_STEPS = 8;
 /** Places nearer than this on screen are one: a jet's 15 minutes are hundreds. */
 const THIN_PX = 5;
 /** A corner cut or a point left out may move the path this far on screen. */
@@ -90,24 +86,7 @@ function bend(run: Run, kmPerPx: number): Run {
   return out;
 }
 
-const stepOf = (age: number) => Math.min(FADE_STEPS - 1, Math.floor(age * FADE_STEPS));
-
-/** The path cut where a step of the fade begins, so a long stretch fades too. */
-function cut(run: Run): Run {
-  const out = [run[0]];
-  for (let i = 1; i < run.length; i++) {
-    const [a, b] = [run[i - 1], run[i]];
-    for (let s = stepOf(a.age) + 1; s <= stepOf(b.age); s++) {
-      const age = s / FADE_STEPS;
-      const t = (age - a.age) / (b.age - a.age);
-      if (t < 1) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, age, color: a.color });
-    }
-    out.push(b);
-  }
-  return out;
-}
-
-/** Only the marks that shape the path, and those where its colour or its step of the fade changes: most of a flight is straight. */
+/** Only the marks that shape the path and those where its colour changes: most of a flight is straight. */
 function spare(run: Run, kmPerPx: number): Run {
   const keep = new Uint8Array(run.length);
   const last = run.length - 1;
@@ -128,7 +107,7 @@ function spare(run: Run, kmPerPx: number): Run {
   let from = 0;
   keep[0] = keep[last] = 1;
   for (let i = 1; i <= last; i++) {
-    if (i < last && run[i].color === run[i - 1].color && stepOf(run[i].age) === stepOf(run[i - 1].age)) continue;
+    if (i < last && run[i].color === run[i - 1].color) continue;
     keep[i] = 1;
     between(from, i);
     from = i;
@@ -136,57 +115,154 @@ function spare(run: Run, kmPerPx: number): Run {
   return run.filter((_, i) => keep[i]);
 }
 
-/** Strength in a step of the fade, 1 at the craft. */
-export const strength = (step: number) => (1 - step / FADE_STEPS) ** 1.25;
-
-/** The shapes of a plume, those that lie lowest first. */
-export function plume(run: Run, kmPerPx: number, strands: Strand[]): Shape[] {
-  if (run.length < 2) return [];
-  const path = spare(cut(bend(thin(run, kmPerPx), kmPerPx)), kmPerPx);
-  const side = path.map((_, i) => way(path, i));
-  // digits enough for a tenth of a px
-  const digits = Math.max(0, Math.ceil(1 - Math.log10(kmPerPx)));
-  const at = (i: number, px: number) => `${(path[i].x - side[i][1] * px * kmPerPx).toFixed(digits)} ${(path[i].y + side[i][0] * px * kmPerPx).toFixed(digits)}`;
-  // one path for all that look the same, so two strands cost no more than one
-  const out = new Map<string, Shape>();
-  for (const s of strands) {
-    for (let i = 0; i < path.length - 1; ) {
-      const step = stepOf(path[i].age);
-      const fill = s.fill ?? path[i].color;
-      const [left, right] = [[] as string[], [] as string[]];
-      const put = (k: number) => {
-        const [mid, half] = [s.off?.(path[k].age) ?? 0, s.half(path[k].age)];
-        left.push(at(k, mid + half));
-        right.push(at(k, mid - half));
-      };
-      put(i);
-      do put(++i);
-      while (i < path.length - 1 && stepOf(path[i].age) === step && (s.fill ?? path[i].color) === fill);
-      const opacity = Math.round(s.opacity * strength(step) * 1000) / 1000;
-      const key = `${fill} ${opacity}`;
-      const d = `M${left.join('L')}L${right.reverse().join('L')}Z`;
-      const had = out.get(key);
-      if (had) had.d += d;
-      else out.set(key, { d, fill, opacity });
-    }
-  }
-  return [...out.values()];
-}
-
-const FOAM = 'var(--map-foam)';
-const tinted = (c: string) => `color-mix(in srgb, ${c} 80%, ${FOAM})`;
-const tints = new Map<string, string>();
-const tintOf = (c: string) => tints.get(c) ?? (tints.set(c, tinted(c)), tints.get(c)!);
-
 /** Where a jet's two trails lie to each side, px, for a plane drawn at its usual size. */
-const ENGINE_PX = 3.2;
-/** Smoke in a pale height colour, over a faint white band: on a day chart the blue heights are lost on the water without it. */
-export function smoke(run: Run, kmPerPx: number, scale: number, jet: boolean): Shape[] {
-  const strand = (o: number, m: number, opacity: number): Strand => ({ half: (u) => scale * m * (0.9 + 3.6 * u), off: (u) => scale * o * (1 - 0.35 * u), opacity });
-  const sides = jet ? [-ENGINE_PX, ENGINE_PX] : [0];
-  return plume(run.map((m) => ({ ...m, color: tintOf(m.color) })), kmPerPx, [
-    { half: (u) => scale * ((jet ? 4.8 : 2) + 4 * u), opacity: 0.3, fill: FOAM },
-    ...sides.map((o) => strand(o, 1, 0.45)),
-    ...sides.map((o) => strand(o, 0.55, 0.6)),
-  ]);
+const ENGINE_PX = 3.1;
+/** Half a line's width at the engine, px. */
+const LINE_JET = 1.15;
+const LINE_ONE = 1.5;
+/** The lines are whole over this much of the trail, and gone `MELT` later; the puffs begin a little before. */
+const LINES = 0.24;
+const MELT = 0.1;
+const PUFFS = LINES * 0.75;
+/** Over this much of their part the puffs grow out of the lines. */
+const SWELL = 0.35;
+/** The size of a puff where they begin, and how much larger the largest is, px. */
+const SMALL = 1.7;
+const GROW = 3.2;
+/** A rim is this much larger, and this strong, as behind the ships. */
+const RIM = 1.55;
+const UNDER = 0.3;
+const OVER = 0.92;
+/** The last puffs, which lie apart, also fade by step: behind a plane that circles, the round fade alone would leave them. */
+const TAIL = 0.8;
+const TAIL_STEPS = [0.7, 0.4, 0.15];
+/** Trails shorter on screen than `SHORT_PX` have smaller puffs; longer than `LONG_PX` larger ones, or close in there are thousands. */
+const SHORT_PX = 150;
+const LONG_PX = 500;
+const LINE_PARTS = 16;
+
+const smooth = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+/** How large puffs are for a trail this long on screen. */
+const swell = (px: number) => (px < SHORT_PX ? Math.max(0.5, px / SHORT_PX) : px > LONG_PX ? (px / LONG_PX) ** 0.7 : 1);
+
+/** `scale` 1 for a plane drawn at its usual size; `tail` px from its middle to where the exhaust begins. */
+export function smoke(runs: Run[], kmPerPx: number, scale: number, jet: boolean, tail: number): Plume {
+  const paths = runs.filter((r) => r.length > 1).map((r) => spare(bend(thin(r, kmPerPx), kmPerPx), kmPerPx));
+  const none: Plume = { shapes: [], colors: [], fade: null };
+  if (!paths.length) return none;
+  // how far back along the trail each mark is, px; a stretch not heard counts for nothing
+  let total = 0;
+  const far = paths.map((p) => p.map((m, i) => (total += i ? Math.hypot(m.x - p[i - 1].x, m.y - p[i - 1].y) / kmPerPx : 0)));
+  const last = paths[paths.length - 1];
+  // a past flight has no ages: lines all the way, as strong at both ends
+  const flown = last[last.length - 1].age === 0;
+  const start = flown ? 0 : Math.min(tail * scale, total / 2);
+  const long = total - start;
+  if (!(long > 0)) return none;
+  const big = scale * swell(long / scale);
+  const sides = jet ? [-1, 1] : [0];
+  /** half a line's width, px, a share `u` of the way back */
+  const wide = (u: number) => (jet ? LINE_JET : LINE_ONE) * scale + (0.9 * big * u) / LINES;
+  // a plane not heard for a while: its whole trail goes, not only the end
+  const fresh = 1 - Math.min(1, paths[0][0].age);
+
+  const digits = Math.max(0, Math.ceil(1 - Math.log10(kmPerPx)));
+  const f = (km: number) => km.toFixed(digits);
+  const found = new Map<string, { color: string; layer: number; step: number; d: string }>();
+  const add = (layer: number, color: string, step: number, d: string) => {
+    const key = `${layer} ${step} ${color}`;
+    const had = found.get(key);
+    if (had) had.d += d;
+    else found.set(key, { color, layer, step, d });
+  };
+
+  paths.forEach((path, n) => {
+    const at = far[n];
+    const end = at[at.length - 1];
+    let i = 1;
+    /** the place `s` px back, which way the path goes there and its colour; `s` only grows within a walk */
+    const place = (s: number) => {
+      while (i < path.length - 1 && at[i] < s) i++;
+      const [a, b] = [path[i - 1], path[i]];
+      const t = at[i] > at[i - 1] ? (s - at[i - 1]) / (at[i] - at[i - 1]) : 0;
+      const [ux, uy] = unit(b.x - a.x, b.y - a.y);
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, ux, uy, color: a.color };
+    };
+
+    const stop = flown ? end : Math.min(end, start + long * (LINES + MELT));
+    const from = Math.max(start, at[0]);
+    if (from < stop) {
+      const spots = at.filter((s) => s > from && s < stop);
+      if (!flown) for (let k = 1; k < LINE_PARTS; k++) spots.push(from + ((stop - from) * k) / LINE_PARTS);
+      spots.push(from, stop);
+      spots.sort((a, b) => a - b);
+      i = 1;
+      const on = spots.map((s) => ({ s, ...place(s) }));
+      const half = (s: number) => {
+        const u = flown ? 0 : (s - start) / long;
+        return wide(u) * (1 - smooth((u - LINES) / MELT));
+      };
+      for (const side of sides) {
+        const off = (s: number) => side * ENGINE_PX * scale * (flown ? 1 : 1 - 0.3 * smooth((s - start) / long / LINES));
+        // one ribbon to a colour; counter-clockwise as the puffs are, or where they overlap there would be holes
+        for (let k = 0; k < on.length - 1; ) {
+          // a spot on a mark has the colour of the stretch before it
+          const color = on[k + 1].color;
+          const first = k;
+          do k++;
+          while (k < on.length - 1 && on[k + 1].color === color);
+          for (const [layer, more] of [[0, RIM], [1, 1]]) {
+            const [left, right] = [[] as string[], [] as string[]];
+            for (let j = first; j <= k; j++) {
+              const { s, x, y, ux, uy } = on[j];
+              const [l, r] = [(off(s) + half(s) * more) * kmPerPx, (off(s) - half(s) * more) * kmPerPx];
+              left.push(`${f(x - uy * l)} ${f(y + ux * l)}`);
+              right.push(`${f(x - uy * r)} ${f(y + ux * r)}`);
+            }
+            add(layer, color, 0, `M${left.join('L')}L${right.reverse().join('L')}Z`);
+          }
+        }
+      }
+    }
+    if (flown) return;
+
+    for (const side of sides) {
+      // the same scatter for every plane and at every look, or they would jump
+      let seed = 23 + side * 7;
+      const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      i = 1;
+      for (let s = start + long * PUFFS; s < end; ) {
+        const v = ((s - start) / long - PUFFS) / (1 - PUFFS);
+        const full = big * (SMALL + GROW * smooth(v / 0.5) - GROW * smooth((v - 0.5) / 0.5));
+        // the first are no wider than the line they come from
+        const line = wide(PUFFS + v * (1 - PUFFS));
+        const size = line < full ? line + (full - line) * smooth(v / SWELL) : full;
+        const r = Math.max(0.7 * scale, size * (0.65 + 0.7 * chance()));
+        const off = side * ENGINE_PX * scale * (1 - 0.75 * smooth(v / 0.45)) + (chance() - 0.5) * (scale + 13 * big * v);
+        const step = v < TAIL ? 0 : 1 + Math.min(TAIL_STEPS.length - 1, Math.floor(((v - TAIL) / (1 - TAIL)) * TAIL_STEPS.length));
+        if (s >= at[0]) {
+          const p = place(s);
+          const [x, y] = [p.x - p.uy * off * kmPerPx, p.y + p.ux * off * kmPerPx];
+          for (const [layer, more] of [[0, RIM], [1, 1]]) {
+            const [a, b] = [f(r * more * kmPerPx), f(2 * r * more * kmPerPx)];
+            add(layer, p.color, step, `M${f(x - r * more * kmPerPx)} ${f(y)}a${a} ${a} 0 1 0 ${b} 0a${a} ${a} 0 1 0 -${b} 0z`);
+          }
+        }
+        s += Math.max(1.1 * scale, size) * ((jet ? 0.75 : 0.5) + 3.4 * v * v) * (0.7 + 0.6 * chance());
+      }
+    }
+  });
+
+  const { x, y } = paths[0][0];
+  const shapes = [...found.values()]
+    .sort((a, b) => a.layer - b.layer || b.step - a.step)
+    .map(({ d, color, layer, step }) => ({ d, color, opacity: Math.round((layer ? OVER : UNDER) * fresh * (step ? TAIL_STEPS[step - 1] : 1) * 1000) / 1000 }));
+  return {
+    shapes,
+    colors: [...new Set(shapes.map((s) => s.color))],
+    fade: flown ? null : { x, y, r: Math.max(...paths.flat().map((m) => Math.hypot(m.x - x, m.y - y))) || kmPerPx },
+  };
 }

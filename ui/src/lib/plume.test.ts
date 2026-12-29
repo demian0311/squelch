@@ -1,36 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { FADE_STEPS, plume, plumeScale, smoke, strength, type Run } from './plume';
+import { plumeScale, smoke, type Plume, type Run } from './plume';
 
-const run = (n: number, color = (_: number) => 'red'): Run => Array.from({ length: n }, (_, i) => ({ x: i, y: 0, age: i / n, color: color(i) }));
-const nums = (d: string) => d.match(/-?[\d.]+/g)!.map(Number);
-const ys = (d: string) => nums(d).filter((_, i) => i % 2);
+const run = (n: number, color = (_: number) => 'red', oldest = 1): Run => Array.from({ length: n }, (_, i) => ({ x: i, y: 0, age: (i / n) * oldest, color: color(i) }));
+/** Every puff: where its middle is and how large. */
+const puffs = (p: Plume) => p.shapes.flatMap((s) => [...s.d.matchAll(/M(-?[\d.]+) (-?[\d.]+)a([\d.]+)/g)].map(([, x, y, r]) => ({ x: +x + +r, y: +y, r: +r, opacity: s.opacity })));
 
-describe('plume', () => {
-  const one = [{ half: (u: number) => 2 + 4 * u, opacity: 1 }];
-  it('is wider and fainter the older it is', () => {
-    const p = plume(run(40), 0.1, one);
-    expect(p).toHaveLength(FADE_STEPS);
-    expect(p.map((s) => s.opacity)).toEqual([...p.map((s) => s.opacity)].sort((a, b) => b - a));
-    const wide = p.map((s) => Math.max(...ys(s.d)));
-    expect(wide).toEqual([...wide].sort((a, b) => a - b));
-    expect(strength(0)).toBe(1);
+describe('smoke', () => {
+  const one = smoke([run(40)], 0.1, 1, true, 10);
+  it('is lines at the plane and puffs farther back, up to the oldest place', () => {
+    const xs = puffs(one).map((p) => p.x);
+    expect(Math.min(...xs)).toBeGreaterThan(5);
+    expect(Math.max(...xs)).toBeGreaterThan(35);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(39);
+    // the lines begin behind the plane, not under it
+    expect(Math.min(...one.shapes.flatMap((s) => [...s.d.matchAll(/[ML](-?[\d.]+) /g)].map((m) => +m[1])))).toBeCloseTo(1);
+  });
+  it('fades to nothing at its end, however short a time the plane was heard', () => {
+    const brief = smoke([run(40, undefined, 0.3)], 0.1, 1, true, 10);
+    expect(brief.shapes.map((s) => s.d)).toEqual(one.shapes.map((s) => s.d));
+    expect(brief.fade).toEqual({ x: 0, y: 0, r: 39 });
+    const end = puffs(brief).filter((p) => p.x > 37);
+    expect(end.length).toBeGreaterThan(0);
+    for (const p of end) expect(p.opacity).toBeLessThan(0.2);
+  });
+  it('is fainter as a whole once the plane is not heard', () => {
+    const old = run(40).map((m) => ({ ...m, age: 0.5 + m.age / 2 }));
+    expect(Math.max(...smoke([old], 0.1, 1, true, 10).shapes.map((s) => s.opacity))).toBeCloseTo(Math.max(...one.shapes.map((s) => s.opacity)) / 2);
+  });
+  it('is lines from end to end for a past flight, with no fade', () => {
+    const past = smoke([run(40).map((m) => ({ ...m, age: 0 }))], 0.1, 1, true, 10);
+    expect(past.fade).toBeNull();
+    expect(puffs(past)).toEqual([]);
   });
   it('lies on the path, however it bends', () => {
     const bent: Run = [[0, 0], [10, 0], [10, 1], [30, 20]].map(([x, y], i) => ({ x, y, age: i / 5, color: 'red' }));
-    const pts = plume(bent, 0.1, [{ half: () => 0, opacity: 1 }]).flatMap((s) => nums(s.d).reduce<number[][]>((o, v, i) => (i % 2 ? o[o.length - 1].push(v) : o.push([v]), o), []));
-    for (const m of bent) expect(Math.min(...pts.map(([x, y]) => Math.hypot(x - m.x, y - m.y)))).toBeLessThan(0.02);
-    for (const [x, y] of pts) expect(x > -2 && x < 33 && y > -3 && y < 23).toBe(true);
+    for (const { x, y } of puffs(smoke([bent], 0.1, 1, false, 10))) expect(x > -2 && x < 33 && y > -3 && y < 23).toBe(true);
   });
   it('changes colour where the path does, however far out the map is', () => {
-    const p = plume(run(40, (i) => (i < 3 ? 'red' : 'blue')), 10, one);
-    expect(new Set(p.map((s) => s.fill))).toEqual(new Set(['red', 'blue']));
+    expect(new Set(smoke([run(40, (i) => (i < 9 ? 'red' : 'blue'))], 1, 1, true, 2).colors)).toEqual(new Set(['red', 'blue']));
+  });
+  it('leaves a stretch that was not heard open', () => {
+    const later = run(20).map((m) => ({ ...m, x: m.x + 100, age: 0.5 + m.age / 2 }));
+    expect(puffs(smoke([run(20), later], 0.1, 1, true, 10)).filter((p) => p.x > 21 && p.x < 98)).toEqual([]);
   });
   it('is nothing for one place, and has no broken numbers for one place twice', () => {
-    expect(plume(run(1), 1, one)).toEqual([]);
-    expect(plume([run(1)[0], run(1)[0]], 1, one).map((s) => s.d).join()).not.toContain('NaN');
+    expect(smoke([run(1)], 1, 1, true, 10).shapes).toEqual([]);
+    expect(smoke([], 1, 1, true, 10).shapes).toEqual([]);
+    expect(smoke([[run(1)[0], run(1)[0]]], 1, 1, true, 10).shapes.map((s) => s.d).join()).not.toContain('NaN');
   });
-  it('costs a jet no more shapes than a small plane', () => {
-    expect(smoke(run(40), 0.1, 1, true)).toHaveLength(smoke(run(40), 0.1, 1, false).length);
+  it('has no more than a few thousand puffs close in', () => {
+    expect(puffs(smoke([run(200)], 0.004, 1, true, 10)).length).toBeLessThan(6000);
   });
   it('is made again at zoom steps only', () => {
     expect(plumeScale(0.1)).toBe(plumeScale(0.102));

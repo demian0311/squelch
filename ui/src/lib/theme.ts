@@ -298,6 +298,8 @@ export function apply(t: Theme) {
     '--map-airport-ink': airportSign(t).ink,
     // smoke and wakes
     '--map-foam': t.mode === 'light' ? t.background : t.bright_foreground,
+    // how much of its height colour a plane's smoke keeps
+    '--map-smoke': t.mode === 'light' ? '38%' : '55%',
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
   };
