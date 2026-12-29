@@ -29,6 +29,8 @@ pub struct Update {
     pub length_m: Option<u16>,
     pub beam_m: Option<u16>,
     pub destination: Option<String>,
+    /// When it says it arrives there: month, day, hour and minute, UTC. No year is sent.
+    pub eta: Option<[u8; 4]>,
     /// Metres.
     pub draught: Option<f32>,
     /// Class B: small craft with the cheaper transponder.
@@ -107,6 +109,12 @@ fn size(b: &Bits, at: usize, u: &mut Update) {
     }
 }
 
+/// Month, day, hour and minute; a part that is not sent (0, 0, 24, 60) leaves no time to show.
+fn eta(b: &Bits, at: usize) -> Option<[u8; 4]> {
+    let [month, day, hour, minute] = [b.u(at, 4)?, b.u(at + 4, 5)?, b.u(at + 9, 5)?, b.u(at + 14, 6)?];
+    ((1..=12).contains(&month) && (1..=31).contains(&day) && hour < 24 && minute < 60).then_some([month as u8, day as u8, hour as u8, minute as u8])
+}
+
 /// One message's payload, `nbits` long, most significant bit of the first byte first.
 pub fn parse(bytes: &[u8], nbits: usize) -> Option<Update> {
     let b = Bits { b: bytes, n: nbits.min(bytes.len() * 8) };
@@ -134,6 +142,7 @@ pub fn parse(bytes: &[u8], nbits: usize) -> Option<Update> {
             u.name = some_text(b.text(112, 20));
             u.ship_type = ship_type(b.u(232, 8));
             size(&b, 240, &mut u);
+            u.eta = eta(&b, 274);
             u.draught = b.u(294, 8).filter(|&d| d > 0).map(|d| d as f32 / 10.0);
             u.destination = some_text(b.text(302, 20));
         }
@@ -312,6 +321,7 @@ pub(crate) mod tests {
         assert_eq!(u.mmsi, 351_759_000);
         assert_eq!((u.callsign.as_deref(), u.name.as_deref(), u.ship_type), (Some("3FOF8"), Some("EVER DIADEM"), Some(70)));
         assert_eq!((u.length_m, u.beam_m, u.draught, u.destination.as_deref()), (Some(295), Some(32), Some(12.2), Some("NEW YORK")));
+        assert_eq!(u.eta, Some([5, 15, 14, 0]));
     }
 
     #[test]
@@ -338,6 +348,7 @@ pub(crate) mod tests {
         let s = static_a(366_000_001, "WXY12", "Coral Tide", 60, 294, 38, 8.3, "Cozumel");
         let u = parse(&s, 424).unwrap();
         assert_eq!((u.name.as_deref(), u.callsign.as_deref(), u.ship_type, u.length_m, u.beam_m, u.draught, u.destination.as_deref()), (Some("CORAL TIDE"), Some("WXY12"), Some(60), Some(294), Some(38), Some(8.3), Some("COZUMEL")));
+        assert_eq!(u.eta, None);
         let u = parse(&position_b(366_000_002, 6.0, 20.33, -87.12, 175.0, 511), 168).unwrap();
         assert_eq!((u.msg_type, u.speed, u.heading, u.class_b), (18, Some(6.0), None, true));
         let [a, b] = static_b(366_000_002, "Blue Heron", 36, "WDA1234", 13, 4);

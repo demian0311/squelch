@@ -387,6 +387,8 @@ export interface Ship {
   length_m: number | null;
   beam_m: number | null;
   destination: string | null;
+  /** When it says it arrives there: month, day, hour and minute, UTC; none from a radio on an older version. */
+  eta?: [number, number, number, number] | null;
   draught: number | null;
   /** Navigational status: 0 under way, 1 at anchor, 5 moored, 7 fishing, 8 sailing. */
   status: number | null;

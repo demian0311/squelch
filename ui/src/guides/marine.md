@@ -38,7 +38,7 @@ The radio hears the ships directly, with no internet. It listens on two channels
 - A ship on its way past yours says how near it will pass and when, if both keep their speed and course.
 - On other screens, a notice under the top bar names a ship that passes within the next 10 minutes. On another band Squelch hears no ships, so it counts down only the passes it had already found.
 - The compass above the zoom buttons turns the map so your own ship points straight up. The direction shows at the top, such as "SE 113°". Wind or current can push a ship a little sideways, and then the line ahead of it leans. Click the compass again for north up. It shows only when Squelch knows your ship.
-- Click a ship, on the map or in the list, for its callsign, size, destination and status.
+- Click a ship, on the map or in the list, for its callsign, size, destination and status. A dotted line runs to the port it is going to, when its crew typed one Squelch knows.
 
 ## Which ship is yours {ships}
 

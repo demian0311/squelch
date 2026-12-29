@@ -8,6 +8,7 @@
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
   import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { goingWord } from '../lib/going';
   import type { Wakes } from '../lib/wake';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
@@ -214,7 +215,7 @@
       ['Callsign', s.callsign],
       ['MMSI', String(s.mmsi)],
       ['Size', size(s)],
-      ['Going to', s.destination],
+      ['Going to', goingWord(s, clockMs)],
       ['Draught', s.draught === null ? null : `${fix(s.draught, 1)} m`],
       ['Speed', s.speed === null ? null : speedWord(s.speed)],
       ['Course', degWord(s.course)],

@@ -38,6 +38,8 @@ pub struct Ship {
     pub length_m: Option<u16>,
     pub beam_m: Option<u16>,
     pub destination: Option<String>,
+    /// When it says it arrives there: month, day, hour and minute, UTC.
+    pub eta: Option<[u8; 4]>,
     pub draught: Option<f32>,
     pub status: Option<u8>,
     pub lat: Option<f64>,
@@ -66,6 +68,10 @@ impl Ship {
             ($($f:ident),*) => { $(if u.$f.is_some() { self.$f = u.$f.clone(); })* };
         }
         take!(name, callsign, ship_type, length_m, beam_m, destination, draught, status);
+        if u.msg_type == 5 {
+            // it goes with the destination of the same message: none sent is none
+            self.eta = u.eta;
+        }
         self.class_b |= u.class_b;
         if u.lat.is_some() {
             (self.lat, self.lon, self.speed, self.course) = (u.lat, u.lon, u.speed, u.course);

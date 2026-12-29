@@ -10,7 +10,8 @@
   import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
   import { CLOSE_HALF_KM, DETAIL_HALF_KM, Harbours, holds, RETRY_MS, type Piece } from '../lib/harbour';
-  import { cornerBox, type Taken } from '../lib/places';
+  import { etaWord, goingTo } from '../lib/going';
+  import { clip, cornerBox, type Taken } from '../lib/places';
   import { Shore } from '../lib/shore.svelte';
   import { clampView, mapGestures, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { ports } from '../lib/ports.svelte';
@@ -67,6 +68,12 @@
   const COAST_GAP_PX = 5;
   /** the credit's height */
   const CREDIT_PX = 22;
+  /** the port's name, and how far and when under it */
+  const PORT_PX = 12.5;
+  const PORT_LINE_PX = 14;
+  /** clear space at the map's edges for a port that lies outside it, and at the top for the credit */
+  const EDGE_PX = 14;
+  const EDGE_TOP_PX = 40;
   const PICKED_SCALE = 1.35;
   const SETTLE_MS = 150;
   const LIMITS: MapLimits = { nearestKm: 0.2, widestKm: 800 };
@@ -241,6 +248,7 @@
       const [half, foot] = [HEADING_HALF_PX * kmPerPx, (isHeadingUnder ? HEADING_FOOT_PX.under : HEADING_FOOT_PX.top) * kmPerPx];
       out.push([view.x - half, edges[1], view.x + half, edges[1] + foot]);
     }
+    for (const g of goings) out.push(g.box);
     for (const d of dots) {
       const r = reach(d.s) * kmPerPx;
       out.push([d.x - r, d.y - r, d.x + r, d.y + r]);
@@ -283,11 +291,50 @@
     const wide = COAST_GAP_PX * kmPerPx;
     return (b: Taken) => crossed([b[0] - wide, b[1], b[2] + wide, b[3]]);
   });
+  // ---- where the picked ship and the one pointed at are going: a line to the port, or to the map's edge (#149) ----
+  let goings = $derived.by(() => {
+    const out = [];
+    for (const mmsi of new Set([picked, hoverId])) {
+      const d = mmsi === null ? undefined : dots.find((d) => d.s.mmsi === mmsi);
+      const to = d && goingTo(d.s, nowMs);
+      if (!d || !to) continue;
+      // the shorter way round the date line
+      const lon2 = to.port.lon + 360 * Math.round((d.s.lon! - to.port.lon) / 360);
+      const p = spot(lon2, to.port.lat);
+      const [dx, dy] = [p.x - d.x, p.y - d.y];
+      const long = Math.hypot(dx, dy);
+      const from = (markPx(d.s) + 3) * kmPerPx;
+      const e = EDGE_PX * kmPerPx;
+      const inside: Taken = [view.x - halfW + e, view.y - halfKm + EDGE_TOP_PX * kmPerPx, view.x + halfW - e, view.y + halfKm - e];
+      const part = clip([d.x, d.y, p.x, p.y], inside);
+      // the port is under the ship's mark, or the line does not cross what is on screen
+      if (!part || part[1] * long <= from) continue;
+      const on = part[1] === 1;
+      const start = Math.max(part[0], from / long);
+      const end = { x: d.x + dx * part[1], y: d.y + dy * part[1] };
+      const more = [milesWord(to.km), to.eta === null ? null : etaWord(to.eta, nowMs)].filter(Boolean).join(' · ');
+      // beside its end on the side away from the line, unless that is off the map
+      const wide = Math.max(to.port.name.length * PORT_PX * 0.6, more.length * LABEL_PX * 0.6) * kmPerPx;
+      const gap = 10 * kmPerPx;
+      const left = dx < 0 ? end.x - gap - wide >= inside[0] : end.x + gap + wide > inside[2];
+      const x = left ? end.x - gap : end.x + gap;
+      const y = Math.min(end.y, inside[3] - PORT_LINE_PX * kmPerPx);
+      const box: Taken = [left ? x - wide : x, y - PORT_PX * kmPerPx, left ? x : x + wide, y + (PORT_LINE_PX + 4) * kmPerPx];
+      out.push({ mmsi: d.s.mmsi, on, x1: d.x + dx * start, y1: d.y + dy * start, end, angle: (Math.atan2(dy, dx) * 180) / Math.PI, name: to.port.name, more, x, y, left, box });
+    }
+    return out;
+  });
+  /** a box as a row of round obstacles, for the ships' names */
+  function boxSpots([x0, y0, x1, y1]: Taken) {
+    const half = (y1 - y0) / 2;
+    const n = Math.max(1, Math.ceil((x1 - x0) / half));
+    return Array.from({ length: n + 1 }, (_, i) => ({ id: '', text: '', x: x0 + ((x1 - x0) * i) / n, y: y0 + half, r: half / kmPerPx }));
+  }
   // the picked ship's name first, then the nearest: what has no room goes without
   let labels = $derived.by(() => {
     const order = [...dots].sort((a, b) => Number(b.s.mmsi === picked) - Number(a.s.mmsi === picked) || Number(b.s.mmsi === own?.mmsi) - Number(a.s.mmsi === own?.mmsi) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const hulls = order.map((d) => ({ d, ...hullSpots(d) }));
-    return placeLabels([...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, CHAR_PX, LABEL_PX * 1.15, undefined, coast);
+    return placeLabels([...goings.flatMap((g) => boxSpots(g.box)), ...hulls.flatMap((h) => h.spots), ...hulls.map(({ d, r }) => ({ id: String(d.s.mmsi), x: d.x, y: d.y, text: labelText(d.s), r }))], kmPerPx, CHAR_PX, LABEL_PX * 1.15, undefined, coast);
   });
   /** half of the hull's longer side on screen, px */
   function reach(s: Ship) {
@@ -395,6 +442,15 @@
   {/if}
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
+  {/each}
+  {#each goings as g (g.mmsi)}
+    <g class="going">
+      <line x1={g.x1} y1={g.y1} x2={g.end.x} y2={g.end.y} />
+      {#if g.on}<circle cx={g.end.x} cy={g.end.y} r={4.5 * kmPerPx} />
+      {:else}<path d="M7 0L-4 -5V5Z" transform="translate({g.end.x} {g.end.y}) rotate({g.angle}) scale({kmPerPx})" />{/if}
+      <text x={g.x} y={g.y} font-size={PORT_PX * kmPerPx} text-anchor={g.left ? 'end' : 'start'}>{g.name}</text>
+      <text x={g.x} y={g.y + PORT_LINE_PX * kmPerPx} font-size={LABEL_PX * kmPerPx} text-anchor={g.left ? 'end' : 'start'} class="more">{g.more}</text>
+    </g>
   {/each}
   <defs>
     <!-- one unit is as far as the bubbles reach: every ship's are drawn to it and scaled -->
@@ -548,6 +604,38 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
+  }
+  .going {
+    pointer-events: none;
+  }
+  .going line {
+    stroke: var(--yellow);
+    stroke-opacity: 0.7;
+    stroke-width: 1.6;
+    stroke-dasharray: 2 5;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .going circle {
+    fill: var(--well);
+    stroke: var(--yellow);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+  .going path {
+    fill: var(--yellow);
+  }
+  .going text {
+    fill: var(--fg-bright);
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .going .more {
+    font-weight: 600;
   }
   .foam {
     stop-color: var(--map-foam);
