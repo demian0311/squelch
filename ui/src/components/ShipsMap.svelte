@@ -41,6 +41,8 @@
     /** the ships close to yours, km: each name says how far off */
     close: ReadonlyMap<number, number>;
     site: Site | null;
+    /** your ship as the log last had it, while no ship has sent a position: the map opens there */
+    logged: Ship | null;
     /** shades the hills */
     palette: Palette;
     /** MMSI of the picked ship */
@@ -52,7 +54,7 @@
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, wakes, nowMs, own, close, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
+  let { ships, wakes, nowMs, own, close, site, logged, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** a letter's width: ships send capitals, which are wide */
@@ -76,7 +78,8 @@
   let siteLon = $derived(site?.lon ?? null);
   let meanLat = $derived(placed.length ? placed.reduce((a, s) => a + s.lat!, 0) / placed.length : 0);
   let meanLon = $derived(placed.length ? placed.reduce((a, s) => a + s.lon!, 0) / placed.length : 0);
-  let from = $derived(measureFrom(placed, own, siteLat !== null && siteLon !== null ? { lat: siteLat, lon: siteLon } : null));
+  let opensAt = $derived(!placed.length && logged?.lat != null && logged.lon !== null ? { lat: logged.lat, lon: logged.lon } : null);
+  let from = $derived(opensAt ?? measureFrom(placed, own, siteLat !== null && siteLon !== null ? { lat: siteLat, lon: siteLon } : null));
   let centre = $derived<Site>(from ?? { lat: meanLat, lon: meanLon });
   let lat = $derived(centre.lat);
   let lon = $derived(centre.lon);
@@ -118,10 +121,11 @@
   let user = $state<MapView | null>(null);
   // an old position of your ship: the circle it can be in by now fits the view
   let ownRound = $derived.by(() => {
-    const a = own && placeAge(own, nowMs);
+    const s = opensAt ? logged : own;
+    const a = s && placeAge(s, nowMs);
     return a?.old ? a.driftKm : 0;
   });
-  let view = $derived(user ?? (isTurned && ownDot ? frameAhead(dots, aspect, LIMITS, ownDot, ownRound) : frameShips(dots, aspect, LIMITS, ownDot ?? null, ownRound)));
+  let view = $derived(user ?? (isTurned && ownDot ? frameAhead(dots, aspect, LIMITS, ownDot, ownRound) : opensAt ? frameShips([{ x: 0, y: 0 }], aspect, LIMITS, { x: 0, y: 0 }, ownRound) : frameShips(dots, aspect, LIMITS, ownDot ?? null, ownRound)));
   let halfKm = $derived(view.halfKm);
   let halfW = $derived(halfKm * aspect);
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);

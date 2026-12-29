@@ -49,6 +49,10 @@
 ## Page (`ui/src/lib/ships.ts`, `ShipsScreen.svelte`, `ShipsMap.svelte`)
 - Opening the screen parks the capture at `SHIPS_CENTRE_HZ`.
 - Own-ship guess (`guessOwn`): a ship moored/at anchor (status 1/5) or under `SLOW_REPORT_KN` may be silent `OWN_RECENT_SLOW_MS` (3.5 min), others `OWN_RECENT_MS`; slow Class A/B report every 3 min (#95, 2026-12-19, tests only).
+- A ship with no position yet reads "position comes within 3 minutes" (`placeDue`), for `OWN_RECENT_SLOW_MS` after it is first heard. Name (type 5) and position (types 1-3) are separate messages (#148, 2026-12-29).
+- While no ship has sent a position, the map opens where the log last had your ship, else the loudest (`toPlace`, `shiplog::last_placed`), not older than `LAST_PLACED_MS`, framed as wide as it can have sailed since. No hull is drawn there.
+- Seen 2026-12-29 through `squelch serve` (simulated receiver) in headless Chromium, the owner's log of that morning replayed with the position moved from 105 s to 30 s after the name: the Bahamas, then the moored ship. Not seen: WKWebView, the real dongle.
+- A destination is not a place: typed by the crew, and the next port. Owner's log, 2026-12-29: "US PCN" while moored in the Bahamas; UN/LOCODE has USPCN as Port Clinton, Ohio, and Port Canaveral as USPCV.
 - Own ship with no name yet reads "MMSI n · name comes within 6 minutes" (message 5/24 every 6 min).
 - The guess needs `OWN_LOUDER_DB` over every ship still heard, also one heard for under `OWN_HEARD_MS` or with no position (#99, 2026-12-22). Before, a sole candidate skipped the check. Rules re-run in a script on the real 39-minute log from land at Port Canaveral, 34 start times: 776 s of wrong guess before, 9 s after.
 - Owner, 2026-12-22: the listener may be on land, so the guess reads "You may be on", and "I'm on land" stops it. It must be reversible and not remembered long: "I'm on a ship" undoes it, it is in memory only, and it runs out after `ANSWER_MS`.

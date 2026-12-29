@@ -174,6 +174,18 @@ export function placeAgeWord(a: PlaceAge): string {
   return a.old && a.driftKm > 0 ? `${a.ago}, within ${up(a.driftKm / KM_PER_MI)} mi (${up(a.driftKm)} km)` : a.ago;
 }
 
+/** Said for a ship that has sent no position yet, until one that reports every 3 minutes would have. */
+export const placeDue = (s: Pick<Ship, 'lat' | 'first_ms' | 'away_ms'>, nowMs: number): string =>
+  s.lat === null && nowMs - s.first_ms - (s.away_ms ?? 0) <= OWN_RECENT_SLOW_MS ? 'position comes within 3 minutes' : '';
+
+/** A place in the log older than this says nothing about where the ship is. */
+export const LAST_PLACED_MS = 24 * 3600_000;
+/** The ship whose place in the log the map opens at while no ship has sent a position: yours, else the loudest. */
+export function toPlace(ships: Ship[], own: Ship | null): number | null {
+  if (!ships.length || ships.some((s) => s.lat !== null)) return null;
+  return (own ?? ships.reduce((a, s) => (s.power_db > a.power_db ? s : a))).mmsi;
+}
+
 /** The ship we are on: the loudest one still heard, 6 dB above every other, once heard for 2 minutes and with a position;
  * null when none stands out or the user said no. Time on another band is not silence. A ship heard for less time cannot be the guess, but it can rule one out. */
 export function guessOwn(ships: Ship[], notMine: Set<number>, nowMs: number): Ship | null {

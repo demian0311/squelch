@@ -232,6 +232,25 @@ pub fn tracks(dir: &Path, since_ms: u64) -> HashMap<u32, Vec<Place>> {
     out
 }
 
+/// A ship as it was when it last sent its position, not longer ago than `since_ms`.
+pub fn last_placed(dir: &Path, mmsi: u32, since_ms: u64) -> Option<Ship> {
+    let first = day_name(since_ms);
+    for (_, path, _) in days(dir).into_iter().rev().take_while(|(day, _, _)| *day >= first) {
+        let Ok(f) = File::open(&path) else { continue };
+        let last = BufReader::new(f)
+            .lines()
+            .map_while(Result::ok)
+            .filter_map(|l| serde_json::from_str::<Line>(&l).ok())
+            .map(|l| l.ship)
+            .filter(|s| s.mmsi == mmsi && s.lat.is_some() && s.lon.is_some() && s.pos_ms >= since_ms)
+            .last();
+        if last.is_some() {
+            return last;
+        }
+    }
+    None
+}
+
 /// `known` on a thread of its own, so the radio does not wait for the disk.
 pub fn read_known(dir: PathBuf, now: u64) -> Receiver<HashMap<u32, Known>> {
     let (tx, rx) = channel();
@@ -266,6 +285,26 @@ mod tests {
         let t = tracks(&d, T0 + 1);
         assert_eq!(t.len(), 1);
         assert_eq!(t[&1].iter().map(|p| (p.t - T0, p.la)).collect::<Vec<_>>(), [(60_000, 20.1), (180_000, 20.2)]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_last_place_is_the_newest_one_sent() {
+        let d = std::env::temp_dir().join(format!("squelch-shiplast-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        const DAY: u64 = 86_400_000;
+        {
+            let mut w = Writer::start(d.clone());
+            w.offer(T0, Ship { pos_ms: T0, ..ship(1, None, 20.0) });
+            w.offer(T0 + 60_000, Ship { pos_ms: T0 + 60_000, ..ship(1, None, 20.1) });
+            w.offer(T0 + 60_000, Ship { pos_ms: T0 + 60_000, ..ship(2, None, 30.0) });
+            // the next day it has sent its name only
+            w.offer(T0 + DAY, Ship { mmsi: 1, name: Some("A".into()), ..Default::default() });
+        }
+        let last = |mmsi, since| last_placed(&d, mmsi, since).map(|s| (s.pos_ms - T0, s.lat.unwrap()));
+        assert_eq!(last(1, T0), Some((60_000, 20.1)));
+        assert_eq!(last(1, T0 + 60_001), None);
+        assert_eq!(last(3, T0), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 

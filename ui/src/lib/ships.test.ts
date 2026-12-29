@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { toKm } from './terrain';
-import { ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
+import { ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
 import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
@@ -501,6 +501,24 @@ describe('shipPlace', () => {
     expect(shipPlace({ ...at, speed: 0 }, at.pos_ms + 3600_000)).toEqual({ lat: 22, lon: -71 });
     expect(shipPlace(at, at.pos_ms + PLACE_MS + 1)).toBeNull();
     expect(shipPlace({ ...at, lat: null }, at.pos_ms)).toBeNull();
+  });
+});
+
+describe('a ship with no position yet', () => {
+  const s = ship({ mmsi: 1, lat: null, lon: null, first_ms: 1_000_000, away_ms: 0 });
+  it('is due one for as long as a moored ship waits', () => {
+    expect(placeDue(s, s.first_ms + 180_000)).toContain('3 minutes');
+    expect(placeDue(s, s.first_ms + 240_000)).toBe('');
+    expect(placeDue({ ...s, away_ms: 60_000 }, s.first_ms + 240_000)).not.toBe('');
+    expect(placeDue({ ...s, lat: 20 }, s.first_ms)).toBe('');
+  });
+  it('is looked for in the log only while no ship has a place: yours, else the loudest', () => {
+    const loud = { ...s, mmsi: 2, power_db: 0 };
+    const weak = { ...s, power_db: -20 };
+    expect(toPlace([], null)).toBeNull();
+    expect(toPlace([weak, loud], null)).toBe(2);
+    expect(toPlace([weak, loud], weak)).toBe(1);
+    expect(toPlace([weak, { ...loud, lat: 20, lon: -70 }], weak)).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import type { Wakes } from '../lib/wake';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
@@ -94,6 +94,20 @@
   let groups = $derived(rowGroups(rows, close));
   let picked = $derived(pickMmsi === null ? null : (ships.find((s) => s.mmsi === pickMmsi) ?? null));
   let pickedMmsi = $derived(picked?.mmsi ?? null);
+
+  // no ship has sent a position yet: the map opens where the log last had yours
+  let unplaced = $derived(onLand ? null : toPlace(ships, own));
+  let logged = $state.raw<Ship | null>(null);
+  $effect(() => {
+    const mmsi = unplaced;
+    logged = null;
+    if (mmsi === null) return;
+    let gone = false;
+    api.shipLastPlaced(mmsi, Date.now() - LAST_PLACED_MS).then((s) => { if (!gone) logged = s; }, () => {});
+    return () => {
+      gone = true;
+    };
+  });
 
   // Wikidata's answer for the ship opened, asked once per opening
   let info = $state.raw<ShipInfo | null>(null);
@@ -225,7 +239,7 @@
 
 {#snippet placed(s: Ship)}
   {@const a = placeAge(s, clockMs)}
-  {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{/if}
+  {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{:else if placeDue(s, clockMs)}<span class="placed"><Icon name="pin" size={12} />{placeDue(s, clockMs)}</span>{/if}
 {/snippet}
 
 {#snippet row(s: Ship, right: string, yours = false, under = '')}
@@ -289,7 +303,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {wakes} {own} {close} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {wakes} {own} {close} {site} {logged} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}

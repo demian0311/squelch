@@ -775,6 +775,8 @@ export const airFlights = (days: number) => invoke<Flight[]>('air_flights', { da
 export const airTrack = (icao: string, fromMs: number, toMs: number) => invoke<TrackPoint[]>('air_track', { icao, fromMs, toMs });
 /** Where each ship under way was since a time, by MMSI, oldest first. */
 export const shipTracks = (sinceMs: number) => invoke<Record<string, TrackPoint[]>>('ship_tracks', { sinceMs });
+/** A ship as it was when it last sent its position, from the log; null when that was before `sinceMs`. */
+export const shipLastPlaced = (mmsi: number, sinceMs: number) => invoke<Ship | null>('ship_last_placed', { mmsi, sinceMs });
 export const airTracks = (sinceMs: number) => invoke<Record<string, TrackPoint[]>>('air_tracks', { sinceMs });
 export const airMessages = (days: number, max: number) => invoke<AcarsMessage[]>('air_messages', { days, max });
 /** Decode HD Radio on the tuned FM station: 0 = HD1, null = off. */
