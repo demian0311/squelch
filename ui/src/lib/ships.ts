@@ -130,6 +130,26 @@ export function shipPlace(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'he
   return ahead(s, age / 60_000) ?? { lat: s.lat, lon: s.lon };
 }
 
+/** On a screen that hears no ships, distances are measured from your ship for this long (owner, 2026-12-29, #151). */
+export const TRUST_MS = 30 * 60_000;
+/** Your ship on a screen that hears no ships. */
+export interface Aboard {
+  ship: Ship;
+  /** moved on at its last speed and course for `TRUST_MS`, then left there */
+  at: Point;
+  /** distances may be measured from `at`; else it is only drawn, faded */
+  trusted: boolean;
+  /** its name, and how old its position is once that is old */
+  label: string;
+}
+export function aboardNow(ship: Ship | null, nowMs: number): Aboard | null {
+  if (!ship || nowMs - ship.pos_ms > PLACE_MS) return null;
+  const at = shipPlace(ship, Math.min(nowMs, ship.pos_ms + TRUST_MS));
+  const age = placeAge(ship, nowMs);
+  if (!at || !age) return null;
+  return { ship, at, trusted: nowMs - ship.pos_ms <= TRUST_MS, label: age.old ? `${shipName(ship)} · ${age.ago}` : shipName(ship) };
+}
+
 export const OWN_HEARD_MS = 120_000;
 export const OWN_RECENT_MS = 120_000;
 /** A moored or anchored Class A ship, or a Class B under 2 knots, reports only every 3 minutes (ITU-R M.1371): wait past that. */

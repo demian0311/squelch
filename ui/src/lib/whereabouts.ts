@@ -2,7 +2,7 @@
 // The space station takes any place, since it covers 100 km of ground in 13 seconds; the rest needs one within `EXACT_KM`.
 import { nearSite } from './adsb';
 import type { Aircraft, Ship } from './api';
-import { PLACE_MS, shipPlace } from './ships';
+import { PLACE_MS, shipPlace, type Aboard } from './ships';
 import { kmBetween } from './repeaters';
 import type { Site } from './terrain';
 
@@ -43,6 +43,13 @@ export const horizonKm = (ft: number | null) => 4.12 * (Math.sqrt(Math.max(0, ft
 export function shipHeard(s: Ship, site: Site | null, saved: string): Whereabouts | null {
   if (s.lat === null || s.lon === null || (site && kmBetween(site, { lat: s.lat, lon: s.lon }) < HOME_KM)) return null;
   return { from: 'ship', lat: s.lat, lon: s.lon, ms: s.pos_ms, speed: s.speed, course: s.course ?? s.heading, reachKm: SHIP_KM, saved };
+}
+
+/** Where the planes' distances are measured from: your ship while its place is trusted, else the saved location, unless the
+ * ship was last far from it. */
+export function measuredFrom(aboard: Aboard | null, site: Site | null): Site | null {
+  if (aboard?.trusted) return aboard.at;
+  return aboard && site && kmBetween(site, aboard.at) >= HOME_KM ? null : site;
 }
 
 /** What the planes in the air say by themselves: the place of one low enough to be close by, else the middle of them all. */

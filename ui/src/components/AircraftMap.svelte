@@ -18,6 +18,8 @@
   import { placeLabels } from '../lib/airplanes';
   import { aboveOf, isJet, LONG_PX, outlineOf } from '../lib/planeart';
   import { plumeScale, smoke, type Run, type Shape } from '../lib/plume';
+  import { artOf, DECK, DECK_LONG, DECK_WIDE, hullSize } from '../lib/shipart';
+  import { shipFamily, type Aboard } from '../lib/ships';
   import { terrainTile } from '../lib/api';
   import { LandHeights } from '../lib/landheight';
   import { lightAt, MINUTE_MS, PLANE_SHADOW, planeShadowPx } from '../lib/shadow';
@@ -31,6 +33,8 @@
     fit: MapView;
     /** the listener, for the dot and the distance rings; null when not known or far from every plane */
     site: Site | null;
+    /** your ship as Marine last heard it, in place of the dot; no other ship is drawn */
+    ship?: Aboard | null;
     /** where aircraft have been, coloured by height and fading with age */
     tracks?: Record<string, Run[]>;
     selected?: string | null;
@@ -48,7 +52,7 @@
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, fit, site, tracks = {}, selected = null, onpick, hoverId = null, onhover, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, ship = null, tracks = {}, selected = null, onpick, hoverId = null, onhover, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -148,7 +152,9 @@
     const ringLabels = you ? rings.map((d) => ({ id: `#${d}`, x: you.x + d * 0.71 + 2 * kmPerPx, y: you.y - d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
     const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name + (wayOf(p) ? WAY_ROOM : ''), r: reachPx(p) }));
-    return [...ringLabels, ...corner, ...spots, ...names];
+    const own = hull ? [{ id: SHIP_ID, x: hull.x, y: hull.y, text: hull.label, r: hull.reachPx }] : [];
+    const picked = selected ? 1 : 0;
+    return [...ringLabels, ...corner, ...spots, ...names.slice(0, picked), ...own, ...names.slice(picked)];
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
   // seas, nations and islands get the room that planes, airports and their names leave
@@ -178,6 +184,15 @@
     if (!site) return null;
     const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
     return { x, y };
+  });
+  const SHIP_ID = '#ship';
+  let hull = $derived.by(() => {
+    if (!ship) return null;
+    const { ship: s, at, trusted, label } = ship;
+    const [x, y] = toKm({ lat, lon }, at.lon, at.lat);
+    const k = hullSize(s, kmPerPx);
+    const turn = `rotate(${s.heading ?? s.course ?? 0}) scale(${(k.wide / DECK_WIDE) * kmPerPx} ${(k.long / DECK_LONG) * kmPerPx})`;
+    return { x, y, trusted, label, turn, reachPx: Math.max(k.wide, k.long) / 2, deck: DECK[artOf(shipFamily(s.ship_type), s.length_m)] };
   });
   // when the zero point moves, the user's view stays on its place
   let was: Site | null = null;
@@ -264,7 +279,7 @@
       <circle cx={you.x} cy={you.y} r={d} class="distance" />
       <text x={you.x + d * 0.71 + 2 * kmPerPx} y={you.y - d * 0.71 - 2 * kmPerPx} font-size={LABEL_PX * 0.9 * kmPerPx} class="distlabel">{d} km</text>
     {/each}
-    <circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />
+    {#if !hull?.trusted}<circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />{/if}
   {/if}
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, runs] (icao)}
     <g class="smoke" class:dim={selected && icao !== selected && icao !== hoverId}>
@@ -287,6 +302,19 @@
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
   {/each}
+  {#if hull}
+    {@const l = labels.get(SHIP_ID)}
+    <g class="ship">
+      <g transform="translate({hull.x} {hull.y}) {hull.turn}" class:unsure={!hull.trusted}>
+        {#each hull.deck as p, i (i)}
+          {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
+          {:else if i === 0}<path d={p.d} class="hull" />
+          {:else}<path d={p.d} fill={p.fill} />{/if}
+        {/each}
+      </g>
+      {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{hull.label}</text>{:else}<title>{hull.label}</title>{/if}
+    </g>
+  {/if}
   <!-- under every plane; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
@@ -435,6 +463,23 @@
     stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
+  }
+  .hull {
+    fill: var(--yellow);
+    paint-order: stroke;
+    stroke: var(--well);
+    stroke-width: 5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .rig {
+    fill: none;
+  }
+  .unsure {
+    opacity: 0.55;
+  }
+  .ship .label {
+    fill: var(--yellow);
   }
   .smoke {
     pointer-events: none;

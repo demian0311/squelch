@@ -2,6 +2,7 @@
   // Everything about aircraft, for someone who has never heard of a band: a map, and each plane with what is known
   // about it from every source. Covers `main`; App owns the radio and tells this screen whether it is listening.
   import MapSplit from './MapSplit.svelte';
+  import type { Aboard } from '../lib/ships';
   import AircraftMap from './AircraftMap.svelte';
   import PlaneArt from './PlaneArt.svelte';
   import { lookOf, type Look } from '../lib/planeart';
@@ -26,6 +27,8 @@
     messages: AcarsMessage[];
     trails: Trails;
     site: Site | null;
+    /** your ship from Marine, drawn on the map */
+    ship: Aboard | null;
     /** where the map opens before any plane has a position */
     start: Site | null;
     /** the dongle is there and works */
@@ -50,7 +53,7 @@
     share: number;
     onShare: (share: number, save: boolean) => void;
   }
-  let { live, messages, waterfall, trails, site, start, radioOn, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
+  let { live, messages, waterfall, trails, site, ship, start, radioOn, listening, hearing, signals, capture, playing, recording, recLit, palette, onListen, onListenAirport, onStopListening, onRecord, onSettings, share, onShare }: Props = $props();
 
   const FLIGHT_DAYS = 60;
   const FLIGHTS_REFRESH_MS = 60_000;
@@ -415,7 +418,7 @@
     <div class="map" class:paused={!!listening}>
       <div class="mapbody">
       {#if frame}
-        <AircraftMap bind:this={map_el} planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
+        <AircraftMap bind:this={map_el} planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} {ship} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
@@ -428,7 +431,7 @@
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
         {#if flight}<span>Path of {friendlyCallsign(flightName(flight))}</span>{/if}
         {#if listening && !none}<span title="The radio can only do one thing at a time">Planes as of {timeOfDay(frozenAt)}</span>{/if}
-        {#if !site}<button class="linkish" onclick={onSettings}>Set your location to see distances</button>{/if}
+        {#if !site && !ship}<button class="linkish" onclick={onSettings}>Set your location to see distances</button>{/if}
       </div>
       </div>
     </div>

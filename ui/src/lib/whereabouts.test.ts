@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Ship } from './api';
-import { PLACE_MS } from './ships';
-import { EXACT_KM, HEARD_MS, heardPlace, horizonKm, planesHeard, shipHeard, type Whereabouts } from './whereabouts';
+import { PLACE_MS, type Aboard } from './ships';
+import { EXACT_KM, HEARD_MS, heardPlace, horizonKm, measuredFrom, planesHeard, shipHeard, type Whereabouts } from './whereabouts';
 
 const plane = (lat: number | null, lon: number | null, on_ground = false, alt_ft: number | null = 37_000, messages = 50) => ({ lat, lon, on_ground, alt_ft, messages }) as Aircraft;
 const cape = { lat: 28.4, lon: -80.6 };
@@ -61,5 +61,16 @@ describe('heardPlace', () => {
   });
   it('gives way to a location typed since', () => {
     expect(heardPlace(ship, '80203', ship.ms)).toBeNull();
+  });
+});
+
+describe('measuredFrom', () => {
+  const aboard = (lat: number, lon: number, trusted: boolean) => ({ at: { lat, lon }, trusted }) as Aboard;
+  it('is your ship while trusted, then the saved location only if the ship was near it', () => {
+    expect(measuredFrom(aboard(22, -71, true), cape)).toEqual({ lat: 22, lon: -71 });
+    expect(measuredFrom(aboard(22, -71, false), cape)).toBeNull();
+    expect(measuredFrom(aboard(28.4, -80.5, false), cape)).toBe(cape);
+    expect(measuredFrom(null, cape)).toBe(cape);
+    expect(measuredFrom(aboard(22, -71, true), null)).toEqual({ lat: 22, lon: -71 });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { toKm } from './terrain';
-import { ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
+import { aboardNow, TRUST_MS, ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
 import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
@@ -486,6 +486,23 @@ describe('what public sources add', () => {
     expect(shipLinks(367_000_001, info).map((l) => l.label)).toEqual(['Wikipedia', 'VesselFinder']);
     expect(shipLinks(367_000_001, null).map((l) => l.label)).toEqual(['VesselFinder']);
     expect(shipLinks(999_000_101, null)).toEqual([]);
+  });
+});
+
+describe('aboardNow', () => {
+  const ship = { mmsi: 1, name: 'EVER SO', lat: 22, lon: -71, speed: 20, course: 90, heading: 90, status: 0, pos_ms: 1000 } as Ship;
+  it('is trusted for half an hour, then stays where it was by then, with its age', () => {
+    const last = aboardNow(ship, 1000 + TRUST_MS)!;
+    expect(last.trusted).toBe(true);
+    expect(last.at.lon).toBeGreaterThan(-71);
+    const old = aboardNow(ship, 1000 + 45 * 60_000)!;
+    expect(old).toMatchObject({ trusted: false, at: last.at, label: 'EVER SO · 45 min ago' });
+  });
+  it('is only named while fresh, and gone once too old or with no place', () => {
+    expect(aboardNow(ship, 2000)!.label).toBe('EVER SO');
+    expect(aboardNow(ship, 1000 + PLACE_MS + 1)).toBeNull();
+    expect(aboardNow({ ...ship, lat: null }, 2000)).toBeNull();
+    expect(aboardNow(null, 2000)).toBeNull();
   });
 });
 
