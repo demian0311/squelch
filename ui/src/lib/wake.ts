@@ -1,6 +1,7 @@
 // Where each ship has been, for the foam behind it on the map (#147).
 import type { Ship, TrackPoint } from './api';
-import { foam, plumeScale, stir, type Mark, type Run, type Shape, type Stir } from './plume';
+import { lengths, paleWater, whiteWater } from './foam';
+import { plumeScale, type Mark, type Run, type Shape } from './plume';
 import { kmBetween } from './repeaters';
 import { KM_PER_NM, MIN_MOVING_KN } from './ships';
 
@@ -75,13 +76,14 @@ export function wakeRuns(pts: TrackPoint[], ship: Place, stern: Place, spot: (lo
 
 /** A moving ship heard only just now: the path this long back is taken from its course and speed. */
 const GUESS_MS = 3 * 60 * 1000;
-/** At this speed the stirred water is at its longest, knots. */
+/** At this speed the white water is at its longest, knots. */
 const FAST_KN = 20;
 
 export interface Wake {
-  foam: Shape[];
-  /** the stirred water behind a moving ship, and how long it is, km; null for one that is still or no longer heard */
-  stir: (Stir & { long: number }) | null;
+  /** the pale water along all of its path */
+  pale: Shape[];
+  /** the white water behind a moving ship, and how long it is, km; null for one that is still or no longer heard */
+  white: { paths: string[]; long: number } | null;
 }
 
 export interface Wash {
@@ -94,13 +96,13 @@ export interface Wash {
   size: { long: number; wide: number };
 }
 
-/** The path back from the stern that the stirred water lies on: what was heard, then what course and speed say. */
-export function stirPath(heard: Run | undefined, w: Wash, long: number): Place[] {
+/** The path back from the stern that the white water lies on: what was heard, then what course and speed say. */
+export function whitePath(heard: Run | undefined, w: Wash, long: number): Place[] {
   const path: Place[] = heard?.length ? [...heard] : [w.stern];
   if (!w.going) return path;
-  let have = 0;
-  for (let i = 1; i < path.length; i++) have += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-  const more = Math.min(long, (w.going.speed * KM_PER_NM * GUESS_MS) / 3600_000) - have;
+  const have = lengths(path)[path.length - 1];
+  // far out the hull is drawn many times its size, and so is its foam: without it a moving ship looks moored
+  const more = Math.min(long, Math.max(long / 2, (w.going.speed * KM_PER_NM * GUESS_MS) / 3600_000)) - have;
   if (more <= 0) return path;
   const last = path[path.length - 1];
   const a = (w.going.dir * Math.PI) / 180;
@@ -119,16 +121,14 @@ export function wakeOf(mmsi: number, pts: TrackPoint[] = NONE, w: Wash, spot: (l
   const old = memo.get(mmsi);
   if (old?.pts === pts && old.key === key) return old.wake;
   const runs = wakeRuns(pts, ship, stern, spot, nowMs);
-  const wake: Wake = { foam: runs.flatMap((r) => foam(r, k, size.wide)), stir: null };
+  const wake: Wake = { pale: runs.flatMap((r) => paleWater(r, k, size.wide)), white: null };
   if (going) {
-    const want = size.long * kmPerPx * (1.2 + 2.6 * Math.min(1, going.speed / FAST_KN));
+    const want = size.long * kmPerPx * (1 + 1.6 * Math.min(1, going.speed / FAST_KN));
     // the first stretch only when it starts at this stern
-    const path = stirPath(runs.find((r) => r[0].x === stern.x && r[0].y === stern.y), w, want);
-    let have = 0;
-    for (let i = 1; i < path.length; i++) have += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-    const long = Math.min(want, have);
-    const s = stir(path, long, size.wide * kmPerPx, size.wide);
-    if (s) wake.stir = { ...s, long };
+    const path = whitePath(runs.find((r) => r[0].x === stern.x && r[0].y === stern.y), w, want);
+    const long = Math.min(want, lengths(path)[path.length - 1]);
+    const paths = whiteWater(path, long, size.wide * kmPerPx, size.long);
+    if (paths.length) wake.white = { paths, long };
   }
   if (memo.size > 500) memo.clear();
   memo.set(mmsi, { pts, key, wake });

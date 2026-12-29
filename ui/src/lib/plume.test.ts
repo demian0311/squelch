@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FADE_STEPS, foam, plume, plumeScale, smoke, stir, strength, type Run } from './plume';
+import { FADE_STEPS, plume, plumeScale, smoke, strength, type Run } from './plume';
 
 const run = (n: number, color = (_: number) => 'red'): Run => Array.from({ length: n }, (_, i) => ({ x: i, y: 0, age: i / n, color: color(i) }));
 const nums = (d: string) => d.match(/-?[\d.]+/g)!.map(Number);
@@ -35,37 +35,5 @@ describe('plume', () => {
   it('is made again at zoom steps only', () => {
     expect(plumeScale(0.1)).toBe(plumeScale(0.102));
     expect(plumeScale(0.1) / 0.1).toBeCloseTo(1, 0);
-  });
-});
-
-it('foam is as wide as the hull says', () => {
-  const at = (w: number) => Math.max(...foam(run(40), 0.1, w).flatMap((s) => ys(s.d)));
-  expect(at(20) / at(10)).toBeCloseTo(2, 1);
-});
-
-it('foam fades to its end, though the ship was heard only a minute', () => {
-  const p = foam(run(40).map((m) => ({ ...m, age: m.age / 30 })), 0.1, 20);
-  const o = p.map((s) => s.opacity);
-  expect(Math.max(...o)).toBeGreaterThan(0.08);
-  expect(Math.min(...o)).toBeLessThan(0.005);
-});
-
-describe('stir', () => {
-  const back = [{ x: 5, y: 5 }, { x: 5, y: 9 }, { x: 5, y: 15 }];
-  it('opens from the stern to one long, the same to both sides', () => {
-    const s = stir(back, 10, 1, 40)!;
-    const v = nums(s.fan);
-    expect(Math.min(...ys(s.fan))).toBeCloseTo(0, 3);
-    expect(Math.max(...ys(s.fan))).toBeCloseTo(1, 3);
-    const xs = v.filter((_, i) => i % 2 === 0);
-    expect(Math.max(...xs)).toBeCloseTo(-Math.min(...xs), 3);
-    expect(Math.max(...xs)).toBeGreaterThan(0.2);
-  });
-  it('has flecks only on a ship drawn large, and is none without a path', () => {
-    expect(stir(back, 10, 1, 40)!.flecks).not.toBe('');
-    expect(stir(back, 10, 1, 6)!.flecks).toBe('');
-    expect(stir(back.slice(0, 1), 10, 1, 40)).toBeNull();
-    expect(stir([back[0], back[0]], 10, 1, 40)).toBeNull();
-    expect(JSON.stringify(stir(back, 30, 1, 40))).not.toContain('NaN');
   });
 });
