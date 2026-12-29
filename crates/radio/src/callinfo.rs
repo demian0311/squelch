@@ -1,15 +1,16 @@
 //! What the FCC licence record says about a US amateur call sign, from callook.info (a free JSON copy of the FCC's
 //! amateur licences, no key). Asked only when a station's card opens, with curl, kept in `~/.cache/squelch/calls/`.
 //! Calls that are not US-shaped never reach the network: callook answers INVALID for them (checked 2026-11-27).
-use crate::terrain::{prune, write_atomic};
+use crate::net::{self, Fail};
+use crate::terrain::{prune, write_atomic, younger};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::Duration;
 
 const URL: &str = "https://callook.info";
-const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
 const MAX_CALLS: usize = 5000;
+/// "No licence" is asked again after this: licences are issued daily.
+const UNKNOWN_FRESH: Duration = Duration::from_secs(24 * 3600);
 const MAX_AGE: Duration = Duration::from_secs(90 * 24 * 3600);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -73,8 +74,11 @@ fn city(line2: &str) -> String {
 fn parse(body: &str) -> Option<CallInfo> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let text = |p: &str| v.pointer(p).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    if text("/status") != "VALID" {
-        return Some(CallInfo::default());
+    match text("/status").as_str() {
+        "VALID" => {}
+        "INVALID" => return Some(CallInfo::default()),
+        // "UPDATING", for some minutes each day, is no answer
+        _ => return None,
     }
     let club = text("/type") == "CLUB";
     let num = |p: &str| text(p).parse::<f64>().ok();
@@ -95,28 +99,23 @@ fn cache_dir() -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join("squelch").join("calls"))
 }
 
-/// None when the call is not US-shaped, or neither the cache nor the network has an answer.
-pub fn lookup(call: &str) -> Option<CallInfo> {
-    let call = call.split('/').next()?.to_ascii_uppercase();
-    if !us_call(&call) {
-        return None;
+/// None when the call is not US-shaped; `Err` when neither the cache nor the network has an answer.
+pub fn lookup(call: &str) -> Result<Option<CallInfo>, Fail> {
+    let Some(call) = call.split('/').next().map(str::to_ascii_uppercase).filter(|c| us_call(c)) else { return Ok(None) };
+    let path = cache_dir().ok_or(Fail::Refused)?.join(format!("{call}.json"));
+    let saved: Option<CallInfo> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    if saved.as_ref().is_some_and(|i| i.known || younger(&path, UNKNOWN_FRESH)) {
+        return Ok(saved);
     }
-    let path = cache_dir()?.join(format!("{call}.json"));
-    if let Some(info) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
-        return Some(info);
-    }
-    let out = Command::new("curl").args(["-sL", "--max-time", "15", "-A", USER_AGENT, &format!("{URL}/{call}/json")]).output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let info = parse(std::str::from_utf8(&out.stdout).ok()?)?;
+    // an old "no licence" is not repeated with no network: it can have been wrong
+    let info = net::get(&format!("{URL}/{call}/json"), 15).and_then(|b| std::str::from_utf8(&b).ok().and_then(parse).ok_or(Fail::Refused))?;
     if let Ok(json) = serde_json::to_vec(&info) {
         let _ = write_atomic(&path, &json);
         if let Some(dir) = path.parent() {
             prune(dir, MAX_CALLS, MAX_AGE);
         }
     }
-    Some(info)
+    Ok(Some(info))
 }
 
 #[cfg(test)]
@@ -147,6 +146,7 @@ mod tests {
         assert_eq!(i.lat, Some(41.714707));
         assert!(i.uls_url.starts_with("https://wireless2.fcc.gov/"));
         assert_eq!(parse(r#"{"status":"INVALID"}"#), Some(CallInfo::default()));
+        assert_eq!(parse(r#"{"status":"UPDATING"}"#), None);
         assert_eq!(parse("garbage"), None);
     }
 

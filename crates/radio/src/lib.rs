@@ -29,6 +29,7 @@ pub mod hearham;
 pub mod iss;
 pub mod look;
 pub mod native;
+pub mod net;
 pub mod meters;
 pub mod numbers;
 pub mod nxdn;

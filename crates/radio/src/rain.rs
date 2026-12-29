@@ -1,9 +1,8 @@
 //! Rain radar for the local maps: NOAA's quality-checked mosaics over WMS (no key, no fee), one PNG for the area asked for.
 //! It reaches as far as US radars do. Nothing is kept on disk: a new picture comes every few minutes. Best effort.
 
-use crate::terrain::USER_AGENT;
+use crate::net;
 use anyhow::{bail, Context, Result};
-use std::process::Command;
 
 const URL: &str = "https://opengeo.ncep.noaa.gov/geoserver";
 /// Each mosaic and the box it covers, degrees west, south, east, north (from its capabilities, read 2026-12-25).
@@ -30,11 +29,7 @@ fn mosaics([west, south, east, north]: [f64; 4]) -> impl Iterator<Item = &'stati
 }
 
 fn curl(url: &str) -> Result<Vec<u8>> {
-    let out = Command::new("curl").args(["-sfL", "--compressed", "--connect-timeout", "6", "--max-time", "20", "-A", USER_AGENT, url]).output().context("running curl")?;
-    if !out.status.success() {
-        bail!("could not download {url}");
-    }
-    Ok(out.stdout)
+    net::get(url, 20).with_context(|| format!("could not download {url}"))
 }
 
 /// The newest picture's time in a mosaic's capabilities; None for anything else, such as a wifi login page.

@@ -211,7 +211,7 @@ fn notify(title: String, body: String) {
 async fn repeaters(location: String) -> Vec<Repeater> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(s) = radio::iss::parse_site(&location) else { return vec![] };
-        std::thread::spawn(radio::hearham::refresh);
+        radio::hearham::refresh();
         let list = Repeaters::shared();
         match radio::iss::place::state_id(&location) {
             Some(id) => nearby(in_state(&list, id), Some((s.lat, s.lon)), f64::INFINITY),
@@ -451,16 +451,24 @@ fn iss(location: String) -> Iss {
     }
 }
 
-/// Number-station transmissions from yesterday through the next `numbers::DAYS` UTC days, fetching stale days first.
+/// Number-station transmissions from yesterday through the next `numbers::DAYS` UTC days, the saved ones at once; `watch_files` tells the page when newer ones land.
 #[tauri::command]
 async fn number_stations() -> Vec<radio::numbers::Event> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-        radio::numbers::refresh(now);
-        radio::numbers::load(now)
-    })
-    .await
-    .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(radio::numbers::events).await.unwrap_or_default()
+}
+
+/// When that schedule was fetched, Unix seconds; null with none saved.
+#[tauri::command]
+fn numbers_fetched() -> Option<f64> {
+    radio::numbers::fetched()
+}
+
+/// Whether Hearham's list is here: "saved", "getting" or "failed".
+#[tauri::command]
+fn repeater_list() -> &'static str {
+    // asked while a screen has no list to show, so a failed download is tried again when it may be
+    radio::hearham::refresh();
+    radio::hearham::state()
 }
 
 /// The station's ground track from 45 min ago to 100 min ahead, every 30 s; empty with no TLE.
@@ -503,10 +511,10 @@ async fn air_messages(days: u64, max: usize) -> Vec<radio::acars::Message> {
     tauri::async_runtime::spawn_blocking(move || radio::airlog::dir().map(|d| radio::airlog::messages(&d, since, max)).unwrap_or_default()).await.unwrap_or_default()
 }
 
-/// What a public database knows about a plane, by address; null when offline.
+/// What a public database knows about a plane, by address; an error says why there is no answer.
 #[tauri::command]
-async fn plane_info(icao: String) -> Option<radio::planeinfo::PlaneInfo> {
-    tauri::async_runtime::spawn_blocking(move || radio::planeinfo::lookup(&icao)).await.ok().flatten()
+async fn plane_info(icao: String) -> Result<Option<radio::planeinfo::PlaneInfo>, String> {
+    looked_up(move || radio::planeinfo::lookup(&icao)).await
 }
 
 /// A free photo of an aircraft by its registration, with its author and licence; null without one or offline.
@@ -549,16 +557,20 @@ async fn ship_names(mmsis: Vec<u32>) -> std::collections::HashMap<u32, String> {
     tauri::async_runtime::spawn_blocking(move || radio::shipinfo::names(&mmsis)).await.unwrap_or_default()
 }
 
-/// What Wikidata knows about a ship, by MMSI; null when offline.
+/// What Wikidata knows about a ship, by MMSI; an error says why there is no answer.
 #[tauri::command]
-async fn ship_info(mmsi: u32) -> Option<radio::shipinfo::ShipInfo> {
-    tauri::async_runtime::spawn_blocking(move || radio::shipinfo::lookup(mmsi)).await.ok().flatten()
+async fn ship_info(mmsi: u32) -> Result<Option<radio::shipinfo::ShipInfo>, String> {
+    looked_up(move || radio::shipinfo::lookup(mmsi)).await
 }
 
-/// The FCC licence record of a US amateur call sign; null for other calls or offline.
+/// The FCC licence record of a US amateur call sign; null for other calls, an error says why there is no answer.
 #[tauri::command]
-async fn call_info(call: String) -> Option<radio::callinfo::CallInfo> {
-    tauri::async_runtime::spawn_blocking(move || radio::callinfo::lookup(&call)).await.ok().flatten()
+async fn call_info(call: String) -> Result<Option<radio::callinfo::CallInfo>, String> {
+    looked_up(move || radio::callinfo::lookup(&call)).await
+}
+
+async fn looked_up<T: Send + 'static>(ask: impl FnOnce() -> Result<T, radio::net::Fail> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(ask).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
 /// Opens a public web page in the user's browser, best effort.
@@ -693,6 +705,7 @@ fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
     let mut theme = radio::theme::stamp();
     let mut bands = mtime(BandPlan::path());
     let mut reps = Repeaters::stamps();
+    let mut numbers = radio::numbers::stamp();
     let mut sched = mtime(prefs::schedule_path());
     let mut sets = mtime(prefs::settings_path());
     loop {
@@ -712,6 +725,11 @@ fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
             reps = r;
             emit("repeaters", serde_json::Value::Null);
         }
+        let n = radio::numbers::stamp();
+        if n != numbers {
+            numbers = n;
+            emit("numbers", serde_json::Value::Null);
+        }
         let s = mtime(prefs::schedule_path());
         if s != sched {
             sched = s;
@@ -726,7 +744,7 @@ fn watch_files(emit: impl Fn(&str, serde_json::Value)) {
 }
 
 /// Space station elements: refresh when the cache is over REFRESH old, trying at most every RETRY
-/// (CelesTrak blocks faster polling). Offline, the old cache keeps working. Does not return.
+/// (CelesTrak blocks faster polling), or every minute while there is no network to reach it by. The old ones keep working. Does not return.
 fn keep_orbit_fresh(fetched: impl Fn()) {
     const REFRESH: Duration = Duration::from_secs(12 * 3600);
     const RETRY: Duration = Duration::from_secs(2 * 3600);
@@ -735,7 +753,11 @@ fn keep_orbit_fresh(fetched: impl Fn()) {
         if age.map_or(true, |a| a > REFRESH) {
             match radio::iss::fetch() {
                 Ok(()) => fetched(),
-                Err(e) => eprintln!("space station elements: {e:#}"),
+                Err(radio::net::Fail::Away) => {
+                    std::thread::sleep(radio::net::AGAIN);
+                    continue;
+                }
+                Err(e) => eprintln!("space station elements: {e}"),
             }
         }
         std::thread::sleep(RETRY);
@@ -788,7 +810,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![add_repeaters, rain, plane_types, plane_types_saved, get_plane_types, remove_plane_types, ship_names, ship_info, set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, plane_photo, usual_route, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_ships, set_aprs, set_ships_tape, ships_heard, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, terrain_tile, harbour_tile, harbour_ports, get_harbour_ports, remove_harbour_ports, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
+        .invoke_handler(tauri::generate_handler![add_repeaters, rain, plane_types, plane_types_saved, get_plane_types, remove_plane_types, ship_names, ship_info, set_site, air_flights, air_track, air_tracks, air_messages, setup, bands, save_bookmark, delete_bookmark, schedule, save_schedule, set_wake, wake_setup_command, hold_awake, settings, save_settings, read_state, save_state, notify, repeaters, repeaters_map, fm_stations, am_stations, airports_near, airports_by_code, plane_info, plane_photo, usual_route, call_info, open_link, theme, start, feed, tune, set_mode, set_gain, set_volume, set_playing, record, recording, recordings, delete_recording, play_recording, play_pause, play_seek, set_squelch, set_ppm, set_sondes, set_ft8, set_cw, set_acars, set_meters, set_ships, set_aprs, set_ships_tape, ships_heard, set_adsb, set_air_turns, set_band_look, set_hd, set_p25_picks, set_repeater_scan, iss, iss_track, number_stations, numbers_fetched, repeater_list, terrain_tile, harbour_tile, harbour_ports, get_harbour_ports, remove_harbour_ports, ground, save_ground, remote::radio_now, remote::radios, remote::radio_at, remote::pair_radio, remote::pick_radio, remote::forget_radio, remote::radio_ask, speaker::radio_listen, speaker::radio_volume, speaker::radio_play, speaker::radio_play_pause, speaker::radio_play_seek, speaker::radio_sound, remote::keep_recording])
         .run(context())
         .expect("error while running the receiver");
 }

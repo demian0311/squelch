@@ -22,6 +22,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | Meters screen, gas, water and power meters at 915 MHz (`meters.rs`, `lib/meters.ts`) | `meters.md` |
 | Ships tab on Marine, AIS, the ship log and the harbour map (`ais/`, `shiplog.rs`, `harbour.rs`, `lib/ships.ts`, `lib/shipart.ts`, `lib/harbour.ts`, `lib/places.ts`), sea floor and named lines (`lib/seafloor.ts`, `lib/namedlines.ts`) | `ships.md` |
 | APRS map on 2 m, ham stations that send their position (`aprs/`, `lib/aprs.ts`, `AprsMap.svelte`) | `aprs.md` |
+| Anything downloaded: time limits, saved answers, no internet (`net.rs`, `lib/again.ts`) | `network.md` |
 | Rain radar on the maps (`rain.rs`, `lib/rain.ts`, `MapRain.svelte`) | `weather.md` |
 | Space station passes (`iss/`) | `iss.md` |
 | Recording and playback (`record.rs`, `playback.rs`) | `recordings.md` |
@@ -52,6 +53,7 @@ Working safely:
 - Only one program can hold the dongle. For checks, run a second instance with `SQUELCH_SIM=1`; on macOS also give it its own `HOME`, so it never writes the owner's `state.json`.
 - Never send `osascript` keystrokes or posted mouse clicks while the owner is at the machine. They land in whatever window is in front.
 - Kill only a PID you started. Never `pkill` vite.
+- Every download goes through `net.rs`; a saved answer shows at once and a newer one is fetched behind it (`network.md`).
 - Never commit RepeaterBook data (`~/.config/squelch/repeaters.toml`) or bundle Priyom's schedule: fetched or imported at run time only.
 - Record what was seen on the real dongle, in the simulator, or only in tests, with the date.
 

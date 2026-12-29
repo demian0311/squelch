@@ -683,6 +683,9 @@ export const saveState = (json: string) => invoke<void>('save_state', { json });
 /** In a browser the radio keeps the file for every page, so each sends only what it changed. */
 export const saveStateChanges = (changes: Record<string, unknown>) => invoke<void>('save_state', { changes });
 export const bands = () => invoke<Bands>('bands');
+/** Hearham's list: here, on its way, or not to be had; a list that is here answers for the area. */
+export type RepeaterList = 'saved' | 'getting' | 'failed';
+export const repeaterList = () => invoke<RepeaterList>('repeater_list');
 export const repeaters = (location: string) => invoke<Repeater[]>('repeaters', { location });
 export interface AirportChannel {
   kind: string;
@@ -803,6 +806,10 @@ export interface NumberEvent {
   start: number;
 }
 export const numberStations = () => invoke<NumberEvent[]>('number_stations');
+/** When the schedule was fetched, Unix seconds; null with none saved. */
+export const numbersFetched = () => invoke<number | null>('numbers_fetched');
+/** Newer days of the schedule landed. */
+export const onNumbers = (f: () => void) => listen('numbers', () => f());
 /** One elevation tile (terrarium PNG) as a data URL, or null when neither cached nor downloadable. */
 export interface PlaneInfo {
   known: boolean;
@@ -853,7 +860,7 @@ export interface ShipInfo {
   credit: string;
   photo_page: string;
 }
-/** Null when offline and never asked before. */
+/** Rejects with the reason ("no network") when there is no answer. */
 export const shipInfo = (mmsi: number) => invoke<ShipInfo | null>('ship_info', { mmsi });
 /** What the FCC licence record says about a US amateur call. */
 export interface CallInfo {
@@ -867,7 +874,7 @@ export interface CallInfo {
   grid: string;
   uls_url: string;
 }
-/** The FCC record of a US call sign; null for other calls or offline. */
+/** The FCC record of a US call sign; null for other calls. Rejects with the reason ("no network") when there is no answer. */
 export const callInfo = (call: string) => invoke<CallInfo | null>('call_info', { call });
 export const openLink = (url: string) => invoke<void>('open_link', { url });
 export const terrainTile = (z: number, x: number, y: number) => invoke<string | null>('terrain_tile', { z, x, y });

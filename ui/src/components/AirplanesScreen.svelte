@@ -8,6 +8,7 @@
   import { planeKinds } from '../lib/planetypes.svelte';
   import Icon from './Icon.svelte';
   import { tick, untrack } from 'svelte';
+  import { askUntil } from '../lib/again';
   import * as api from '../lib/api';
   import type { Snippet } from 'svelte';
   import type { AcarsMessage, Aircraft, Airport, Flight, PlaneInfo, PlanePhoto, TrackPoint } from '../lib/api';
@@ -307,25 +308,35 @@
   let pickedIcao = $derived(picked?.a.icao ?? null);
   let info = $state.raw<PlaneInfo | null>(null);
   let asked = $state(false);
+  /** why there is no answer yet */
+  let failed = $state('');
   $effect(() => {
     const icao = pickedIcao;
     info = null;
     asked = false;
+    failed = '';
     if (!icao) return;
-    let stale = false;
-    api.planeInfo(icao).then((i) => {
-      if (stale) return;
-      info = i;
-      asked = true;
-      if (i?.icao_type) planeKinds.learn(icao, i.icao_type);
-    });
-    return () => (stale = true);
+    return askUntil(
+      () => api.planeInfo(icao),
+      (i) => {
+        info = i;
+        asked = true;
+        failed = '';
+        if (i?.icao_type) planeKinds.learn(icao, i.icao_type);
+      },
+      (why) => {
+        failed = why;
+        asked = true;
+      },
+    );
   });
   // no photo there: a free one, once it is known which aircraft this is
   let photoOf = $derived(asked && !info?.photo ? (picked?.a.registration ?? info?.registration ?? null) : null);
   let photo = $state.raw<PlanePhoto | null>(null);
   $effect(() => {
     const registration = photoOf;
+    // an answer after a failure: the network is back, so the photo is asked for again
+    void info;
     photo = null;
     if (!registration) return;
     let stale = false;
@@ -479,6 +490,7 @@
                   {#if info?.maker || info?.model}<b>{[info.maker, info.model].filter(Boolean).join(' ')}</b>{:else if planeKinds.known[a.icao]}<b>{planeKinds.known[a.icao]}</b>{/if}
                   <ul class="bits dim copy">
                     {#each [info?.owner, a.callsign, a.registration ?? info?.registration, info?.year && `Built ${info.year}`, planeKind(a.category)].filter((x, i, all) => x && x !== planeName(a) && all.indexOf(x) === i) as bit (bit)}<li>{bit}</li>{/each}
+                    {#if failed}<li>not looked up: {failed}</li>{/if}
                   </ul>
                 </div>
                 <div class="links">

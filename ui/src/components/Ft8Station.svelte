@@ -1,6 +1,7 @@
 <script lang="ts">
   // One station's card over the FT8 map: who holds the call (the FCC record, US calls only), how far and which way,
   // what it said, and its pages on QRZ and the FCC's site.
+  import { askUntil } from '../lib/again';
   import * as api from '../lib/api';
   import { dbText, distanceBearing, ft8Time, gridCentre, qrzUrl, readMessage } from '../lib/ft8';
   import { compassLetters } from '../lib/radio';
@@ -16,19 +17,20 @@
   let { call, square, site, said, onClose }: Props = $props();
 
   let info = $state<api.CallInfo | null | undefined>(undefined);
+  /** why there is no answer yet; empty while the first is awaited */
+  let failed = $state('');
   $effect(() => {
     const c = call;
     info = undefined;
-    api.callInfo(c).then((i) => {
-      if (c === call) info = i;
-    });
+    failed = '';
+    return askUntil(() => api.callInfo(c), (i) => (info = i), (why) => (failed = why));
   });
   // the licence's own place is finer than the square; the square when there is no licence record
   let at = $derived(info?.lat != null && info.lon != null ? { lat: info.lat, lon: info.lon } : square ? gridCentre(square) : null);
   let away = $derived(at ? distanceBearing(site, at) : null);
   const CLASS: Record<string, string> = { EXTRA: 'Extra', ADVANCED: 'Advanced', GENERAL: 'General', TECHNICIAN: 'Technician', NOVICE: 'Novice' };
   let who = $derived(
-    info === undefined ? 'Looking up the licence…' : info?.known ? info.name : info ? 'No current US licence for this call' : 'Outside the US: no licence record here',
+    info === undefined ? (failed ? `Licence not looked up: ${failed}` : 'Looking up the licence…') : info?.known ? info.name : info ? 'No current US licence for this call' : 'Outside the US: no licence record here',
   );
   let sub = $derived(
     info?.known ? [info.city, info.kind === 'CLUB' ? 'club station' : CLASS[info.class] ? `${CLASS[info.class]} class` : ''].filter(Boolean).join(' · ') : '',

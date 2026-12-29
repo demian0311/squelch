@@ -3,12 +3,12 @@
 //!   fetched once when the Ships screen first needs it and kept, so a name shows with no network.
 //! - The card: Wikidata, asked only when a ship is opened, with the photo's author and licence from Wikimedia Commons.
 use crate::harbour::state_dir;
-use crate::terrain::{write_atomic, USER_AGENT};
+use crate::net::{self, Fail};
+use crate::terrain::{write_atomic, younger};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -55,16 +55,6 @@ fn valid(mmsi: u32) -> bool {
     (200_000_000..800_000_000).contains(&mmsi)
 }
 
-fn curl(args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("curl").args(["-sfL", "--compressed", "--connect-timeout", "6", "--max-time", "20", "-A", USER_AGENT]).args(args).output().ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
-fn younger(path: &Path, than: Duration) -> bool {
-    let age = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-    age.is_some_and(|a| a < than)
-}
-
 // ── names ─────────────────────────────
 
 fn names_path() -> Option<PathBuf> {
@@ -90,7 +80,7 @@ fn fetch_names() {
     if tried.is_some_and(|t| t.elapsed() < NAMES_RETRY) {
         return;
     }
-    let got = curl(&[NAMES]).and_then(|b| String::from_utf8(b).ok()).and_then(|t| Some((parse_names(&t)?, t)));
+    let got = net::get(NAMES, 20).ok().and_then(|b| String::from_utf8(b).ok()).and_then(|t| Some((parse_names(&t)?, t)));
     *tried = Some(Instant::now());
     let Some((names, text)) = got else { return };
     if let Some(path) = names_path() {
@@ -204,33 +194,37 @@ fn parse_photo(body: &[u8]) -> Option<(String, String, String)> {
 /// `file` comes percent-encoded from Wikidata and goes on as it is.
 fn photo(file: &str) -> Option<(String, String, String)> {
     let url = format!("{COMMONS}?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName&iiurlwidth={PHOTO_PX}&titles=File:{file}");
-    let (thumb, credit, page) = parse_photo(&curl(&[&url])?)?;
-    Some((crate::hd::data_url(&curl(&[&thumb])?)?, credit, page))
+    let (thumb, credit, page) = parse_photo(&net::get(&url, 20).ok()?)?;
+    Some((crate::hd::data_url(&net::get(&thumb, 20).ok()?)?, credit, page))
 }
 
-/// None when neither the saved answers nor the network has one.
-pub fn lookup(mmsi: u32) -> Option<ShipInfo> {
+/// The saved answer at once, an old one with a new one fetched behind it for the next time. None for a number no ship has;
+/// `Err` when neither the saved answers nor the network has one.
+pub fn lookup(mmsi: u32) -> Result<Option<ShipInfo>, Fail> {
     if !valid(mmsi) {
-        return None;
+        return Ok(None);
     }
-    let path = state_dir()?.join("ship-info").join(format!("{mmsi}.json"));
-    let saved: Option<ShipInfo> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    if saved.is_some() && younger(&path, INFO_FRESH) {
-        return saved;
+    let path = state_dir().ok_or(Fail::Refused)?.join("ship-info").join(format!("{mmsi}.json"));
+    let Some(saved) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()) else { return fetch(mmsi, &path).map(Some) };
+    if !younger(&path, INFO_FRESH) {
+        std::thread::spawn(move || fetch(mmsi, &path));
     }
+    Ok(Some(saved))
+}
+
+fn fetch(mmsi: u32, path: &Path) -> Result<ShipInfo, Fail> {
     let ask = format!("query={}", query(mmsi));
-    let answer = curl(&["-G", "-H", "Accept: application/sparql-results+json", "--data-urlencode", &ask, SPARQL]).and_then(|b| parse_info(&b));
-    // an old answer is better than none at sea
-    let Some((mut info, file)) = answer else { return saved };
+    let body = net::ask(&["-G", "-H", "Accept: application/sparql-results+json", "--data-urlencode", &ask, SPARQL], 20)?;
+    let (mut info, file) = parse_info(&body).ok_or(Fail::Refused)?;
     if let Some(file) = file {
         // a picture that did not come is asked for again next time
-        let Some((data, credit, page)) = photo(&file) else { return Some(info) };
+        let Some((data, credit, page)) = photo(&file) else { return Ok(info) };
         (info.photo, info.credit, info.photo_page) = (Some(data), credit, page);
     }
     if let Ok(json) = serde_json::to_vec(&info) {
-        let _ = write_atomic(&path, &json);
+        let _ = write_atomic(path, &json);
     }
-    Some(info)
+    Ok(info)
 }
 
 #[cfg(test)]

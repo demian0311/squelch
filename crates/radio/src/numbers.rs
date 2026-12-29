@@ -3,20 +3,20 @@
 //! Endpoint (no key, undocumented; read off priyom.org's own page script 2026-12-13):
 //! `https://calendar2.priyom.org/events?timeMin=<ISO>&timeMax=<ISO>` → `{"items":[{"summary":"M12 10319kHz CW",
 //! "start":{"dateTime":"2026-12-13T23:30:00.000Z"}}]}`. One file per UTC day in `~/.cache/squelch/numbers/`.
+use crate::net::{self, Behind, Fail};
 use crate::terrain::write_atomic;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 const URL: &str = "https://calendar2.priyom.org/events";
-const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
 /// UTC days asked for, today first.
-pub const DAYS: i64 = 3;
+const DAYS: i64 = 3;
 /// A day's file older than this is fetched again (the calendar changes as listeners report).
-pub const REFRESH_SECS: f64 = 6.0 * 3600.0;
-/// Network tries at most this often, whatever failed.
-pub const TRY_EVERY_SECS: f64 = 3600.0;
+const REFRESH_SECS: f64 = 6.0 * 3600.0;
+/// The site is asked at most this often, whatever it answered.
+const TRY_EVERY_SECS: f64 = 3600.0;
 
 /// One scheduled transmission. `khz` is None for a search ("F06a Search [Last used: 9993kHz]").
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -108,13 +108,14 @@ fn cache_dir() -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join("squelch").join("numbers"))
 }
 
-static LAST_TRY: Mutex<f64> = Mutex::new(f64::NEG_INFINITY);
-
 /// Fetches each of the next `DAYS` UTC days whose file is missing or older than `REFRESH_SECS`, at most once
-/// per `TRY_EVERY_SECS`, and deletes the files of days before yesterday. A file is replaced only by an answer
-/// that parses. Best effort: offline, the cached days stay.
-pub fn refresh(now: f64) {
-    let Some(dir) = cache_dir() else { return };
+/// per `TRY_EVERY_SECS` once the site was reached, and deletes the files of days before yesterday. A file is replaced
+/// only by an answer that parses. Offline, the cached days stay.
+fn refresh(now: f64) -> Result<(), Fail> {
+    static LAST_TRY: Mutex<f64> = Mutex::new(f64::NEG_INFINITY);
+    // held through the fetch, so there is only ever one
+    let mut last = LAST_TRY.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(dir) = cache_dir() else { return Ok(()) };
     let today = (now / 86_400.0).floor() as i64;
     let stale: Vec<i64> = (today..today + DAYS)
         .filter(|d| {
@@ -122,21 +123,19 @@ pub fn refresh(now: f64) {
             age.is_none_or(|a| a.as_secs_f64() > REFRESH_SECS)
         })
         .collect();
-    if stale.is_empty() {
-        return;
-    }
-    {
-        let mut last = LAST_TRY.lock().unwrap_or_else(|e| e.into_inner());
-        if now - *last < TRY_EVERY_SECS {
-            return;
-        }
-        *last = now;
+    if stale.is_empty() || now - *last < TRY_EVERY_SECS {
+        return Ok(());
     }
     for d in stale {
         let url = format!("{URL}?timeMin={}T00:00:00.000Z&timeMax={}T00:00:00.000Z", day_name(d), day_name(d + 1));
-        let Ok(out) = Command::new("curl").args(["-sfL", "--max-time", "20", "-A", USER_AGENT, &url]).output() else { return };
-        let Ok(text) = std::str::from_utf8(&out.stdout) else { continue };
-        if out.status.success() && parse_day(text).is_some() {
+        let got = match net::get(&url, 20) {
+            Err(Fail::Away) => return Err(Fail::Away),
+            got => got,
+        };
+        *last = now;
+        // a day that breaks off is left for the next time, and so are the days after it
+        let text = String::from_utf8(got?).map_err(|_| Fail::Refused)?;
+        if parse_day(&text).is_some() {
             let _ = write_atomic(&dir.join(format!("{}.json", day_name(d))), text.as_bytes());
         }
     }
@@ -149,10 +148,44 @@ pub fn refresh(now: f64) {
             }
         }
     }
+    Ok(())
+}
+
+fn clock() -> f64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+}
+
+/// The saved events at once, with stale days fetched behind them (`stamp` moves when one lands). With none saved it waits
+/// for the first try.
+pub fn events() -> Vec<Event> {
+    static BEHIND: Behind = Behind::new();
+    let mut have = load(clock());
+    if have.is_empty() {
+        let _ = refresh(clock());
+        have = load(clock());
+    }
+    BEHIND.run(|| refresh(clock()));
+    have
+}
+
+fn fetched_days(from: i64) -> impl Iterator<Item = SystemTime> {
+    let dir = cache_dir();
+    (from..from + DAYS).filter_map(move |d| std::fs::metadata(dir.as_ref()?.join(format!("{}.json", day_name(d)))).ok()?.modified().ok())
+}
+
+/// When the days ahead were fetched, Unix seconds: the oldest of them. None with none saved.
+pub fn fetched() -> Option<f64> {
+    let t = fetched_days((clock() / 86_400.0).floor() as i64).min()?;
+    Some(t.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs_f64())
+}
+
+/// Moves when a day lands.
+pub fn stamp() -> Option<SystemTime> {
+    fetched_days((clock() / 86_400.0).floor() as i64).max()
 }
 
 /// The cached events from yesterday through the last fetched day, in time order.
-pub fn load(now: f64) -> Vec<Event> {
+fn load(now: f64) -> Vec<Event> {
     let Some(dir) = cache_dir() else { return Vec::new() };
     let today = (now / 86_400.0).floor() as i64;
     let mut out: Vec<Event> = (today - 1..today + DAYS).filter_map(|d| std::fs::read_to_string(dir.join(format!("{}.json", day_name(d)))).ok()).filter_map(|t| parse_day(&t)).flatten().collect();

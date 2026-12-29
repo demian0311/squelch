@@ -3,7 +3,7 @@
   // and one open card per station (what it is, probably whose, when else it is due). A row's click tunes it in its
   // mode; the pill books a recording. Design https://claude.ai/artifact/F9ekcpAtNAmiZLC2SS8A4B option 1.
   import type { Mode, NumberEvent } from '../lib/api';
-  import { clock, until } from '../lib/iss';
+  import { clock, dayLabel, until } from '../lib/iss';
   import { ATTRIBUTION, bookedFor, dueLine, factsOf, kindOf, noteText, numberRows, pageOf, toggleNumberBooking, tuneOf, whatLine, whoLine } from '../lib/numbers';
   import { newId, type Slot } from '../lib/schedule';
   import MapSplit from './MapSplit.svelte';
@@ -12,7 +12,7 @@
   interface Props {
     events: NumberEvent[];
     loaded: boolean;
-    /** Unix seconds of the last answer, for the attribution line. */
+    /** Unix seconds the schedule was fetched, for the attribution line. */
     fetchedAt: number | null;
     now: number;
     site: { lat: number; lon: number } | null;
@@ -75,7 +75,7 @@
       {#if !loaded}
         <p class="empty">Asking priyom.org for the schedule…</p>
       {:else if !events.length}
-        <p class="empty">No schedule yet: priyom.org did not answer and nothing is cached. The app asks again within the hour.</p>
+        <p class="empty">No schedule yet: priyom.org did not answer. It is asked again when there is a network.</p>
       {:else}
         <h3 class="sect">On air</h3>
         {#if !list.onAir.length}<p class="empty">Nothing on air now{list.next[0] ? `; next ${list.next[0].station} ${until(list.next[0].start, now)}` : ''}.</p>{/if}
@@ -88,7 +88,7 @@
         {/each}
       {/if}
       <p class="empty foot">
-        <button class="link" onclick={() => onLink('https://priyom.org')}>{ATTRIBUTION}</button>{#if fetchedAt}, fetched {clock(fetchedAt)}{/if}. A station counts as on air for 10 minutes after its listed start.
+        <button class="link" onclick={() => onLink('https://priyom.org')}>{ATTRIBUTION}</button>{#if fetchedAt}, fetched {[dayLabel(fetchedAt, now), clock(fetchedAt)].filter((w) => w !== 'Today').join(' ')}{/if}. A station counts as on air for 10 minutes after its listed start.
       </p>
     </div>{/snippet}
 </MapSplit>

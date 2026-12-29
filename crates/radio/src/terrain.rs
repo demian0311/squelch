@@ -6,7 +6,6 @@
 use anyhow::{bail, Context, Result};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 const URL: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
@@ -36,6 +35,11 @@ pub(crate) fn read_used(path: &Path) -> Option<Vec<u8>> {
         let _ = f.set_modified(SystemTime::now());
     }
     Some(data)
+}
+
+pub(crate) fn younger(path: &Path, than: Duration) -> bool {
+    let age = fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+    age.is_some_and(|a| a < than)
 }
 
 pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
@@ -81,15 +85,15 @@ pub fn tile(z: u8, x: u32, y: u32) -> Result<Vec<u8>> {
         return Ok(data);
     }
     let url = format!("{URL}/{z}/{x}/{y}.png");
-    let out = Command::new("curl").args(["-sfL", "--max-time", "20", "-A", USER_AGENT, &url]).output().context("running curl")?;
-    if !out.status.success() || !out.stdout.starts_with(b"\x89PNG") {
-        bail!("could not download {url}");
+    let png = crate::net::get(&url, 20).with_context(|| format!("could not download {url}"))?;
+    if !png.starts_with(b"\x89PNG") {
+        bail!("not a picture: {url}");
     }
-    write_atomic(&path, &out.stdout)?;
+    write_atomic(&path, &png)?;
     if let Some(d) = cache_dir() {
         prune(&d.join("terrain"), MAX_TILES, MAX_AGE);
     }
-    Ok(out.stdout)
+    Ok(png)
 }
 
 fn ground_path(key: &str) -> Option<PathBuf> {

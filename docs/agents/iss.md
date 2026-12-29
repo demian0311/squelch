@@ -1,8 +1,8 @@
 # Space station passes
 
 - `crates/radio/src/iss/` — space station passes, offline.
-  - `mod.rs`: SGP4 (`sgp4` crate) on the TLE cached at `~/.cache/squelch/iss.tle`, TEME→ECEF by IAU sidereal time, pass search (30 s steps, 1 s bisection).
-  - `fetch` uses `curl` against CelesTrak; the shell refreshes when the cache is >12 h old, trying at most every 2 h (CelesTrak blocks faster polling).
+  - `mod.rs`: SGP4 (`sgp4` crate) on the TLE kept as `iss.tle` in the state folder, TEME→ECEF by IAU sidereal time, pass search (30 s steps, 1 s bisection).
+  - `fetch` uses `net.rs` against CelesTrak; the shell refreshes when the cache is >12 h old, trying at most every 2 h (CelesTrak blocks faster polling), or every minute while there is no network.
   - `place.rs`: US ZIP centroids (`zips.txt`, Census 2020 ZCTA, 0.1°) and state centres (`states.txt`, area-weighted county points).
   - UI (`lib/iss.ts`) widens passes by `slack` as the TLE ages, warns past 3 days, puts a dot on the rail's `iss` band while it may be overhead, and draws `IssMap.svelte` (d3-geo + world-atlas land-110m, offline) in the Space station panel from the `iss_track` command — whole world unless a pass is under way and the channel reads ≥ `RECEPTION_DB`;
   - location lives in `settings.toml`, set in the Settings drawer, and also picks nearby repeaters.

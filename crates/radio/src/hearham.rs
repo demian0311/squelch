@@ -4,13 +4,14 @@
 //! The user's own file wins where both list a repeater (`repeaters::combine`).
 
 use crate::iss::place;
+use crate::net::{self, Behind, Fail};
 use crate::repeaters::{km_between, Repeater, SAME_KM};
-use crate::terrain::{write_atomic, USER_AGENT};
+use crate::terrain::write_atomic;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -36,8 +37,9 @@ struct Entry {
     operational: u8,
 }
 
+/// In the state folder: at sea a lost list cannot be had again.
 pub fn path() -> Option<PathBuf> {
-    dirs::cache_dir().map(|d| d.join("squelch").join("repeaters-hearham.json"))
+    crate::harbour::kept("repeaters-hearham.json")
 }
 
 /// "Palermo, ME" → ("Palermo", Maine's FIPS code), and the looser "Spokane, WA USA", "Newport Ohio" and "Bangor, PA 18013".
@@ -124,34 +126,54 @@ fn reduce(entries: Vec<Entry>) -> Vec<Repeater> {
     out
 }
 
-fn fetch() -> Result<()> {
-    let out = Command::new("curl")
-        .args(["-sfL", "--compressed", "--connect-timeout", "10", "--max-time", "600", "-A", USER_AGENT, LIST])
-        .output()
-        .context("running curl")?;
-    if !out.status.success() {
-        bail!("could not download {LIST}");
-    }
-    let list = reduce(serde_json::from_slice(&out.stdout).context("not the repeater list")?);
-    if list.len() < LEAST {
-        bail!("not the repeater list: {} repeaters", list.len());
-    }
-    write_atomic(&path().context("no cache directory")?, &serde_json::to_vec(&list)?)
+fn fetch() -> Result<(), Fail> {
+    let got = net::get(LIST, 600)?;
+    let save = || -> Result<()> {
+        let list = reduce(serde_json::from_slice(&got).context("not the repeater list")?);
+        if list.len() < LEAST {
+            bail!("not the repeater list: {} repeaters", list.len());
+        }
+        write_atomic(&path().context("no state directory")?, &serde_json::to_vec(&list)?)
+    };
+    save().map_err(|e| {
+        eprintln!("Hearham's repeaters: {e:#}");
+        Fail::Refused
+    })
 }
 
-/// Downloads the list when there is none or it is over `REFRESH` old, trying at most every `RETRY`. Offline, the old
-/// one keeps working. Blocks; a second caller returns at once.
+static FAILED: AtomicBool = AtomicBool::new(false);
+static TRYING: Mutex<Option<Instant>> = Mutex::new(None);
+/// A try that runs longer than this has reached the site: the list is on its way, which has taken minutes.
+const REACHED: Duration = Duration::from_secs(8);
+
+/// In the background, downloads the list when there is none or it is over `REFRESH` old. With no network it is tried again
+/// until there is one; a slow or failing site only every `RETRY`: the list is large. The old one keeps working.
 pub fn refresh() {
+    static BEHIND: Behind = Behind::new();
     static LAST_TRY: Mutex<Option<Instant>> = Mutex::new(None);
-    let Ok(mut last) = LAST_TRY.try_lock() else { return };
-    let made = path().and_then(|p| p.metadata().ok()?.modified().ok());
-    let fresh = made.is_some_and(|t| SystemTime::now().duration_since(t).map_or(true, |age| age < REFRESH));
-    if fresh || last.is_some_and(|t| t.elapsed() < RETRY) {
-        return;
-    }
-    *last = Some(Instant::now());
-    if let Err(e) = fetch() {
-        eprintln!("Hearham's repeaters: {e:#}");
+    BEHIND.run(|| {
+        let made = path().and_then(|p| p.metadata().ok()?.modified().ok());
+        let fresh = made.is_some_and(|t| SystemTime::now().duration_since(t).map_or(true, |age| age < REFRESH));
+        let mut last = LAST_TRY.lock().unwrap();
+        if fresh || last.is_some_and(|t| t.elapsed() < RETRY) {
+            return Ok(());
+        }
+        *TRYING.lock().unwrap() = Some(Instant::now());
+        let got = fetch();
+        *TRYING.lock().unwrap() = None;
+        *last = (got != Err(Fail::Away)).then(Instant::now);
+        FAILED.store(got.is_err(), Ordering::Relaxed);
+        got
+    });
+}
+
+/// "saved", "getting" (the first try, or one that reached the site), or "failed" when there is no list and the last try got none.
+pub fn state() -> &'static str {
+    let coming = || TRYING.lock().unwrap().is_some_and(|t| t.elapsed() > REACHED);
+    match path().is_some_and(|p| p.exists()) {
+        true => "saved",
+        false if FAILED.load(Ordering::Relaxed) && !coming() => "failed",
+        false => "getting",
     }
 }
 

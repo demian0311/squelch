@@ -68,10 +68,11 @@
   import AircraftMap from './components/AircraftMap.svelte';
   import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
-  import { REPEATER_HELP, DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
+  import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, keepRows, outputAt, rememberHeard, repRows, scanChannels, scanTuned, type RepRow } from './lib/repscreen';
   import HarbourPorts from './components/HarbourPorts.svelte';
   import PlaneTypes from './components/PlaneTypes.svelte';
+  import NoRepeaters from './components/NoRepeaters.svelte';
   import OwnRepeaters from './components/OwnRepeaters.svelte';
   import Icon from './components/Icon.svelte';
   import { IM_HERE, type ImHere } from './components/MapHere.svelte';
@@ -669,8 +670,8 @@
   );
 
   // ── number stations (Shortwave) ─────────────────
-  // Priyom's calendar, asked for once Shortwave opens and every NUM_RELOAD_MS while it stays open; the shell fetches
-  // stale days itself (`numbers.rs`), so a reload is cheap.
+  // Priyom's calendar, asked for once Shortwave opens and every NUM_RELOAD_MS while it stays open; the shell answers
+  // with what is saved, fetches stale days behind it (`numbers.rs`) and says when they land.
   const NUM_RELOAD_MS = 30 * 60_000;
   let numEvents = $state.raw<api.NumberEvent[]>([]);
   let numLoaded = $state(false);
@@ -678,7 +679,8 @@
   async function loadNumbers() {
     try {
       numEvents = await api.numberStations();
-      numFetchedAt = Date.now() / 1000;
+      // a radio of an older version does not say
+      numFetchedAt = await api.numbersFetched().catch(() => null);
     } finally {
       numLoaded = true;
     }
@@ -688,7 +690,11 @@
     if (!onSw && !homeOpen) return;
     loadNumbers();
     const t = setInterval(loadNumbers, NUM_RELOAD_MS);
-    return () => clearInterval(t);
+    const landed = api.onNumbers(loadNumbers);
+    return () => {
+      clearInterval(t);
+      landed.then((stop) => stop());
+    };
   });
   let numMinute = $derived(Math.floor(nowS / 60));
   $effect(() => {
@@ -3057,7 +3063,7 @@
             </div>
           {:else if panel === 'repeaters'}
             {#if iss?.site && !repInBand.length}
-              <p class="empty pbody">No repeaters are listed near you on this band. <button class="getlist" onclick={() => api.openLink(REPEATER_HELP)}>Add a repeater list</button></p>
+              <NoRepeaters none="No repeaters are listed near you on this band." pad />
             {:else if iss?.site}
 
               <div class="mapbox only">
@@ -4087,15 +4093,6 @@
     font-size: 16px;
     font-weight: 600;
     color: var(--pane, var(--hue));
-  }
-  .getlist {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
-  }
-  .getlist:hover {
-    text-decoration: underline;
   }
   .item .dim,
   .empty {

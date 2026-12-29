@@ -153,7 +153,7 @@
 - Elsewhere: OpenFreeMap vector tiles (`crates/radio/src/harbour.rs`), zoom 14 close in and 12 farther out, fetched only for what the map shows and kept in `harbour-tiles/` in the state folder, not the cache folder (macOS may empty that).
 - OpenFreeMap's terms (read 2026-12-22): no bulk collecting, 4 requests at once, own User-Agent. So its tiles are never bundled.
 - Water is filled `nonzero`: a tile can hold a bay's shape over the ocean's, and with `evenodd` the two cancelled to land (north of St Thomas, issue "Ships map: a bay north of St Thomas is drawn as land when zoomed in" (#137), 2026-12-27). It needs holes that run the other way round: true of vector tiles by their specification, and of all ports in `harbours.json` that day (both rules gave the same water on a grid of points).
-- After a failed connection no tile is asked for during `QUIET_FOR`; a wifi login page is refused (`is_tile`, `address_in`).
+- After a failed connection no tile is asked for during `REST` (`network.md`); a wifi login page is refused (`is_tile`, `address_in`).
 - Close in with neither port nor tile, the coastline is faint and dashed and the map says so (`rough`).
 - Hills since 2026-12-25 (#118): the shared ground in `ui.md`.
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.

@@ -3,10 +3,10 @@
 //! Their terms (https://openfreemap.org/tos/, read 2026-12-22): our own User-Agent, at most 4 requests at once, and no
 //! collecting tiles in bulk; so only what the map shows is fetched.
 
-use crate::terrain::{prune, read_used, write_atomic, MAX_AGE, USER_AGENT};
+use crate::net;
+use crate::terrain::{prune, read_used, write_atomic, MAX_AGE};
 use anyhow::{bail, Context, Result};
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -16,11 +16,8 @@ pub const MAX_ZOOM: u8 = 14;
 pub const MAX_TILES: usize = 6000;
 /// The address of the tiles names a dated build, so it is asked for again after this.
 const ADDRESS_FOR: Duration = Duration::from_secs(6 * 3600);
-/// After a failed connection nothing is asked for this long: at sea every tile would wait for its own timeout.
-const QUIET_FOR: Duration = Duration::from_secs(60);
 
 static ADDRESS: Mutex<Option<(Instant, String)>> = Mutex::new(None);
-static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// The ports to download, written by `ui/scripts/harbours.py`. A new layout takes a new name: old apps read this one.
 const PORTS: &str = "https://raw.githubusercontent.com/demian0311/squelch/main/data/harbours.json";
@@ -30,20 +27,33 @@ pub(crate) fn state_dir() -> Option<PathBuf> {
     Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join("squelch"))
 }
 
-fn dir() -> Option<PathBuf> {
-    Some(state_dir()?.join("harbour-tiles"))
+/// A file or folder in `state_dir`, moved there if an older version left it in the cache folder.
+pub(crate) fn kept(name: &str) -> Option<PathBuf> {
+    let path = state_dir()?.join(name);
+    if let Some(old) = dirs::cache_dir().map(|d| d.join("squelch").join(name)) {
+        move_over(&old, &path);
+    }
+    Some(path)
 }
 
-fn curl(url: &str) -> Result<Vec<u8>> {
-    let out = Command::new("curl").args(["-sfL", "--compressed", "--connect-timeout", "6", "--max-time", "20", "-A", USER_AGENT, url]).output().context("running curl")?;
-    // 22: the server answered with an error, so there is a network
-    if !out.status.success() && out.status.code() != Some(22) {
-        *FAILED.lock().unwrap() = Some(Instant::now());
+fn move_over(old: &Path, new: &Path) {
+    if new.exists() || !old.exists() {
+        return;
     }
-    if !out.status.success() {
-        bail!("could not download {url}");
+    let _ = new.parent().map(std::fs::create_dir_all);
+    // the two folders can be on different disks; a copy keeps the file's age, which says when it was fetched
+    if std::fs::rename(old, new).is_err() && old.is_file() {
+        let made = old.metadata().and_then(|m| m.modified());
+        let tmp = new.with_extension("tmp");
+        let copied = std::fs::copy(old, &tmp).and_then(|_| std::fs::File::options().write(true).open(&tmp)?.set_modified(made?)).and_then(|_| std::fs::rename(&tmp, new));
+        if copied.is_ok() {
+            let _ = std::fs::remove_file(old);
+        }
     }
-    Ok(out.stdout)
+}
+
+fn dir() -> Option<PathBuf> {
+    Some(state_dir()?.join("harbour-tiles"))
 }
 
 /// The tile address in a TileJSON answer; None for anything else, such as a ship's wifi login page.
@@ -60,21 +70,13 @@ fn address() -> Result<String> {
             return Ok(url.clone());
         }
     }
-    // the first of several callers may have failed while this one waited for the lock
-    quiet()?;
-    let Some(url) = address_in(&curl(TILEJSON)?) else {
-        *FAILED.lock().unwrap() = Some(Instant::now());
+    // the first of several callers may have failed while this one waited for the lock: `get` then fails at once
+    let Some(url) = address_in(&net::get(TILEJSON, 20)?) else {
+        net::rest(TILEJSON);
         bail!("no tile address");
     };
     *a = Some((Instant::now(), url.clone()));
     Ok(url)
-}
-
-fn quiet() -> Result<()> {
-    if FAILED.lock().unwrap().is_some_and(|t| t.elapsed() < QUIET_FOR) {
-        bail!("no network a moment ago");
-    }
-    Ok(())
 }
 
 /// A vector tile starts with a layer: field 3, length-delimited. A login page starts with `<`.
@@ -92,9 +94,9 @@ pub fn tile(z: u8, x: u32, y: u32) -> Result<Vec<u8>> {
     if let Some(data) = read_used(&path) {
         return Ok(data);
     }
-    quiet()?;
+    net::resting(TILEJSON)?;
     let url = address()?.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
-    let data = curl(&url)?;
+    let data = net::get(&url, 20)?;
     if !is_tile(&data) {
         bail!("not a map tile: {url}");
     }
@@ -124,7 +126,7 @@ pub fn ports() -> Option<String> {
 
 /// Downloads the ports, keeps them, and returns them.
 pub fn get_ports() -> Result<String> {
-    let data = curl(PORTS)?;
+    let data = net::insist(PORTS, 20)?;
     if !is_ports(&data) {
         bail!("the answer was not the harbour maps");
     }
@@ -142,6 +144,21 @@ pub fn remove_ports() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_of_an_older_version_moves_once_and_keeps_its_age() {
+        let dir = std::env::temp_dir().join(format!("squelch-kept-{}", std::process::id()));
+        let (old, new) = (dir.join("cache/a"), dir.join("state/a"));
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "1").unwrap();
+        let made = old.metadata().unwrap().modified().unwrap();
+        move_over(&old, &new);
+        assert!(!old.exists() && new.metadata().unwrap().modified().unwrap() == made);
+        std::fs::write(&old, "2").unwrap();
+        move_over(&old, &new);
+        assert_eq!(std::fs::read(&new).unwrap(), b"1");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn reads_the_tile_address_and_nothing_else() {

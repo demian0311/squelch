@@ -14,14 +14,14 @@
   - The engine judges the location the same way (`judge_site`, `site_far`, 2026-12-25): once a plane in the air is placed by its own even and odd pair, a far location places no plane on the ground, and one already placed by it loses its position. The verdict stays until a plane or a new location says otherwise. Tests only.
   - Seen 2026-12-25 on a test page in headless Chromium (planes near the Turks and Caicos with a Florida location, and planes near the location). Not seen in the running app.
   - Trails: `trailPieces` colours by `HEIGHT_BANDS` and fades over `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), recomputed per `FADE_TICK_MS`.
-  - `crates/radio/src/planeinfo.rs`: type, owner, thumbnail from api.adsbdb.com by address when a plane opens (no key, curl, `~/.cache/squelch/aircraft/`, offline caches nothing; photo comes as a data URL because of the CSP); `open_link` hands `https://` pages to xdg-open (`lookupLinks`).
+  - `crates/radio/src/planeinfo.rs`: type, owner, thumbnail from api.adsbdb.com by address when a plane opens (no key, curl, `~/.cache/squelch/aircraft/`, offline caches nothing (`network.md`); photo comes as a data URL because of the CSP); `open_link` hands `https://` pages to xdg-open (`lookupLinks`).
   - Seen live 2026-11-03: N37547 Boeing 737-9, United, with photo.
   - What adsbdb leaves empty comes from the downloaded list (`with_list`, `planetypes::facts`; #141, 2026-12-27): name, year, owner, registration, type. Without the download the card is as bare as before. The merge is never cached.
     - adsbdb did not know 12 of the 33 planes opened on the owner's Mac; the list had all 12, but only a type for some.
     - hexdb.io also had all 12. Its terms ask a paid plan for any app other people use, so it is not asked (read 2026-12-27).
     - Planespotters has photos of many of them; its terms page answered 403, so it is not used.
   - No photo from adsbdb: `planephoto.rs` takes one from the aircraft's own Commons category ("D-ANRI (aircraft)"), the newest that names the plane, and the card shows author and licence as a link (the licences ask it). 12 of 20 airliners tried had one (2026-12-27).
-  - The usual route (`usual_route`, `usualLeg`): one CSV per airline from vradarserver/standing-data (CC0), kept `ROUTES_AGE` in `~/.cache/squelch/routes/`; the server learns the airline, not the flight.
+  - The usual route (`usual_route`, `usualLeg`): one CSV per airline from vradarserver/standing-data (CC0), kept `ROUTES_AGE` in `routes/` in the state folder; the server learns the airline, not the flight.
     - Shown as "Usually A → B" only when messages gave no route and the plane is on that leg by place and heading (climb or descent near an airport). adsbdb and hexdb had CFG144 as Düsseldorf to Pristina while it left the Caribbean.
     - It does not feed `talkGuess`.
   - Seen 2026-12-27 through `squelch serve` with the simulator in headless Chromium: the real download, and CFG144 and N263SF placed by hand. Not seen with a live plane or in the app window.

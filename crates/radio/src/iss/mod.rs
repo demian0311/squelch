@@ -3,17 +3,17 @@
 
 pub mod place;
 
-use anyhow::{anyhow, bail, Context, Result};
+use crate::net::{self, Fail};
+use anyhow::{anyhow, Context, Result};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// CelesTrak's current ISS elements. They ask for at most one fetch per 2 hours.
 pub const TLE_URL: &str = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE";
 
-/// Last good TLE: `~/.cache/squelch/iss.tle`. Its mtime is when it was fetched.
+/// Last good TLE, `iss.tle` in the state folder: at sea a lost one cannot be had again. Its mtime is when it was fetched.
 pub fn cache_path() -> Option<PathBuf> {
-    dirs::cache_dir().map(|d| d.join("squelch").join("iss.tle"))
+    crate::harbour::kept("iss.tle")
 }
 
 pub fn load_cached() -> Option<Orbit> {
@@ -21,19 +21,17 @@ pub fn load_cached() -> Option<Orbit> {
 }
 
 /// Downloads the current elements with curl and replaces the cache only if they parse.
-pub fn fetch() -> Result<()> {
-    let path = cache_path().context("no cache directory")?;
-    let out = Command::new("curl").args(["-sfL", "--max-time", "20", TLE_URL]).output().context("running curl")?;
-    if !out.status.success() {
-        bail!("curl exited with {}", out.status);
+pub fn fetch() -> Result<(), Fail> {
+    let got = net::get(TLE_URL, 20)?;
+    let text = String::from_utf8_lossy(&got);
+    if Orbit::parse(&text).is_err() {
+        eprintln!("CelesTrak sent: {}", text.trim().chars().take(200).collect::<String>());
+        return Err(Fail::Refused);
     }
-    let text = String::from_utf8_lossy(&out.stdout);
-    Orbit::parse(&text).with_context(|| format!("CelesTrak sent: {}", text.trim()))?;
-    std::fs::create_dir_all(path.parent().unwrap())?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text.as_bytes())?;
-    std::fs::rename(&tmp, &path)?;
-    Ok(())
+    cache_path().context("no state directory").and_then(|p| crate::terrain::write_atomic(&p, &got)).map_err(|e| {
+        eprintln!("saving the space station's orbit: {e:#}");
+        Fail::Refused
+    })
 }
 
 /// A ZIP code, a US state, or "lat, lon" in degrees.

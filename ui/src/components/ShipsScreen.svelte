@@ -2,6 +2,7 @@
   // Ships near you: AIS ships on a map beside a list, a guess at which ship you are on, and the ships heard on earlier days.
   // Mockup 2026-12-17 (layout 1), issue "Ships near you" (#81).
   import { tick, type Snippet } from 'svelte';
+  import { askUntil } from '../lib/again';
   import * as api from '../lib/api';
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
@@ -95,20 +96,24 @@
   let info = $state.raw<ShipInfo | null>(null);
   // Wikidata took from 0.1 to 15 s, 2026-12-22
   let looking = $state(false);
+  /** why there is no answer yet */
+  let failed = $state('');
   $effect(() => {
     const mmsi = pickedMmsi;
     info = null;
     // the simulator's and other made-up numbers have no country and are never looked up
     const ask = mmsi !== null && flagOf(mmsi) !== null;
     looking = ask;
+    failed = '';
     if (mmsi === null || !ask) return;
-    let stale = false;
-    api.shipInfo(mmsi).catch(() => null).then((i) => {
-      if (stale) return;
-      info = i;
-      looking = false;
-    });
-    return () => (stale = true);
+    return askUntil(
+      () => api.shipInfo(mmsi),
+      (i) => {
+        info = i;
+        looking = false;
+      },
+      (why) => (failed = why),
+    );
   });
 
   function pick(mmsi: number | null) {
@@ -243,7 +248,7 @@
       <p class="refused"><button class="no" title="You are on this ship" onclick={() => mark(s.mmsi)}>My ship</button></p>
     {/if}
     {#if looking}
-      <p class="looking">Looking it up in Wikidata…</p>
+      <p class="looking">{failed ? `Not looked up in Wikidata: ${failed}` : 'Looking it up in Wikidata…'}</p>
     {:else if info?.known}
       <div class="about">
         {#if info.photo}

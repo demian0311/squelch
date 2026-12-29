@@ -1,16 +1,17 @@
 //! What a public database knows about one aircraft, by its address: type, owner, a photo. Asked only when a plane is
 //! opened, with curl, and kept in `~/.cache/squelch/aircraft/`. What it does not know comes from the list downloaded in
 //! Settings (`planetypes`), also offline. The usual route of a flight comes from Virtual Radar Server's standing data (CC0).
+use crate::net::{self, Fail};
 use crate::planetypes::{self, Facts};
-use crate::terrain::{prune, write_atomic};
+use crate::terrain::{prune, write_atomic, younger};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const URL: &str = "https://api.adsbdb.com/v0/aircraft";
-const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
 const MAX_PLANES: usize = 2000;
+/// A plane saved as unknown or without a photo is asked about again after this, behind the saved answer.
+const GAPS_FRESH: Duration = Duration::from_secs(30 * 24 * 3600);
 const MAX_AGE: Duration = Duration::from_secs(90 * 24 * 3600);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -38,8 +39,9 @@ fn valid(icao: &str) -> bool {
 fn parse(body: &str) -> Option<(PlaneInfo, Option<String>)> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let r = v.get("response")?;
-    if r.as_str().is_some() {
-        return Some((PlaneInfo::default(), None));
+    if let Some(words) = r.as_str() {
+        // any other words, such as "too many requests", are no answer
+        return words.starts_with("unknown").then(|| (PlaneInfo::default(), None));
     }
     let a = r.get("aircraft")?;
     let text = |k: &str| a.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -47,34 +49,48 @@ fn parse(body: &str) -> Option<(PlaneInfo, Option<String>)> {
     Some((info, a.get("url_photo_thumbnail").and_then(|x| x.as_str()).map(str::to_string)))
 }
 
-fn curl(url: &str) -> Option<Vec<u8>> {
-    let out = Command::new("curl").args(["-sL", "--max-time", "15", "-A", USER_AGENT, url]).output().ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
 fn cache_dir() -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join("squelch").join("aircraft"))
 }
 
-/// The database's answer, or None when neither the cache nor the network has one.
-fn asked(icao: &str) -> Option<PlaneInfo> {
-    if !valid(icao) {
-        return None;
+/// The database's answer, kept or new.
+fn asked(icao: &str) -> Result<PlaneInfo, Fail> {
+    let path = cache_dir().ok_or(Fail::Refused)?.join(format!("{}.json", icao.to_ascii_uppercase()));
+    let saved: Option<PlaneInfo> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    match saved {
+        // one without a photo can be from a day the photo did not arrive
+        Some(i) if i.photo.is_some() || younger(&path, GAPS_FRESH) => Ok(i),
+        Some(i) => {
+            std::thread::spawn({
+                let icao = icao.to_string();
+                move || fetch(&icao, &path)
+            });
+            Ok(i)
+        }
+        None => fetch(icao, &path),
     }
-    let path = cache_dir()?.join(format!("{}.json", icao.to_ascii_uppercase()));
-    if let Some(info) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
-        return Some(info);
+}
+
+fn fetch(icao: &str, path: &Path) -> Result<PlaneInfo, Fail> {
+    // it answers 404 with "unknown aircraft", which is an answer: without curl's own -f
+    let body = net::ask(&["--no-fail", &format!("{URL}/{icao}")], 15)?;
+    let (mut info, thumb) = std::str::from_utf8(&body).ok().and_then(parse).ok_or(Fail::Refused)?;
+    if let Some(url) = thumb {
+        match net::get(&url, 15) {
+            Ok(b) => info.photo = crate::hd::data_url(&b),
+            // the site has no such picture
+            Err(Fail::Refused) => {}
+            // not kept, so it is asked for again next time
+            Err(_) => return Ok(info),
+        }
     }
-    let body = curl(&format!("{URL}/{icao}"))?;
-    let (mut info, thumb) = parse(std::str::from_utf8(&body).ok()?)?;
-    info.photo = thumb.and_then(|u| curl(&u)).filter(|b| !b.is_empty()).and_then(|b| crate::hd::data_url(&b));
     if let Ok(json) = serde_json::to_vec(&info) {
-        let _ = write_atomic(&path, &json);
+        let _ = write_atomic(path, &json);
         if let Some(dir) = path.parent() {
             prune(dir, MAX_PLANES, MAX_AGE);
         }
     }
-    Some(info)
+    Ok(info)
 }
 
 /// The downloaded list fills what the database left empty; with neither, nothing.
@@ -97,12 +113,15 @@ fn with_list(info: Option<PlaneInfo>, facts: Option<Facts>, icao_type: Option<St
     Some(i)
 }
 
-/// What the database and the downloaded list know; None when neither could be asked.
-pub fn lookup(icao: &str) -> Option<PlaneInfo> {
+/// What the database and the downloaded list know; None for what is no address, `Err` when neither knows or could be asked.
+pub fn lookup(icao: &str) -> Result<Option<PlaneInfo>, Fail> {
     if !valid(icao) {
-        return None;
+        return Ok(None);
     }
-    with_list(asked(icao), planetypes::facts(icao), planetypes::types(&[icao.to_string()]).remove(icao))
+    let asked = asked(icao);
+    let why = asked.as_ref().err().copied();
+    let found = with_list(asked.ok(), planetypes::facts(icao), planetypes::types(&[icao.to_string()]).remove(icao));
+    found.map(Some).ok_or(why.unwrap_or(Fail::Refused))
 }
 
 const ROUTES: &str = "https://raw.githubusercontent.com/vradarserver/standing-data/main/routes/schema-01";
@@ -125,19 +144,20 @@ fn route_in(csv: &str, callsign: &str) -> Vec<String> {
 }
 
 /// The airports a flight usually calls at (ICAO codes); empty when not known. An airline's whole list is fetched and kept,
-/// so the server is not told which flight was heard.
+/// so the server is not told which flight was heard. An old list answers at once, and a new one is fetched behind it.
 pub fn usual_route(callsign: &str) -> Vec<String> {
-    let Some((code, dir)) = airline(callsign).zip(dirs::cache_dir()) else { return vec![] };
-    let path = dir.join("squelch").join("routes").join(format!("{code}.csv"));
-    let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |a| a < ROUTES_AGE));
-    if !fresh {
-        let url = format!("{ROUTES}/{}/{code}-all.csv", &code[..1]);
-        // -f: an airline without a list is an error, asked again at the next opening
-        if let Ok(out) = Command::new("curl").args(["-sfL", "--max-time", "15", "-A", USER_AGENT, &url]).output() {
-            if out.status.success() {
-                let _ = write_atomic(&path, &out.stdout);
-            }
-        }
+    let Some((code, dir)) = airline(callsign).zip(crate::harbour::kept("routes")) else { return vec![] };
+    let path = dir.join(format!("{code}.csv"));
+    let url = format!("{ROUTES}/{}/{code}-all.csv", &code[..1]);
+    let fetch = {
+        let path = path.clone();
+        // an airline without a list is an error, asked again at the next opening
+        move || net::get(&url, 15).map(|csv| write_atomic(&path, &csv))
+    };
+    if !path.exists() {
+        let _ = fetch();
+    } else if !younger(&path, ROUTES_AGE) {
+        std::thread::spawn(fetch);
     }
     std::fs::read_to_string(&path).map_or_else(|_| vec![], |csv| route_in(&csv, callsign))
 }
@@ -160,6 +180,7 @@ mod tests {
     #[test]
     fn an_unknown_plane_is_an_answer_and_garbage_is_not() {
         assert!(!parse(r#"{"response":"unknown aircraft"}"#).unwrap().0.known);
+        assert!(parse(r#"{"response":"too many requests"}"#).is_none());
         assert!(parse("<html>busy</html>").is_none());
     }
 

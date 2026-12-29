@@ -55,7 +55,7 @@
   - Seen 2026-12-25 through `squelch serve`, simulator, headless Chromium, Chicago: a made-up 60-entry KML filled the map, a GPX was refused with a message. The file chooser of the app window not tried.
   - Through `squelch serve` a file over `http::MAX_BODY` is refused.
 - Hearham's list (`crates/radio/src/hearham.rs`, issue "Repeaters: a list without an account" (#120)): downloaded by each computer, no account; never commit or bundle it (its page says "free to use in your application", but no data licence is stated, read 2026-12-25).
-  - The `repeaters` command starts `refresh` (weekly, `REFRESH`) once a location is set; the file is `~/.cache/squelch/repeaters-hearham.json` (macOS `~/Library/Caches/squelch/`), and `watch_files` emits `repeaters` when it lands.
+  - The `repeaters` command starts `refresh` (weekly, `REFRESH`) once a location is set; the file is `repeaters-hearham.json` in the state folder, and `watch_files` emits `repeaters` when it lands.
   - Dropped: entries not operational, without an offset (AllStar and IRLP nodes at home), packet and TV. An entry that also does FM gets no digital mode, or the screens would take it for digital only.
   - `combine`: the user's entry wins over a Hearham one on the same output within `SAME_KM`.
   - Ids are `<state FIPS>-h<id>`, so a state location works; one whose town names no US state is `hearham-h<id>` and shows only around a ZIP code or position.

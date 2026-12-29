@@ -1,13 +1,12 @@
 //! A free photo of one aircraft, from its own category on Wikimedia Commons ("D-ANRI (aircraft)"), with who took it and
 //! under which licence: both must be shown with it. Asked when an opened plane has no photo yet, kept in
 //! `~/.cache/squelch/photos/`. Issue "Airplanes: airline colours are typed in by hand, so most airlines are grey" (#144).
+use crate::net;
 use crate::terrain::write_atomic;
 use serde::{Deserialize, Serialize};
-use std::process::Command;
 use std::time::Duration;
 
 const API: &str = "https://commons.wikimedia.org/w/api.php";
-const USER_AGENT: &str = "squelch (https://github.com/demian0311/squelch)";
 /// An answer is asked for again after this: a plane without a photo may have one by then.
 const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -71,11 +70,6 @@ fn best(body: &serde_json::Value, registration: &str) -> Option<(PlanePhoto, Str
         .map(|(_, photo, thumb)| (photo, thumb))
 }
 
-fn curl(args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("curl").args(["-sfL", "--max-time", "15", "-A", USER_AGENT]).args(args).output().ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
 /// None when there is no photo, or no network.
 pub fn lookup(registration: &str) -> Option<PlanePhoto> {
     if !valid(registration) {
@@ -87,10 +81,10 @@ pub fn lookup(registration: &str) -> Option<PlanePhoto> {
         return kept;
     }
     let category = format!("gcmtitle=Category:{registration} (aircraft)");
-    let body = curl(&[
+    let body = net::ask(&[
         "-G", API, "--data-urlencode", &category,
         "-d", "action=query&format=json&generator=categorymembers&gcmtype=file&gcmlimit=30&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=330&iiextmetadatafilter=Artist%7CLicenseShortName%7CDateTimeOriginal",
-    ])?;
+    ], 15).ok()?;
     let body: serde_json::Value = serde_json::from_slice(&body).ok()?;
     if body.get("error").is_some() {
         return None;
@@ -98,7 +92,7 @@ pub fn lookup(registration: &str) -> Option<PlanePhoto> {
     let found = match best(&body, registration) {
         // a picture that did not arrive is asked for again next time
         Some((mut p, thumb)) => {
-            p.photo = crate::hd::data_url(&curl(&[&thumb])?)?;
+            p.photo = crate::hd::data_url(&net::get(&thumb, 15).ok()?)?;
             Some(p)
         }
         None => None,

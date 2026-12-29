@@ -5,13 +5,12 @@
 //! Name, year and owner go in a second file, lines in address order too (issue "Airplanes: a plane the lookup does not know
 //! shows almost nothing" (#141)).
 use crate::harbour::state_dir;
-use crate::terrain::{write_atomic, USER_AGENT};
+use crate::terrain::write_atomic;
 use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const LIST: &str = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz";
 /// "A05DBA B738\n"; a shorter type is filled with spaces.
@@ -171,12 +170,9 @@ pub fn types(icaos: &[String]) -> HashMap<String, String> {
 
 /// Downloads the list, keeps it, and returns how many aircraft it has.
 pub fn get() -> Result<usize> {
-    let out = Command::new("curl").args(["-sfL", "--connect-timeout", "10", "--max-time", "300", "-A", USER_AGENT, LIST]).output().context("running curl")?;
-    if !out.status.success() {
-        bail!("could not download {LIST}");
-    }
+    let gz = crate::net::insist(LIST, 300).with_context(|| format!("could not download {LIST}"))?;
     let mut csv = Vec::new();
-    flate2::read::MultiGzDecoder::new(&out.stdout[..]).read_to_end(&mut csv).context("not the aircraft list")?;
+    flate2::read::MultiGzDecoder::new(&gz[..]).read_to_end(&mut csv).context("not the aircraft list")?;
     let csv = String::from_utf8_lossy(&csv);
     let lines = reduce(&csv);
     let rows = lines.len() / LINE;
