@@ -259,6 +259,8 @@
       return [{ p, x: p.x + l.x * far, y: p.y + l.y * far }];
     });
   });
+  /** Smoke's shadow lies as far off as its plane's, so the two meet. */
+  let shadowAt = $derived(new Map(shadows.map((s) => [s.p.icao, `translate(${s.x - s.p.x} ${s.y - s.p.y})`])));
   /** how far the state lines and roads go */
   const LINES_KM = 800;
   let paths = $derived(lines ? linePaths(lines, { site: { lat, lon }, halfWKm: LINES_KM, halfHKm: LINES_KM }) : null);
@@ -310,6 +312,25 @@
     {/each}
     {#if !hull?.trusted}<circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />{/if}
   {/if}
+  <!-- under the smoke of every plane, so no trail darkens another -->
+  <g class="shadows ofsmoke" style:--light={skylight?.strength}>
+    {#each Object.entries(tracks) as [icao, runs] (icao)}
+      {@const off = shadowAt.get(icao)}
+      {#if off}
+        {@const plume = smokeOf(icao, runs)}
+        <g transform={off} class:dim={faint(icao)}>
+          <g transform={catchUp(icao, plume)}>
+            {#if plume.fade}
+              <radialGradient id="{uid}-{icao}-shadow" gradientUnits="userSpaceOnUse" cx={plume.fade.x} cy={plume.fade.y} r={plume.fade.r}>
+                <stop offset="0.2" /><stop offset="0.6" stop-opacity="0.45" /><stop offset="1" stop-opacity="0.12" />
+              </radialGradient>
+            {/if}
+            {#each plume.shadow as t, k (k)}<path d={t.d} fill={plume.fade ? `url(#${uid}-${icao}-shadow)` : undefined} fill-opacity={t.opacity} />{/each}
+          </g>
+        </g>
+      {/if}
+    {/each}
+  </g>
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, runs] (icao)}
     {@const plume = smokeOf(icao, runs)}
     <g class="smoke" class:dim={faint(icao)} transform={catchUp(icao, plume)}>
@@ -532,6 +553,13 @@
     fill: var(--map-shadow);
     opacity: calc(var(--map-shadow-depth) * var(--light, 0));
     pointer-events: none;
+  }
+  /* smoke is thin: fainter than a plane's shadow */
+  .shadows.ofsmoke {
+    opacity: calc(var(--map-shadow-depth) * var(--light, 0) * 0.6);
+  }
+  .ofsmoke stop {
+    stop-color: var(--map-shadow);
   }
   .plane {
     cursor: pointer;

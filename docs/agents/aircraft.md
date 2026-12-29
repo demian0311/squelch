@@ -100,6 +100,9 @@
   - Planes have a shadow from the sun (`lib/shadow.ts`, #125, notes in `ships.md`): its distance grows with the square root of the altitude (`planeShadowPx`), because the real one is miles away; it is drawn `PLANE_SHADOW` of the plane's size.
   - Owner, 2026-12-25, on the running app: the shadows had holes and crowded the map. Holes: the left wing ran the other way round from the body, so `outlineOf` cancelled where they met; every shape in `aboveOf` runs clockwise now (tested). Crowding: about half as dark, smaller and nearer.
   - No shadow on the ground or with no altitude.
+  - Smoke has a shadow too (owner asked for "a faint shadow effect", 2026-12-29): `Plume.shadow`, the same shapes without rims, moved as far as the plane's own shadow (`shadowAt`, `AircraftMap.svelte`) and fainter than it (`.ofsmoke`). It goes by the plane's height now, not the trail's. No plane shadow, no smoke shadow, so none on a past flight.
+  - All smoke shadows are one layer under all smoke, so trails that cross do not darken each other.
+  - Seen 2026-12-29 on a test page with made-up planes, headless Chromium, light and dark. 60 jets, zoom at each frame, M-series Mac, p95 ms without and with: 32 to 33, 35; median 16.7 both. Not seen in WebKit, with live planes or in the app window; not measured on eagle.
   - A plane with an old position is not faded (owner, 2026-12-26). Its trail still fades, and stops growing after `STALE_POS_S`.
   - A plane has a tooltip only when its name found no room on the map: it repeated the label (owner, 2026-12-26).
   - The height is over the land under the plane (2026-12-25): `lib/landheight.ts` reads the hills' elevation tiles at `ZOOM`, one at a time. Until a tile is here, or offline without it, the height is over the sea.

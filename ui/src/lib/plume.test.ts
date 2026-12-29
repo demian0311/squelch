@@ -39,6 +39,13 @@ describe('smoke', () => {
   it('changes colour where the path does, however far out the map is', () => {
     expect(new Set(smoke([run(40, (i) => (i < 9 ? 'red' : 'blue'))], 1, 1, true, 2).colors)).toEqual(new Set(['red', 'blue']));
   });
+  it('casts one shadow for all its colours, without the rims, and weaker at the end', () => {
+    const two = smoke([run(40, (i) => (i < 9 ? 'red' : 'blue'))], 0.1, 1, true, 10);
+    const count = (list: { d: string }[]) => list.reduce((n, s) => n + s.d.split('M').length - 1, 0);
+    expect(count(two.shadow) * 2).toBe(count(two.shapes));
+    expect(new Set(two.shadow.map((s) => s.opacity)).size).toBe(two.shadow.length);
+    expect(Math.max(...two.shadow.map((s) => s.opacity))).toBe(1);
+  });
   it('leaves a stretch that was not heard open', () => {
     const later = run(20).map((m) => ({ ...m, x: m.x + 100, age: 0.5 + m.age / 2 }));
     expect(puffs(smoke([run(20), later], 0.1, 1, true, 10)).filter((p) => p.x > 21 && p.x < 98)).toEqual([]);

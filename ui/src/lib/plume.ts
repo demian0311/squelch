@@ -24,6 +24,8 @@ export interface Plume {
   /** those that lie lowest first */
   shapes: Shape[];
   colors: string[];
+  /** what casts the shadow: the same shapes without rims, one path to each opacity, so where two colours meet it is no darker */
+  shadow: { d: string; opacity: number }[];
   /** the fade runs round this place, to this far, km; null: no fade */
   fade: { x: number; y: number; r: number } | null;
 }
@@ -151,7 +153,7 @@ const swell = (px: number) => (px < SHORT_PX ? Math.max(0.5, px / SHORT_PX) : px
 /** `scale` 1 for a plane drawn at its usual size; `tail` px from its middle to where the exhaust begins. */
 export function smoke(runs: Run[], kmPerPx: number, scale: number, jet: boolean, tail: number): Plume {
   const paths = runs.filter((r) => r.length > 1).map((r) => spare(bend(thin(r, kmPerPx), kmPerPx), kmPerPx));
-  const none: Plume = { shapes: [], colors: [], fade: null };
+  const none: Plume = { shapes: [], colors: [], shadow: [], fade: null };
   if (!paths.length) return none;
   // how far back along the trail each mark is, px; a stretch not heard counts for nothing
   let total = 0;
@@ -257,12 +259,15 @@ export function smoke(runs: Run[], kmPerPx: number, scale: number, jet: boolean,
   });
 
   const { x, y } = paths[0][0];
-  const shapes = [...found.values()]
-    .sort((a, b) => a.layer - b.layer || b.step - a.step)
-    .map(({ d, color, layer, step }) => ({ d, color, opacity: Math.round((layer ? OVER : UNDER) * fresh * (step ? TAIL_STEPS[step - 1] : 1) * 1000) / 1000 }));
+  const strength = (full: number, step: number) => Math.round(full * fresh * (step ? TAIL_STEPS[step - 1] : 1) * 1000) / 1000;
+  const parts = [...found.values()].sort((a, b) => a.layer - b.layer || b.step - a.step);
+  const shapes = parts.map(({ d, color, layer, step }) => ({ d, color, opacity: strength(layer ? OVER : UNDER, step) }));
+  const cast = new Map<number, string>();
+  for (const { d, layer, step } of parts) if (layer) cast.set(step, (cast.get(step) ?? '') + d);
   return {
     shapes,
     colors: [...new Set(shapes.map((s) => s.color))],
+    shadow: [...cast].map(([step, d]) => ({ d, opacity: strength(1, step) })),
     fade: flown ? null : { x, y, r: Math.max(...paths.flat().map((m) => Math.hypot(m.x - x, m.y - y))) || kmPerPx },
   };
 }
