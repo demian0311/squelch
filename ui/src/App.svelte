@@ -1665,6 +1665,8 @@
     rds && rdsNow(rds) ? rdsNow(rds)! : listening ? listening.sub : listeningMark ? 'Quiet right now' : 'Between stations · → finds the next',
   );
   let now = $derived(looking ? { title: 'Looking around', sub: railBand?.name ?? '' } : headline(nowName, nowSub));
+  // Only "Listening for…" and a count the screen's own list also shows: hidden rather than given a second row. A line that says what is wrong is not spare.
+  let nowSpare = $derived(!looking && !playTitle && (airWatching || metersScreen || (shipsScreen && !!status?.ships?.channels.length) || (aprsScreen && aprsListening)));
   // the sub-line's glyph says the state before the words do
   let nowGlyph = $derived(
     looking ? 'search' :
@@ -2637,7 +2639,7 @@
         </div>
         {/if}
       </div>
-      <div class="now" title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : typing ? undefined : [now.title, now.sub].filter(Boolean).join(' · ')}>
+      <div class="now" class:spare={nowSpare && !typing} title={p25?.scan ? 'The radio hops across the whole band; every carrier that stays on is tested for P25 frames. Click a frequency to stop and tune by hand.' : typing ? undefined : [now.title, now.sub].filter(Boolean).join(' · ')}>
         <span class="title copy">{typing ? 'Type a frequency' : now.title}</span>
         {#if typing}
           <span class="sub"><Icon name="arrowRight" size={13} />
@@ -3443,6 +3445,20 @@
     flex: 1 1 100px;
     min-width: 0;
   }
+  /* Words that are no loss: they take the room left over, no gap of their own, and under 120px they are not shown. */
+  .now.spare {
+    flex-basis: 0;
+    margin-left: -16px;
+    container: spare / inline-size;
+  }
+  header .now.spare > * {
+    margin-left: 16px;
+  }
+  @container spare (max-width: 136px) {
+    header .now.spare > * {
+      display: none;
+    }
+  }
   .keep {
     flex: none;
     display: grid;
@@ -3618,6 +3634,9 @@
   @media (max-width: 1380px) {
     header {
       padding-bottom: 14px;
+    }
+    .screen {
+      min-width: 0;
     }
     .deck {
       column-gap: 10px;

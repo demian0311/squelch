@@ -19,6 +19,8 @@
     - A word that comes and goes (`outside 2 m`, `Saved 0:42`) is `.under`: out of the flow under its control. Do not add a part to the row for one.
     - Notices (`.chips`: reminder, listeners, simulated, problem, recording failed) are a thin row under the card, only while there is one. It stays while using another computer's radio.
     - The clock has no seconds; the tooltip has them and the zone. Under 1380 px the parts tighten; when they still do not fit, the deck drops to a second row.
+    - On Ships, Airplanes, Meters and APRS the text never causes that second row: it hides first (`nowSpare`, `.now.spare` in `App.svelte`; owner, 2026-12-29). A line that says what is wrong ("outside the capture") and typing a frequency still show.
+      - Seen 2026-12-29 in headless Chromium, simulator, narrow band list: Ships is one row (78 px, was 125) from 942 px wide, text back by 1100. Below about 935, or with the band list wide at 1100, the controls alone do not fit, so the row stays and the text shows in it. Not seen: the macOS window, Meters, APRS.
     - Seen 2026-12-25 in headless Chromium, simulator: 11 bands at 1440x872, frequency at 768 px on every one, band list open and narrow (FM), typing, recording, saved, 2 m at 1280 to 700 wide, 2 m light. Not seen: the macOS window, Omarchy, a playing recording, RDS or HD text, a real EMS call.
   - Settings labels say what the thing does ("Where you are", "Signal boost", "Tuning accuracy"); keys are a `kbd` grid.
   - Space station passes carry an angle glyph (you on the ground at the left, a line to the station at its peak, the angle marked at your feet like a protractor) with `passWord`;
