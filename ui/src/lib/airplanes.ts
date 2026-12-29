@@ -350,11 +350,15 @@ export function usualLeg(codes: string[], known: Airport[], a: Aircraft): { from
   return fits.length ? { from: fits[0].from, to: fits[0].to } : null;
 }
 
-/** Public pages about one aircraft. A US tail starts with N and has an FAA record. */
-export function lookupLinks(icao: string, registration: string | null | undefined): { label: string; url: string }[] {
+/**
+ * Public pages about one aircraft. FlightAware opens the flight, with where it is going: by callsign, or by tail when
+ * none was heard. A US tail starts with N and has an FAA record.
+ */
+export function lookupLinks(icao: string, callsign: string | null | undefined, registration: string | null | undefined): { label: string; url: string }[] {
   const reg = registration ?? '';
+  const flight = callsign || reg;
   return [
-    ...(reg ? [{ label: 'FlightAware', url: `https://www.flightaware.com/resources/registration/${encodeURIComponent(reg)}` }] : []),
+    ...(flight ? [{ label: 'FlightAware', url: `https://www.flightaware.com/live/flight/${encodeURIComponent(flight)}` }] : []),
     ...(/^N[0-9]/.test(reg) ? [{ label: 'FAA record', url: `https://registry.faa.gov/AircraftInquiry/Search/NNumberResult?nNumberTxt=${encodeURIComponent(reg)}` }] : []),
     { label: 'Live map', url: `https://globe.adsbexchange.com/?icao=${icao.toLowerCase()}` },
   ];

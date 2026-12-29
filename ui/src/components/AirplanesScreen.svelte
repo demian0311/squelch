@@ -482,7 +482,7 @@
                   </ul>
                 </div>
                 <div class="links">
-                  {#each lookupLinks(a.icao, a.registration ?? info?.registration) as l (l.label)}
+                  {#each lookupLinks(a.icao, a.callsign, a.registration ?? info?.registration) as l (l.label)}
                     <button class="linkish" onclick={() => api.openLink(l.url)} title="Opens in the browser">{l.label}<Icon name="external" size={16} /></button>
                   {/each}
                 </div>

@@ -188,9 +188,15 @@ describe('planeKind', () => {
 
 describe('lookupLinks', () => {
   it('offers the FAA only for a US tail, and the live map always', () => {
-    expect(lookupLinks('A9C508', 'N729AN').map((l) => l.label)).toEqual(['FlightAware', 'FAA record', 'Live map']);
-    expect(lookupLinks('4CA123', 'EI-ABC').map((l) => l.label)).toEqual(['FlightAware', 'Live map']);
-    expect(lookupLinks('A9C508', null)).toEqual([{ label: 'Live map', url: 'https://globe.adsbexchange.com/?icao=a9c508' }]);
+    expect(lookupLinks('A9C508', 'AAL1257', 'N729AN').map((l) => l.label)).toEqual(['FlightAware', 'FAA record', 'Live map']);
+    expect(lookupLinks('4CA123', null, 'EI-ABC').map((l) => l.label)).toEqual(['FlightAware', 'Live map']);
+    expect(lookupLinks('A9C508', null, null)).toEqual([{ label: 'Live map', url: 'https://globe.adsbexchange.com/?icao=a9c508' }]);
+  });
+
+  it('opens the flight on FlightAware, by tail when no callsign was heard', () => {
+    expect(lookupLinks('A9C508', 'AAL1257', 'N805NN')[0].url).toBe('https://www.flightaware.com/live/flight/AAL1257');
+    expect(lookupLinks('A9C508', 'AAL1257', null)[0].url).toBe('https://www.flightaware.com/live/flight/AAL1257');
+    expect(lookupLinks('A9C508', null, 'N805NN')[0].url).toBe('https://www.flightaware.com/live/flight/N805NN');
   });
 });
 
