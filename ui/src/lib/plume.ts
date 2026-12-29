@@ -90,15 +90,15 @@ function bend(run: Run, kmPerPx: number): Run {
   return out;
 }
 
-const stepOf = (age: number) => Math.min(FADE_STEPS - 1, Math.floor(age * FADE_STEPS));
+const stepOf = (age: number, steps: number) => Math.min(steps - 1, Math.floor(age * steps));
 
 /** The path cut where a step of the fade begins, so a long stretch fades too. */
-function cut(run: Run): Run {
+function cut(run: Run, steps: number): Run {
   const out = [run[0]];
   for (let i = 1; i < run.length; i++) {
     const [a, b] = [run[i - 1], run[i]];
-    for (let s = stepOf(a.age) + 1; s <= stepOf(b.age); s++) {
-      const age = s / FADE_STEPS;
+    for (let s = stepOf(a.age, steps) + 1; s <= stepOf(b.age, steps); s++) {
+      const age = s / steps;
       const t = (age - a.age) / (b.age - a.age);
       if (t < 1) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, age, color: a.color });
     }
@@ -108,7 +108,7 @@ function cut(run: Run): Run {
 }
 
 /** Only the marks that shape the path, and those where its colour or its step of the fade changes: most of a flight is straight. */
-function spare(run: Run, kmPerPx: number): Run {
+function spare(run: Run, kmPerPx: number, steps: number): Run {
   const keep = new Uint8Array(run.length);
   const last = run.length - 1;
   const between = (from: number, to: number) => {
@@ -128,7 +128,7 @@ function spare(run: Run, kmPerPx: number): Run {
   let from = 0;
   keep[0] = keep[last] = 1;
   for (let i = 1; i <= last; i++) {
-    if (i < last && run[i].color === run[i - 1].color && stepOf(run[i].age) === stepOf(run[i - 1].age)) continue;
+    if (i < last && run[i].color === run[i - 1].color && stepOf(run[i].age, steps) === stepOf(run[i - 1].age, steps)) continue;
     keep[i] = 1;
     between(from, i);
     from = i;
@@ -137,12 +137,12 @@ function spare(run: Run, kmPerPx: number): Run {
 }
 
 /** Strength in a step of the fade, 1 at the craft. */
-export const strength = (step: number) => (1 - step / FADE_STEPS) ** 1.25;
+export const strength = (step: number, steps = FADE_STEPS) => (1 - step / steps) ** 1.25;
 
 /** The shapes of a plume, those that lie lowest first. */
-export function plume(run: Run, kmPerPx: number, strands: Strand[]): Shape[] {
+export function plume(run: Run, kmPerPx: number, strands: Strand[], steps = FADE_STEPS): Shape[] {
   if (run.length < 2) return [];
-  const path = spare(cut(bend(thin(run, kmPerPx), kmPerPx)), kmPerPx);
+  const path = spare(cut(bend(thin(run, kmPerPx), kmPerPx), steps), kmPerPx, steps);
   const side = path.map((_, i) => way(path, i));
   // digits enough for a tenth of a px
   const digits = Math.max(0, Math.ceil(1 - Math.log10(kmPerPx)));
@@ -151,7 +151,7 @@ export function plume(run: Run, kmPerPx: number, strands: Strand[]): Shape[] {
   const out = new Map<string, Shape>();
   for (const s of strands) {
     for (let i = 0; i < path.length - 1; ) {
-      const step = stepOf(path[i].age);
+      const step = stepOf(path[i].age, steps);
       const fill = s.fill ?? path[i].color;
       const [left, right] = [[] as string[], [] as string[]];
       const put = (k: number) => {
@@ -161,8 +161,8 @@ export function plume(run: Run, kmPerPx: number, strands: Strand[]): Shape[] {
       };
       put(i);
       do put(++i);
-      while (i < path.length - 1 && stepOf(path[i].age) === step && (s.fill ?? path[i].color) === fill);
-      const opacity = Math.round(s.opacity * strength(step) * 1000) / 1000;
+      while (i < path.length - 1 && stepOf(path[i].age, steps) === step && (s.fill ?? path[i].color) === fill);
+      const opacity = Math.round(s.opacity * strength(step, steps) * 1000) / 1000;
       const key = `${fill} ${opacity}`;
       const d = `M${left.join('L')}L${right.reverse().join('L')}Z`;
       const had = out.get(key);
@@ -191,27 +191,108 @@ export function smoke(run: Run, kmPerPx: number, scale: number, jet: boolean): S
   ]);
 }
 
-/** Foam along a ship's path: as wide as its screws' wash at the stern, and wider with age. `wide` is the drawn hull's width, px. */
-export const foam = (run: Run, kmPerPx: number, wide: number): Shape[] =>
-  plume(run, kmPerPx, [
-    { half: (u) => wide * (0.32 + 0.55 * u), opacity: 0.32 },
-    { half: (u) => wide * (0.2 + 0.4 * u), opacity: 0.3 },
-  ]);
-
-const n = (v: number) => String(Math.round(v * 100) / 100);
-/** The bow waves: a V from the hull's shoulders back past the stern, px, bow up, the ship's middle at 0 0. Each shape is
- * shorter than the one before and they add up, so the V thins out at its ends. */
-export function bowWaves(size: { long: number; wide: number }): string[] {
-  const from = -size.long * 0.15;
-  const far = size.long * 1.15;
-  return [1, 0.75, 0.5].map((k) =>
-    [-1, 1]
-      .map((s) => {
-        const [x0, y1] = [s * size.wide * 0.42, from + (far - from) * k];
-        const x1 = x0 + s * (y1 - from) * 0.28;
-        const w = Math.min(2.5, 0.6 + size.long * 0.012) * k;
-        return `M${n(x0)} ${n(from)}L${n(x1 + w)} ${n(y1)}L${n(x1 - w)} ${n(y1)}Z`;
-      })
-      .join(''),
-  );
+/** Bands one in the other in place of a blur: their edges add up to a soft one. */
+const SOFT = [1, 0.78, 0.56, 0.34];
+/** More steps than smoke: ships are few and drawn large, where a step would show as an edge. */
+const FOAM_STEPS = 24;
+/** Foam along a ship's path, from the hull's width at the stern to wider with age. `wide` is the drawn hull's width, px. It
+ * fades out towards its last place as well as with age: a ship heard only now would have a slab with a cut end. */
+export function foam(run: Run, kmPerPx: number, wide: number): Shape[] {
+  const far = lengths(run);
+  const all = far[far.length - 1] || 1;
+  return plume(run.map((m, i) => ({ ...m, age: Math.min(1, Math.max(m.age, far[i] / all)) })), kmPerPx, SOFT.map((k) => ({ half: (u) => wide * (0.4 + 0.5 * u) * k, opacity: 0.09 })), FOAM_STEPS);
 }
+
+/** How far along the path each mark is. */
+function lengths(run: { x: number; y: number }[]): number[] {
+  const out = [0];
+  for (let i = 1; i < run.length; i++) out.push(out[i - 1] + Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y));
+  return out;
+}
+
+/** The water a moving ship has just stirred, one long from the stern (0 0) to where it is gone: the shapes are filled with
+ * gradients round the stern, the same two for every ship. */
+export interface Stir {
+  /** the pale water between the two waves */
+  fan: string;
+  /** the waves at its sides, bright at the outer edge: one shape in the other, the widest first */
+  waves: string[];
+  /** the white water behind the screws, the same way */
+  wash: string[];
+  /** flecks of foam; none on a ship drawn small */
+  flecks: string;
+}
+
+const WAVE_SLOPE = 0.24;
+const SAMPLES = 20;
+/** Under this hull width on screen flecks are dust, px. */
+const FLECKS_FROM_PX = 12;
+/** The same scatter for every ship: how far aft, how far to the side (-1 to 1) and how large (0 to 1). */
+const FLECKS = (() => {
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: 150 }, () => {
+    const u = next() ** 1.6;
+    // most of it at the edges of the white water, as behind a real ship
+    const side = next() < 0.55 ? (next() < 0.5 ? -1 : 1) * (0.7 + 0.35 * next()) : (2 * next() - 1) * 0.8;
+    return { u: u * 0.85, side, r: next() };
+  });
+})();
+
+/** `path` from the stern back, `long` how much of it the wake covers, `wide` the hull's width, all in one unit; `widePx` that width on screen. */
+export function stir(path: { x: number; y: number }[], long: number, wide: number, widePx: number): Stir | null {
+  const far = lengths(path);
+  if (path.length < 2 || !(long > 0) || !(far[far.length - 1] > 0)) return null;
+  const end = far[far.length - 1];
+  const at = (s: number): [number, number] => {
+    const d = Math.min(end, Math.max(0, s));
+    let i = 1;
+    while (i < far.length - 1 && far[i] < d) i++;
+    const t = far[i] > far[i - 1] ? (d - far[i - 1]) / (far[i] - far[i - 1]) : 0;
+    return [path[i - 1].x + (path[i].x - path[i - 1].x) * t, path[i - 1].y + (path[i].y - path[i - 1].y) * t];
+  };
+  const [x0, y0] = at(0);
+  // the way over a good stretch: places wander by metres, and the waves stand far out to the side
+  const spots = Array.from({ length: SAMPLES + 1 }, (_, i) => {
+    const s = (i / SAMPLES) * long;
+    const [a, b] = [at(s - long * 0.18), at(s + long * 0.18)];
+    return { p: at(s), way: unit(b[0] - a[0], b[1] - a[1]) };
+  });
+  const f = (v: number) => (v / long).toFixed(4);
+  const spot = (u: number, side: number) => {
+    const k = Math.min(SAMPLES - 1, Math.floor(u * SAMPLES));
+    const t = u * SAMPLES - k;
+    const [a, b] = [spots[k], spots[k + 1]];
+    const mix = (v: number, w: number) => v + (w - v) * t;
+    return [mix(a.p[0], b.p[0]) - mix(a.way[1], b.way[1]) * side - x0, mix(a.p[1], b.p[1]) + mix(a.way[0], b.way[0]) * side - y0];
+  };
+  const band = (from: (u: number) => number, to: (u: number) => number) => {
+    const [l, r] = [[] as string[], [] as string[]];
+    for (let i = 0; i <= SAMPLES; i++) {
+      const u = i / SAMPLES;
+      l.push(spot(u, from(u)).map(f).join(' '));
+      r.push(spot(u, to(u)).map(f).join(' '));
+    }
+    return `M${l.join('L')}L${r.reverse().join('L')}Z`;
+  };
+  // a wave leaves the hull steeply and bends to run aft
+  const edge = (u: number) => wide * 0.42 + u ** 0.78 * long * WAVE_SLOPE;
+  // a wave is thin at the stern, thickest in its first half and runs out to a point
+  const thick = (u: number) => Math.min(wide * 0.26, long * 0.04) * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88));
+  const wash = SOFT.map((k) => band((u) => wide * (0.42 + 0.14 * u) * k, (u) => -wide * (0.42 + 0.14 * u) * k));
+  const waves = [3, 1.7, 0.8].map((k) => [-1, 1].map((q) => band((u) => q * edge(u), (u) => q * Math.max(0, edge(u) - k * thick(u)))).join(''));
+  const flecks =
+    widePx < FLECKS_FROM_PX
+      ? ''
+      : FLECKS.map(({ u, side, r }) => {
+          const [x, y] = spot(u, side * wide * (0.34 + 0.4 * u));
+          const k = Number(f(wide * (0.025 + 0.055 * r) * (1 - 0.4 * u)));
+          return `M${(x / long - k).toFixed(4)} ${f(y)}a${k} ${k} 0 1 0 ${2 * k} 0a${k} ${k} 0 1 0 ${-2 * k} 0z`;
+        }).join('');
+  return { fan: band((u) => edge(u), (u) => -edge(u)), waves, wash, flecks };
+}
+
+/** White water thrown off the bow and along the hull, in the units of `DECK`: bow up, 28 wide, 100 long. */
+export const BOW_CURLS = [-1, 1]
+  .map((s) => `M${s * 1} -53C${s * 13} -45 ${s * 20} -32 ${s * 23} -14C${s * 26} 2 ${s * 32} 14 ${s * 40} 24C${s * 27} 17 ${s * 19} 4 ${s * 13} -12L${s * 10} -34Z`)
+  .join('');

@@ -1,8 +1,8 @@
 // Where each ship has been, for the foam behind it on the map (#147).
 import type { Ship, TrackPoint } from './api';
-import { foam, plumeScale, type Mark, type Run, type Shape } from './plume';
+import { foam, plumeScale, stir, type Mark, type Run, type Shape, type Stir } from './plume';
 import { kmBetween } from './repeaters';
-import { MIN_MOVING_KN } from './ships';
+import { KM_PER_NM, MIN_MOVING_KN } from './ships';
 
 /** A wake is gone after this long. A real one is gone sooner, but would not show where the ship was. */
 export const WAKE_MS = 30 * 60 * 1000;
@@ -73,14 +73,64 @@ export function wakeRuns(pts: TrackPoint[], ship: Place, stern: Place, spot: (lo
   return runs.filter((r) => r.length > 1);
 }
 
-const memo = new WeakMap<TrackPoint[], { key: string; shapes: Shape[] }>();
-/** The foam behind one ship, kept until something about it changes: every status asks for all of them. */
-export function wakeOf(pts: TrackPoint[], ship: Place, stern: Place, spot: (lon: number, lat: number) => Place, nowMs: number, kmPerPx: number, wide: number, frame: string): Shape[] {
+/** A moving ship heard only just now: the path this long back is taken from its course and speed. */
+const GUESS_MS = 3 * 60 * 1000;
+/** At this speed the stirred water is at its longest, knots. */
+const FAST_KN = 20;
+
+export interface Wake {
+  foam: Shape[];
+  /** the stirred water behind a moving ship, and how long it is, km; null for one that is still or no longer heard */
+  stir: (Stir & { long: number }) | null;
+}
+
+export interface Wash {
+  /** place of the ship and of its stern on the map, km */
+  ship: Place;
+  stern: Place;
+  /** the way it goes on the map, degrees clockwise of up, and its speed in knots; null when it is still or no longer heard */
+  going: { dir: number; speed: number } | null;
+  /** the hull as drawn, px */
+  size: { long: number; wide: number };
+}
+
+/** The path back from the stern that the stirred water lies on: what was heard, then what course and speed say. */
+export function stirPath(heard: Run | undefined, w: Wash, long: number): Place[] {
+  const path: Place[] = heard?.length ? [...heard] : [w.stern];
+  if (!w.going) return path;
+  let have = 0;
+  for (let i = 1; i < path.length; i++) have += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+  const more = Math.min(long, (w.going.speed * KM_PER_NM * GUESS_MS) / 3600_000) - have;
+  if (more <= 0) return path;
+  const last = path[path.length - 1];
+  const a = (w.going.dir * Math.PI) / 180;
+  // on from the last place heard, the way the path went there
+  const [dx, dy] = have > 0 ? [(last.x - path[0].x) / Math.hypot(last.x - path[0].x, last.y - path[0].y) || 0, (last.y - path[0].y) / Math.hypot(last.x - path[0].x, last.y - path[0].y) || 0] : [-Math.sin(a), Math.cos(a)];
+  return [...path, { x: last.x + dx * more, y: last.y + dy * more }];
+}
+
+const NONE: TrackPoint[] = [];
+const memo = new Map<number, { pts: TrackPoint[]; key: string; wake: Wake }>();
+/** What lies behind one ship, kept until something about it changes: every status asks for all of them. */
+export function wakeOf(mmsi: number, pts: TrackPoint[] = NONE, w: Wash, spot: (lon: number, lat: number) => Place, nowMs: number, kmPerPx: number, frame: string): Wake {
   const k = plumeScale(kmPerPx);
-  const key = [frame, ship.x, ship.y, stern.x, stern.y, k, Math.round(wide), Math.floor(nowMs / TICK_MS)].join();
-  const old = memo.get(pts);
-  if (old?.key === key) return old.shapes;
-  const shapes = wakeRuns(pts, ship, stern, spot, nowMs).flatMap((r) => foam(r, k, wide));
-  memo.set(pts, { key, shapes });
-  return shapes;
+  const { ship, stern, going, size } = w;
+  const key = [frame, ship.x, ship.y, stern.x, stern.y, going?.dir, going?.speed, k, Math.round(size.wide), Math.round(size.long), Math.floor(nowMs / TICK_MS)].join();
+  const old = memo.get(mmsi);
+  if (old?.pts === pts && old.key === key) return old.wake;
+  const runs = wakeRuns(pts, ship, stern, spot, nowMs);
+  const wake: Wake = { foam: runs.flatMap((r) => foam(r, k, size.wide)), stir: null };
+  if (going) {
+    const want = size.long * kmPerPx * (1.2 + 2.6 * Math.min(1, going.speed / FAST_KN));
+    // the first stretch only when it starts at this stern
+    const path = stirPath(runs.find((r) => r[0].x === stern.x && r[0].y === stern.y), w, want);
+    let have = 0;
+    for (let i = 1; i < path.length; i++) have += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    const long = Math.min(want, have);
+    const s = stir(path, long, size.wide * kmPerPx, size.wide);
+    if (s) wake.stir = { ...s, long };
+  }
+  if (memo.size > 500) memo.clear();
+  memo.set(mmsi, { pts, key, wake });
+  return wake;
 }

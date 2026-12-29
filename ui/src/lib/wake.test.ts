@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
-import { extendWakes, joinWakes, WAKE_MS, wakeRuns } from './wake';
+import { extendWakes, joinWakes, WAKE_MS, stirPath, wakeRuns } from './wake';
 
 const NOW = 100_000_000;
 const ship = (o: Partial<Ship> = {}) => ({ mmsi: 7, lat: 25, lon: -77, speed: 12, course: 0, heading: 0, pos_ms: NOW, ...o }) as Ship;
@@ -36,5 +36,18 @@ describe('wakeRuns', () => {
   it('is broken where the ship was not heard', () => {
     const r = wakeRuns([at(20, 11), at(19, 10), at(2, 1)], { x: 0, y: 0 }, { x: 0, y: 0.2 }, spot, NOW);
     expect(r.map((x) => x.map((m) => m.y))).toEqual([[0.2, 1], [10, 11]]);
+  });
+});
+
+describe('stirPath', () => {
+  const w = { ship: { x: 0, y: 0 }, stern: { x: 0, y: 0.2 }, going: { dir: 0, speed: 20 }, size: { long: 100, wide: 20 } };
+  it('goes back along the course of a ship just heard, no farther than it sailed in minutes', () => {
+    expect(stirPath(undefined, w, 1)).toEqual([{ x: 0, y: 0.2 }, { x: 0, y: 1.2 }]);
+    expect(stirPath(undefined, w, 50)[1].y).toBeLessThan(2.2);
+  });
+  it('is what was heard once that is long enough, and has no guess for a ship that lies still', () => {
+    const heard = [{ x: 0, y: 0.2, age: 0, color: '' }, { x: 3, y: 3, age: 0.1, color: '' }];
+    expect(stirPath(heard, w, 2)).toHaveLength(2);
+    expect(stirPath(undefined, { ...w, going: null }, 2)).toEqual([w.stern]);
   });
 });

@@ -20,7 +20,7 @@
   import { frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
-  import { bowWaves } from '../lib/plume';
+  import { BOW_CURLS } from '../lib/plume';
   import { isUnderWay, wakeOf, type Wakes } from '../lib/wake';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
@@ -316,7 +316,7 @@
   });
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
 
-  // ---- foam behind each ship, and a V at the stern of one that is moving ----
+  // ---- foam along each ship's path, and the stirred water behind one that is moving ----
   let wakesDrawn = $derived(
     drawn.map((d) => {
       const { s } = d;
@@ -326,14 +326,9 @@
       const a = (dir * Math.PI) / 180;
       const back = (k.long / 2) * grow * kmPerPx;
       const stern = { x: d.x - Math.sin(a) * back, y: d.y + Math.cos(a) * back };
-      const pts = wakes[s.mmsi];
-      return {
-        d,
-        dir,
-        grow: grow * kmPerPx,
-        foam: pts ? wakeOf(pts, d, stern, spot, nowMs, kmPerPx, k.wide * grow, `${lat},${lon},${up}`) : [],
-        waves: isUnderWay(s) && !isOld(s) ? bowWaves(k) : [],
-      };
+      const going = isUnderWay(s) && !isOld(s) ? { dir: (s.course ?? facing(s)) - up, speed: s.speed! } : null;
+      const wake = wakeOf(s.mmsi, wakes[s.mmsi], { ship: { x: d.x, y: d.y }, stern, going, size: { long: k.long * grow, wide: k.wide * grow } }, spot, nowMs, kmPerPx, `${lat},${lon},${up}`);
+      return { d, dir, k, grow: grow * kmPerPx, stern, ...wake, curls: going ? Math.min(0.8, 0.25 + going.speed / 30) : 0 };
     }),
   );
 </script>
@@ -399,11 +394,24 @@
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
+  <defs>
+    {#each [['wake-fan', [0.2, 0.09, 0]], ['wake-wave', [0.38, 0.2, 0]], ['wake-fleck', [0.95, 0.6, 0]]] as const as [id, [a, b, c]] (id)}
+      <radialGradient {id} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1">
+        <stop offset="0" class="foam" stop-opacity={a} /><stop offset="0.45" class="foam" stop-opacity={b} /><stop offset="1" class="foam" stop-opacity={c} />
+      </radialGradient>
+    {/each}
+  </defs>
   <g class="wakes">
-    {#each wakesDrawn as { d, dir, grow, foam, waves } (d.s.mmsi)}
+    {#each wakesDrawn as { d, dir, k, grow, stern, foam, stir, curls } (d.s.mmsi)}
       <g class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId}>
         {#each foam as f, i (i)}<path d={f.d} fill-opacity={f.opacity} />{/each}
-        {#if waves.length}<g transform="translate({d.x} {d.y}) rotate({dir}) scale({grow})">{#each waves as w, i (i)}<path d={w} fill-opacity="0.22" />{/each}</g>{/if}
+        {#if stir}
+          <g transform="translate({stern.x} {stern.y}) scale({stir.long})">
+            <path d={stir.fan} fill="url(#wake-fan)" />{#each [...stir.waves, ...stir.wash] as w, i (i)}<path d={w} fill="url(#wake-wave)" />{/each}
+            {#if stir.flecks}<path d={stir.flecks} fill="url(#wake-fleck)" />{/if}
+          </g>
+        {/if}
+        {#if curls}<path d={BOW_CURLS} fill-opacity={curls} transform="translate({d.x} {d.y}) rotate({dir}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})" />{/if}
       </g>
     {/each}
   </g>
@@ -544,6 +552,9 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
+  }
+  .foam {
+    stop-color: var(--map-foam);
   }
   .wakes {
     fill: var(--map-foam);
