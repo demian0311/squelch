@@ -15,6 +15,13 @@ class Ports {
     if (json && !this.list.length) this.list = readPorts(json);
     this.ready = true;
   }
+  /** Something else changed what is on disk. */
+  async reload() {
+    this.asked = true;
+    const json = await harbourPorts().catch(() => null);
+    this.list = json ? readPorts(json) : [];
+    this.ready = true;
+  }
   async get() {
     this.list = readPorts(await getHarbourPorts());
   }

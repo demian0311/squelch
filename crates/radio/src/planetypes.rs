@@ -18,7 +18,7 @@ const LINE: usize = 12;
 /// Fewer aircraft than this is not the list (it had about 500,000 on 2026-12-24).
 const LEAST: usize = 100_000;
 
-fn path() -> Option<PathBuf> {
+pub(crate) fn path() -> Option<PathBuf> {
     Some(state_dir()?.join("plane-types.txt"))
 }
 

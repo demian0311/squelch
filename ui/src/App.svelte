@@ -71,8 +71,7 @@
   import Level from './components/Level.svelte';
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, keepRows, outputAt, rememberHeard, repRows, scanChannels, scanTuned, type RepRow } from './lib/repscreen';
-  import HarbourPorts from './components/HarbourPorts.svelte';
-  import PlaneTypes from './components/PlaneTypes.svelte';
+  import OfflineReady from './components/OfflineReady.svelte';
   import NoRepeaters from './components/NoRepeaters.svelte';
   import OwnRepeaters from './components/OwnRepeaters.svelte';
   import Icon from './components/Icon.svelte';
@@ -3261,9 +3260,8 @@
                 {/if}
               </div>
               <div class="setcard">
-                <h2><Icon name="ship" size={14} />Downloads for offline use</h2>
-                <HarbourPorts />
-                <PlaneTypes />
+                <h2><Icon name="ship" size={14} />Without internet</h2>
+                <OfflineReady place={location} site={home?.site ?? null} />
               </div>
             </div>
             <div class="setcard wide">

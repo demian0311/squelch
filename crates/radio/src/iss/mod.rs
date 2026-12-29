@@ -22,7 +22,19 @@ pub fn load_cached() -> Option<Orbit> {
 
 /// Downloads the current elements with curl and replaces the cache only if they parse.
 pub fn fetch() -> Result<(), Fail> {
-    let got = net::get(TLE_URL, 20)?;
+    fetch_by(net::get)
+}
+
+/// For "Ready for offline": as fresh as CelesTrak allows, at most one fetch per 2 hours.
+pub fn bring() -> Result<(), Fail> {
+    if cache_path().is_some_and(|p| crate::terrain::younger(&p, std::time::Duration::from_secs(2 * 3600))) {
+        return Ok(());
+    }
+    fetch_by(net::insist)
+}
+
+fn fetch_by(get: net::Get) -> Result<(), Fail> {
+    let got = get(TLE_URL, 20)?;
     let text = String::from_utf8_lossy(&got);
     if Orbit::parse(&text).is_err() {
         eprintln!("CelesTrak sent: {}", text.trim().chars().take(200).collect::<String>());

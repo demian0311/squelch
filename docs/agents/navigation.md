@@ -17,7 +17,7 @@
     - The rest of the top bar still says what the radio is doing. The way back is not a click on the band in the rail, because `pickBand` resets the view and an airport being listened to.
   - `v` steps the views; Esc steps back (closes Yours screens, then Radio → the band's home view).
   - Settings is a page over `main`, not a drawer. Since 2026-12-25 (issue "Settings page: group the settings and lay them out as rows" (#112), mockup https://claude.ai/artifact/3UUJUT4q1gC534ZvHXQPnv, option 1):
-    - Two columns, one when narrow. Left, what you set up once: Location, Radio and antenna. Right: Band list, Look, Downloads for offline use. Under both, full width: Keys, Files you can edit.
+    - Two columns, one when narrow. Left, what you set up once: Location, Radio and antenna. Right: Band list, Look, Without internet (one row, "Ready for offline"). Under both, full width: Keys, Files you can edit.
     - A setting is one `.setrow`: name and one short line on the left, control on the right, the longer explanation in the tooltip. `SavedList.svelte` draws the same row for a download.
     - Every setting shows without scrolling at 1280x800; a new one goes in an existing group.
     - Seen 2026-12-25 on the simulator's served page in headless Chromium: light 1280x800, dark 1600x1000, light 700x800; bad location, antenna, hide, quiet bands and colours changed. Seen the same day in the macOS window, simulator, dark, with two radios in the list. Not seen: a saved download, Omarchy, below 24 MHz.

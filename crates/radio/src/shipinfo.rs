@@ -4,7 +4,7 @@
 //! - The card: Wikidata, asked only when a ship is opened, with the photo's author and licence from Wikimedia Commons.
 use crate::harbour::state_dir;
 use crate::net::{self, Fail};
-use crate::terrain::{write_atomic, younger};
+use crate::terrain::{prune, write_atomic, younger, MAX_AGE};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -22,6 +22,7 @@ const NAMES_RETRY: Duration = Duration::from_secs(5 * 60);
 const SPARQL: &str = "https://query.wikidata.org/sparql";
 const COMMONS: &str = "https://commons.wikimedia.org/w/api.php";
 const PHOTO_PX: &str = "330";
+const MAX_SHIPS: usize = 5000;
 const INFO_FRESH: Duration = Duration::from_secs(90 * 24 * 3600);
 
 static LOADED: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
@@ -89,11 +90,12 @@ fn fetch_names() {
     *LOADED.lock().unwrap() = Some(names);
 }
 
-/// Fetches the names unless a fresh copy is saved.
-pub fn ready_names() {
+/// Fetches the names unless a fresh copy is saved. Whether there are any now, old ones too.
+pub fn ready_names() -> bool {
     if !names_path().is_some_and(|p| younger(&p, NAMES_FRESH)) {
         fetch_names();
     }
+    names_path().is_some_and(|p| p.exists())
 }
 
 /// The names the FCC has for these ships; a ship it does not know is left out.
@@ -223,6 +225,9 @@ fn fetch(mmsi: u32, path: &Path) -> Result<ShipInfo, Fail> {
     }
     if let Ok(json) = serde_json::to_vec(&info) {
         let _ = write_atomic(path, &json);
+        if let Some(dir) = path.parent() {
+            prune(dir, MAX_SHIPS, MAX_AGE);
+        }
     }
     Ok(info)
 }

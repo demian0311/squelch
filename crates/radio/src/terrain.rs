@@ -19,13 +19,22 @@ pub const MAX_TILES: usize = 1500;
 /// Anything not used for a year goes.
 pub const MAX_AGE: Duration = Duration::from_secs(365 * 24 * 3600);
 
+/// Tiles saved for a trip ("Ready for offline"): in the state folder, and never pruned.
+fn trip_dir() -> Option<PathBuf> {
+    crate::harbour::state_dir().map(|d| d.join("trip-hills"))
+}
+
+fn tile_in(dir: &Path, z: u8, x: u32, y: u32) -> PathBuf {
+    dir.join(z.to_string()).join(x.to_string()).join(format!("{y}.png"))
+}
+
 fn cache_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|d| d.join("squelch"))
 }
 
 /// `~/.cache/squelch/terrain/<z>/<x>/<y>.png`
 pub fn cache_path(z: u8, x: u32, y: u32) -> Option<PathBuf> {
-    cache_dir().map(|d| d.join("terrain").join(z.to_string()).join(x.to_string()).join(format!("{y}.png")))
+    cache_dir().map(|d| tile_in(&d.join("terrain"), z, x, y))
 }
 
 /// Reads a cached file and marks it used now, so it is the last to be pruned.
@@ -50,7 +59,7 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Deletes the tiles and pictures under `dir` beyond the `keep` most recently used, and any unused for `max_age`.
+/// Deletes the tiles, pictures and saved answers (`.json`) under `dir` beyond the `keep` most recently used, and any unused for `max_age`.
 pub fn prune(dir: &Path, keep: usize, max_age: Duration) {
     fn walk(dir: &Path, out: &mut Vec<(SystemTime, PathBuf)>) {
         let Ok(entries) = fs::read_dir(dir) else { return };
@@ -58,7 +67,7 @@ pub fn prune(dir: &Path, keep: usize, max_age: Duration) {
             let p = e.path();
             if p.is_dir() {
                 walk(&p, out);
-            } else if p.extension().is_some_and(|x| x == "png" || x == "pbf") {
+            } else if p.extension().is_some_and(|x| x == "png" || x == "pbf" || x == "json") {
                 out.push((e.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH), p));
             }
         }
@@ -74,21 +83,67 @@ pub fn prune(dir: &Path, keep: usize, max_age: Duration) {
     }
 }
 
-/// The tile's PNG bytes, from the cache or else downloaded once with curl.
-pub fn tile(z: u8, x: u32, y: u32) -> Result<Vec<u8>> {
-    let n = 1u32 << z;
-    if z > MAX_ZOOM || x >= n || y >= n {
+fn check(z: u8, x: u32, y: u32) -> Result<()> {
+    if z > MAX_ZOOM || x >= 1 << z || y >= 1 << z {
         bail!("no tile {z}/{x}/{y}");
     }
+    Ok(())
+}
+
+fn download(z: u8, x: u32, y: u32, get: crate::net::Get) -> Result<Vec<u8>> {
+    let url = format!("{URL}/{z}/{x}/{y}.png");
+    let png = get(&url, 20).with_context(|| format!("could not download {url}"))?;
+    if !png.starts_with(b"\x89PNG") {
+        bail!("not a picture: {url}");
+    }
+    Ok(png)
+}
+
+/// Saves a tile for a trip, unless it is.
+pub fn pin(z: u8, x: u32, y: u32) -> Result<()> {
+    check(z, x, y)?;
+    let path = tile_in(&trip_dir().context("no state directory")?, z, x, y);
+    if path.exists() {
+        return Ok(());
+    }
+    let have = cache_path(z, x, y).and_then(|p| fs::read(p).ok());
+    write_atomic(&path, &have.map_or_else(|| download(z, x, y, crate::net::insist), Ok)?)
+}
+
+/// Deletes the trip's tiles but these.
+pub fn unpin_others(keep: &[(u8, u32, u32)]) {
+    if let Some(dir) = trip_dir() {
+        unpin_in(&dir, keep);
+    }
+}
+
+fn unpin_in(dir: &Path, keep: &[(u8, u32, u32)]) {
+    let keep: std::collections::HashSet<PathBuf> = keep.iter().map(|&(z, x, y)| tile_in(dir, z, x, y)).collect();
+    let within = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    for z in within(dir) {
+        for x in within(&z) {
+            for tile in within(&x).into_iter().filter(|t| !keep.contains(t)) {
+                let _ = fs::remove_file(tile);
+            }
+            // only an empty folder goes
+            let _ = fs::remove_dir(&x);
+        }
+        let _ = fs::remove_dir(&z);
+    }
+    let _ = fs::remove_dir(dir);
+}
+
+/// The tile's PNG bytes, from the cache or a trip's tiles, or else downloaded once.
+pub fn tile(z: u8, x: u32, y: u32) -> Result<Vec<u8>> {
+    check(z, x, y)?;
     let path = cache_path(z, x, y).context("no cache directory")?;
     if let Some(data) = read_used(&path) {
         return Ok(data);
     }
-    let url = format!("{URL}/{z}/{x}/{y}.png");
-    let png = crate::net::get(&url, 20).with_context(|| format!("could not download {url}"))?;
-    if !png.starts_with(b"\x89PNG") {
-        bail!("not a picture: {url}");
+    if let Some(data) = trip_dir().and_then(|d| fs::read(tile_in(&d, z, x, y)).ok()) {
+        return Ok(data);
     }
+    let png = download(z, x, y, crate::net::get)?;
     write_atomic(&path, &png)?;
     if let Some(d) = cache_dir() {
         prune(&d.join("terrain"), MAX_TILES, MAX_AGE);
@@ -166,6 +221,38 @@ mod tests {
         assert!(ground_path("../x").is_none());
         assert!(ground_path("").is_none());
         assert!(ground_path("a1b2").is_some());
+    }
+
+    #[test]
+    fn prune_takes_saved_answers_too_but_no_logs() {
+        let dir = std::env::temp_dir().join(format!("squelch-prune-json-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for (name, days) in [("new.json", 1), ("old.json", 5), ("older.json", 400), ("2026-01-01.jsonl", 400)] {
+            fs::write(dir.join(name), b"x").unwrap();
+            File::options().write(true).open(dir.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * 86_400)).unwrap();
+        }
+        let left = || {
+            let mut l: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            l.sort();
+            l
+        };
+        prune(&dir, 9, MAX_AGE);
+        assert_eq!(left(), ["2026-01-01.jsonl", "new.json", "old.json"]);
+        prune(&dir, 1, MAX_AGE);
+        assert_eq!(left(), ["2026-01-01.jsonl", "new.json"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_new_trip_drops_only_the_old_trips_tiles() {
+        let dir = std::env::temp_dir().join(format!("squelch-trip-{}", std::process::id()));
+        for (z, x, y) in [(6, 1, 1), (6, 1, 2), (7, 3, 3)] {
+            write_atomic(&tile_in(&dir, z, x, y), b"x").unwrap();
+        }
+        unpin_in(&dir, &[(6, 1, 2)]);
+        assert!(!tile_in(&dir, 6, 1, 1).exists() && tile_in(&dir, 6, 1, 2).exists() && !dir.join("7").exists());
+        unpin_in(&dir, &[]);
+        assert!(!dir.exists());
     }
 
     #[test]

@@ -10,6 +10,8 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 const CONNECT_SECS: &str = "6";
+/// A large download may take minutes, but not this long with nothing coming.
+const STALL_SECS: &str = "30";
 /// Under the page's own retry of a minute, so that one is never refused for being early.
 const REST: Duration = Duration::from_secs(45);
 /// Between tries while there is no network. Such a try never reaches the site.
@@ -57,7 +59,7 @@ fn fail(code: Option<i32>, connected: Option<f64>) -> Fail {
 fn curl(args: &[&str], secs: u32) -> Result<Vec<u8>, Fail> {
     let host = host(args.iter().find(|a| a.starts_with("http")).unwrap_or(&"")).to_string();
     let out = Command::new("curl")
-        .args(["-sfL", "--compressed", "--connect-timeout", CONNECT_SECS, "--max-time", &secs.to_string(), "-A", USER_AGENT, "-w", "%{stderr}%{time_connect}"])
+        .args(["-sfL", "--compressed", "--connect-timeout", CONNECT_SECS, "--max-time", &secs.to_string(), "--speed-limit", "1", "--speed-time", STALL_SECS, "-A", USER_AGENT, "-w", "%{stderr}%{time_connect}"])
         .args(args)
         .output()
         .map_err(|_| Fail::Refused)?;
@@ -91,6 +93,9 @@ pub fn get(url: &str, secs: u32) -> Result<Vec<u8>, Fail> {
 pub fn insist(url: &str, secs: u32) -> Result<Vec<u8>, Fail> {
     curl(&[url], secs)
 }
+
+/// `get` or `insist`, for a source that both the app and a button fetch.
+pub type Get = fn(&str, u32) -> Result<Vec<u8>, Fail>;
 
 /// `Err` while the site of this address is left alone.
 pub fn resting(url: &str) -> Result<(), Fail> {

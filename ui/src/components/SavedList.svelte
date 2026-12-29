@@ -10,8 +10,10 @@
     size: string;
     onGet: () => Promise<void>;
     onRemove: () => Promise<void>;
+    /** what a download that goes on by itself is doing; empty when none does */
+    doing?: string;
   }
-  let { title, say, tip, saved, size, onGet, onRemove }: Props = $props();
+  let { title, say, tip, saved, size, onGet, onRemove, doing = '' }: Props = $props();
   let busy = $state(false);
   let error = $state('');
 
@@ -32,10 +34,10 @@
 <div class="row" title={tip}>
   <div class="what">
     {title}
-    {#if error}<small class="err" role="alert">{error}</small>{:else}<small>{say}</small>{/if}
+    {#if error}<small class="err" role="alert">{error}</small>{:else}<small role="status">{doing || say}</small>{/if}
   </div>
-  <button disabled={busy} onclick={get}>{busy ? 'Working…' : saved ? 'Update' : `Download, ${size}`}</button>
-  {#if saved && !busy}<button onclick={remove}>Remove</button>{/if}
+  <button disabled={busy || !!doing} onclick={get}>{busy || doing ? 'Working…' : saved ? 'Update' : `Download, ${size}`}</button>
+  {#if saved && !busy && !doing}<button onclick={remove}>Remove</button>{/if}
 </div>
 
 <style>

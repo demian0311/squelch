@@ -3,7 +3,7 @@
 //! Settings (`planetypes`), also offline. The usual route of a flight comes from Virtual Radar Server's standing data (CC0).
 use crate::net::{self, Fail};
 use crate::planetypes::{self, Facts};
-use crate::terrain::{prune, write_atomic, younger};
+use crate::terrain::{prune, write_atomic, younger, MAX_AGE};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,7 +12,6 @@ const URL: &str = "https://api.adsbdb.com/v0/aircraft";
 const MAX_PLANES: usize = 2000;
 /// A plane saved as unknown or without a photo is asked about again after this, behind the saved answer.
 const GAPS_FRESH: Duration = Duration::from_secs(30 * 24 * 3600);
-const MAX_AGE: Duration = Duration::from_secs(90 * 24 * 3600);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlaneInfo {

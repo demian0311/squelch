@@ -34,6 +34,7 @@ pub mod meters;
 pub mod numbers;
 pub mod nxdn;
 pub mod p25;
+pub mod offline;
 pub mod plans;
 pub mod prefs;
 pub mod rain;

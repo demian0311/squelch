@@ -110,7 +110,7 @@ pub fn tile_base64(z: u8, x: u32, y: u32) -> Option<String> {
     Some(crate::hd::base64(&tile(z, x, y).ok()?))
 }
 
-fn ports_path() -> Option<PathBuf> {
+pub(crate) fn ports_path() -> Option<PathBuf> {
     Some(dir()?.with_file_name("harbours.json"))
 }
 

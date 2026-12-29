@@ -2,7 +2,7 @@
 //! amateur licences, no key). Asked only when a station's card opens, with curl, kept in `~/.cache/squelch/calls/`.
 //! Calls that are not US-shaped never reach the network: callook answers INVALID for them (checked 2026-11-27).
 use crate::net::{self, Fail};
-use crate::terrain::{prune, write_atomic, younger};
+use crate::terrain::{prune, write_atomic, younger, MAX_AGE};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,7 +11,6 @@ const URL: &str = "https://callook.info";
 const MAX_CALLS: usize = 5000;
 /// "No licence" is asked again after this: licences are issued daily.
 const UNKNOWN_FRESH: Duration = Duration::from_secs(24 * 3600);
-const MAX_AGE: Duration = Duration::from_secs(90 * 24 * 3600);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CallInfo {

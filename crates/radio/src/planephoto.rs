@@ -2,12 +2,13 @@
 //! under which licence: both must be shown with it. Asked when an opened plane has no photo yet, kept in
 //! `~/.cache/squelch/photos/`. Issue "Airplanes: airline colours are typed in by hand, so most airlines are grey" (#144).
 use crate::net;
-use crate::terrain::write_atomic;
+use crate::terrain::{self, prune, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const API: &str = "https://commons.wikimedia.org/w/api.php";
 /// An answer is asked for again after this: a plane without a photo may have one by then.
+const MAX_PHOTOS: usize = 2000;
 const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -99,6 +100,9 @@ pub fn lookup(registration: &str) -> Option<PlanePhoto> {
     };
     if let Ok(json) = serde_json::to_vec(&found) {
         let _ = write_atomic(&path, &json);
+        if let Some(dir) = path.parent() {
+            prune(dir, MAX_PHOTOS, terrain::MAX_AGE);
+        }
     }
     found
 }

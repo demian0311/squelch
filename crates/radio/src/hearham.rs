@@ -126,8 +126,8 @@ fn reduce(entries: Vec<Entry>) -> Vec<Repeater> {
     out
 }
 
-fn fetch() -> Result<(), Fail> {
-    let got = net::get(LIST, 600)?;
+fn fetch(get: net::Get) -> Result<(), Fail> {
+    let got = get(LIST, 600)?;
     let save = || -> Result<()> {
         let list = reduce(serde_json::from_slice(&got).context("not the repeater list")?);
         if list.len() < LEAST {
@@ -146,25 +146,43 @@ static TRYING: Mutex<Option<Instant>> = Mutex::new(None);
 /// A try that runs longer than this has reached the site: the list is on its way, which has taken minutes.
 const REACHED: Duration = Duration::from_secs(8);
 
+static LAST_TRY: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn age() -> Option<Duration> {
+    let made = path()?.metadata().ok()?.modified().ok()?;
+    Some(SystemTime::now().duration_since(made).unwrap_or_default())
+}
+
+/// One try. `last` is held through it, so there is only ever one.
+fn attempt(last: &mut Option<Instant>, get: net::Get) -> Result<(), Fail> {
+    *TRYING.lock().unwrap() = Some(Instant::now());
+    let got = fetch(get);
+    *TRYING.lock().unwrap() = None;
+    *last = (got != Err(Fail::Away)).then(Instant::now);
+    FAILED.store(got.is_err(), Ordering::Relaxed);
+    got
+}
+
 /// In the background, downloads the list when there is none or it is over `REFRESH` old. With no network it is tried again
 /// until there is one; a slow or failing site only every `RETRY`: the list is large. The old one keeps working.
 pub fn refresh() {
     static BEHIND: Behind = Behind::new();
-    static LAST_TRY: Mutex<Option<Instant>> = Mutex::new(None);
     BEHIND.run(|| {
-        let made = path().and_then(|p| p.metadata().ok()?.modified().ok());
-        let fresh = made.is_some_and(|t| SystemTime::now().duration_since(t).map_or(true, |age| age < REFRESH));
         let mut last = LAST_TRY.lock().unwrap();
-        if fresh || last.is_some_and(|t| t.elapsed() < RETRY) {
+        if age().is_some_and(|a| a < REFRESH) || last.is_some_and(|t| t.elapsed() < RETRY) {
             return Ok(());
         }
-        *TRYING.lock().unwrap() = Some(Instant::now());
-        let got = fetch();
-        *TRYING.lock().unwrap() = None;
-        *last = (got != Err(Fail::Away)).then(Instant::now);
-        FAILED.store(got.is_err(), Ordering::Relaxed);
-        got
+        attempt(&mut last, net::get)
     });
+}
+
+/// For "Ready for offline": waits for a download that is under way, else tries now. A list under `REFRESH` old will do.
+pub fn bring() -> Result<(), Fail> {
+    let mut last = LAST_TRY.lock().unwrap();
+    if age().is_some_and(|a| a < REFRESH) {
+        return Ok(());
+    }
+    attempt(&mut last, net::insist)
 }
 
 /// "saved", "getting" (the first try, or one that reached the site), or "failed" when there is no list and the last try got none.

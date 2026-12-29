@@ -194,6 +194,12 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
         "harbour_ports" => out(crate::harbour_ports()),
         "get_harbour_ports" => block_on(crate::get_harbour_ports()).and_then(out),
         "remove_harbour_ports" => crate::remove_harbour_ports().and_then(out),
+        "offline_state" => out(crate::offline_state()),
+        "get_offline" => {
+            crate::get_offline(get(a, "place")?, get(a, "tiles")?);
+            out(())
+        }
+        "remove_offline" => block_on(crate::remove_offline()).and_then(out),
         "ground" => out(crate::ground(get(a, "key")?)),
         "save_ground" => {
             crate::save_ground(get(a, "key")?, get(a, "dataUrl")?);

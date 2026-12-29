@@ -111,7 +111,7 @@ fn cache_dir() -> Option<PathBuf> {
 /// Fetches each of the next `DAYS` UTC days whose file is missing or older than `REFRESH_SECS`, at most once
 /// per `TRY_EVERY_SECS` once the site was reached, and deletes the files of days before yesterday. A file is replaced
 /// only by an answer that parses. Offline, the cached days stay.
-fn refresh(now: f64) -> Result<(), Fail> {
+fn refresh(now: f64, get: net::Get) -> Result<(), Fail> {
     static LAST_TRY: Mutex<f64> = Mutex::new(f64::NEG_INFINITY);
     // held through the fetch, so there is only ever one
     let mut last = LAST_TRY.lock().unwrap_or_else(|e| e.into_inner());
@@ -128,7 +128,7 @@ fn refresh(now: f64) -> Result<(), Fail> {
     }
     for d in stale {
         let url = format!("{URL}?timeMin={}T00:00:00.000Z&timeMax={}T00:00:00.000Z", day_name(d), day_name(d + 1));
-        let got = match net::get(&url, 20) {
+        let got = match get(&url, 20) {
             Err(Fail::Away) => return Err(Fail::Away),
             got => got,
         };
@@ -161,11 +161,18 @@ pub fn events() -> Vec<Event> {
     static BEHIND: Behind = Behind::new();
     let mut have = load(clock());
     if have.is_empty() {
-        let _ = refresh(clock());
+        let _ = refresh(clock(), net::get);
         have = load(clock());
     }
-    BEHIND.run(|| refresh(clock()));
+    BEHIND.run(|| refresh(clock(), net::get));
     have
+}
+
+/// For "Ready for offline": the days ahead, if they are not here and fresh.
+pub fn bring() -> Result<(), Fail> {
+    refresh(clock(), net::insist)?;
+    // the site may have been asked too lately to be asked again
+    fetched_days((clock() / 86_400.0).floor() as i64).next().map(drop).ok_or(Fail::Refused)
 }
 
 fn fetched_days(from: i64) -> impl Iterator<Item = SystemTime> {

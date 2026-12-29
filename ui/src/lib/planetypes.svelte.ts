@@ -14,6 +14,13 @@ class PlaneTypes {
     this.loaded = true;
     this.saved = await planeTypesSaved().catch(() => 0);
   }
+  /** Something else changed what is on disk. */
+  async reload() {
+    this.asked.clear();
+    this.loaded = false;
+    await this.load();
+    if (!this.saved) this.known = {};
+  }
   /** Looks up the planes not asked about before. */
   async ask(icaos: string[]) {
     const fresh = icaos.filter((i) => !this.asked.has(i));

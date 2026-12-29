@@ -894,6 +894,18 @@ export const harbourTile = (z: number, x: number, y: number) => invoke<string | 
 export const harbourPorts = () => invoke<string | null>('harbour_ports');
 export const getHarbourPorts = () => invoke<string>('get_harbour_ports');
 export const removeHarbourPorts = () => invoke<void>('remove_harbour_ports');
+/** "Ready for offline" (`offline.rs`). */
+export interface OfflineState {
+  /** the parts still on their way; empty when no job runs */
+  getting: string[];
+  tiles: number;
+  tiles_done: number;
+  /** the last job; null when none was done. `at` in Unix seconds */
+  saved: { at: number; place: string; missing: string[] } | null;
+}
+export const offlineState = () => invoke<OfflineState>('offline_state');
+export const getOffline = (place: string, tiles: [z: number, x: number, y: number][]) => invoke<void>('get_offline', { place, tiles });
+export const removeOffline = () => invoke<void>('remove_offline');
 /** A shaded local map saved on disk under `key`, or null. */
 export const ground = (key: string) => invoke<string | null>('ground', { key });
 export const saveGround = (key: string, dataUrl: string) => invoke<void>('save_ground', { key, dataUrl });
