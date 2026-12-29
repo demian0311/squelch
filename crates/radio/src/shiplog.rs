@@ -199,6 +199,39 @@ pub fn known(dir: &Path, now: u64) -> HashMap<u32, Known> {
     out
 }
 
+/// One place a ship was at; the page's `TrackPoint`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Place {
+    pub t: u64,
+    pub la: f64,
+    pub lo: f64,
+}
+
+/// Under this a ship is not going anywhere (`MIN_MOVING_KN` on the page).
+const MIN_MOVING_KN: f32 = 0.5;
+
+/// Where each ship under way was since `since_ms`, oldest first, for the wakes on the map.
+pub fn tracks(dir: &Path, since_ms: u64) -> HashMap<u32, Vec<Place>> {
+    let first = day_name(since_ms);
+    let mut out: HashMap<u32, Vec<Place>> = HashMap::new();
+    for (day, path, _) in days(dir) {
+        if day < first {
+            continue;
+        }
+        let Ok(f) = File::open(&path) else { continue };
+        for l in BufReader::new(f).lines().map_while(Result::ok) {
+            let Ok(Line { ship: s, .. }) = serde_json::from_str::<Line>(&l) else { continue };
+            let (Some(la), Some(lo)) = (s.lat, s.lon) else { continue };
+            // a line is written for a new name too, with the place as it was
+            if s.pos_ms < since_ms || s.speed.is_none_or(|v| v < MIN_MOVING_KN) || out.get(&s.mmsi).and_then(|p| p.last()).is_some_and(|p| p.t >= s.pos_ms) {
+                continue;
+            }
+            out.entry(s.mmsi).or_default().push(Place { t: s.pos_ms, la, lo });
+        }
+    }
+    out
+}
+
 /// `known` on a thread of its own, so the radio does not wait for the disk.
 pub fn read_known(dir: PathBuf, now: u64) -> Receiver<HashMap<u32, Known>> {
     let (tx, rx) = channel();
@@ -214,6 +247,26 @@ mod tests {
 
     fn ship(mmsi: u32, name: Option<&str>, lat: f64) -> Ship {
         Ship { mmsi, name: name.map(Into::into), lat: Some(lat), lon: Some(-86.9), ..Default::default() }
+    }
+
+    #[test]
+    fn tracks_are_the_places_of_ships_under_way() {
+        let d = std::env::temp_dir().join(format!("squelch-shiptracks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let at = |mmsi, t, lat, speed| Ship { speed: Some(speed), pos_ms: t, ..ship(mmsi, None, lat) };
+        {
+            let mut w = Writer::start(d.clone());
+            w.offer(T0, at(1, T0, 20.0, 12.0));
+            w.offer(T0 + 60_000, at(1, T0 + 60_000, 20.1, 12.0));
+            // written again, the place no newer
+            w.offer(T0 + 120_000, at(1, T0 + 60_000, 20.1, 12.0));
+            w.offer(T0 + 180_000, at(1, T0 + 180_000, 20.2, 12.0));
+            w.offer(T0 + 180_000, at(2, T0 + 180_000, 20.5, 0.1));
+        }
+        let t = tracks(&d, T0 + 1);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[&1].iter().map(|p| (p.t - T0, p.la)).collect::<Vec<_>>(), [(60_000, 20.1), (180_000, 20.2)]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

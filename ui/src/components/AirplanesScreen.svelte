@@ -15,7 +15,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailPiecesKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailRunsKept, type Trails } from '../lib/adsb';
   import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, usualLeg, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -301,7 +301,7 @@
     if (!frame) return {};
     const c = frame.centre;
     const now = Date.now();
-    if (flight) return { [flight.icao]: trailPiecesKept(track, c, now, Infinity) };
+    if (flight) return { [flight.icao]: trailRunsKept(track, c, now, Infinity) };
     return tracksToDraw(trails, frame.planes, selected, c, now);
   });
   // a public database's answer for the plane opened, asked once per opening

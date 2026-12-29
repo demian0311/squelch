@@ -773,6 +773,8 @@ export const setBandLook = (ranges: [number, number][] | null) => invoke('set_ba
 export const setSite = (lat: number | null, lon: number | null) => invoke('set_site', { lat, lon });
 export const airFlights = (days: number) => invoke<Flight[]>('air_flights', { days });
 export const airTrack = (icao: string, fromMs: number, toMs: number) => invoke<TrackPoint[]>('air_track', { icao, fromMs, toMs });
+/** Where each ship under way was since a time, by MMSI, oldest first. */
+export const shipTracks = (sinceMs: number) => invoke<Record<string, TrackPoint[]>>('ship_tracks', { sinceMs });
 export const airTracks = (sinceMs: number) => invoke<Record<string, TrackPoint[]>>('air_tracks', { sinceMs });
 export const airMessages = (days: number, max: number) => invoke<AcarsMessage[]>('air_messages', { days, max });
 /** Decode HD Radio on the tuned FM station: 0 = HD1, null = off. */

@@ -13,7 +13,11 @@
   - Seen 2026-12-25 through `squelch serve` with the simulator in headless Chromium: the guessed ship off Cozumel, a Florida ZIP code, two planes put into the status by the script. Before Marine was opened: no distances. After: 87 and 141 km, rings round the ship. Not seen on the real dongle.
   - The engine judges the location the same way (`judge_site`, `site_far`, 2026-12-25): once a plane in the air is placed by its own even and odd pair, a far location places no plane on the ground, and one already placed by it loses its position. The verdict stays until a plane or a new location says otherwise. Tests only.
   - Seen 2026-12-25 on a test page in headless Chromium (planes near the Turks and Caicos with a Florida location, and planes near the location). Not seen in the running app.
-  - Trails: `trailPieces` colours by `HEIGHT_BANDS` and fades over `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), recomputed per `FADE_TICK_MS`.
+  - Trails are smoke (issue "Maps: smoke behind planes, wakes behind ships" (#147), owner picked option 1, 2026-12-29, mockup https://claude.ai/artifact/MeLJ3gwXJi7Q9VcbzGQL4V): two for a jet (`isJet`), one for the rest, wider and fainter with age.
+  - `trailRuns` (`adsb.ts`) gives a track its ages and `HEIGHT_BANDS` colours over `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), again per `FADE_TICK_MS`; `smoke` (`lib/plume.ts`) makes flat shapes of it. The panel map in `App.svelte` draws the same.
+  - The pale height colour lies over a faint white band: on the day chart the blue heights were lost on the water without it. A past flight does not fade or widen.
+  - Widths are px, so smoke is made again on a zoom, but only at each `plumeScale` step. `spare` drops marks that move the path under `TRUE_PX`: 60 jets of 600 places took 129 ms close in without it, 34 ms with it, 4 to 15 ms farther out (node, macOS, 2026-12-29).
+  - Seen 2026-12-29 through `squelch serve` with the simulator in headless Chromium, three made-up planes with made-up pasts, light and dark: a zoom frame 17 ms median, 41 ms worst. Not seen with live planes, in the app window or in WebKit.
   - `crates/radio/src/planeinfo.rs`: type, owner, thumbnail from api.adsbdb.com by address when a plane opens (no key, curl, `~/.cache/squelch/aircraft/`, offline caches nothing (`network.md`); photo comes as a data URL because of the CSP); `open_link` hands `https://` pages to xdg-open (`lookupLinks`).
   - Seen live 2026-11-03: N37547 Boeing 737-9, United, with photo.
   - What adsbdb leaves empty comes from the downloaded list (`with_list`, `planetypes::facts`; #141, 2026-12-27): name, year, owner, registration, type. Without the download the card is as bare as before. The merge is never cached.
@@ -31,7 +35,7 @@
     - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and the icon before the height is climb, descend or level. No rate: no tilt, no icon.
     - Map: the climb or descend arrow follows the name; `placeLabels` keeps room for it (`WAY_ROOM`). Nothing for level.
     - Seen 2026-12-26 through `squelch serve` with the simulator in headless Chromium, five made-up planes, light and dark, a row opened. Seen 2026-12-27 in the app window on macOS with 13 live planes on the real dongle: climbs, descents and level.
-  - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a ring drawn over every plane, a thicker trail, no fade behind a picked plane, a filled row.
+  - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a ring drawn over every plane, a wider trail, no fade behind a picked plane, a filled row.
     - The hovered plane is not moved to the end of `drawn`: a node moved under the pointer is left and entered again.
     - From the map, a row out of sight scrolls into view, but not while a plane's or an airport's card is open.
     - Seen 2026-12-27 on a test page in headless WebKit (light and dark) and Chromium, 26 made-up planes updated every 300 ms: the ring never dropped. The owner confirmed it in the running app the same day.

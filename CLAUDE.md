@@ -11,7 +11,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 
 | Working on | Read in `docs/agents/` |
 |---|---|
-| Airplanes screen, ADS-B, ACARS, flights log (`adsb/`, `acars/`, `airlog.rs`, `planetypes.rs`, `lib/planeart.ts`, `lib/shadow.ts`, `lib/moon.ts`, `lib/landheight.ts`) | `aircraft.md` |
+| Airplanes screen, ADS-B, ACARS, flights log (`adsb/`, `acars/`, `airlog.rs`, `planetypes.rs`, `lib/planeart.ts`, `lib/plume.ts`, `lib/shadow.ts`, `lib/moon.ts`, `lib/landheight.ts`) | `aircraft.md` |
 | Weather balloons (`sonde/`) | `sondes.md` |
 | FM stations, RDS, HD Radio (`rds/`, `hd/`, `fm_list.rs`) | `fm.md` |
 | AM, Shortwave, HF direct sampling, number stations (`am_list.rs`, `numbers.rs`) | `am-hf.md` |
@@ -20,7 +20,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | DMR and NXDN (`dmr/`, `nxdn/`) | `dmr-nxdn.md` |
 | Repeaters screen, map and list (`repscan.rs`, `repeaters.rs`) | `repeaters.md` |
 | Meters screen, gas, water and power meters at 915 MHz (`meters.rs`, `lib/meters.ts`) | `meters.md` |
-| Ships tab on Marine, AIS, the ship log and the harbour map (`ais/`, `shiplog.rs`, `harbour.rs`, `lib/ships.ts`, `lib/shipart.ts`, `lib/harbour.ts`, `lib/places.ts`), sea floor and named lines (`lib/seafloor.ts`, `lib/namedlines.ts`) | `ships.md` |
+| Ships tab on Marine, AIS, the ship log and the harbour map (`ais/`, `shiplog.rs`, `harbour.rs`, `lib/ships.ts`, `lib/wake.ts`, `lib/shipart.ts`, `lib/harbour.ts`, `lib/places.ts`), sea floor and named lines (`lib/seafloor.ts`, `lib/namedlines.ts`) | `ships.md` |
 | APRS map on 2 m, ham stations that send their position (`aprs/`, `lib/aprs.ts`, `AprsMap.svelte`) | `aprs.md` |
 | Anything downloaded: time limits, saved answers, no internet (`net.rs`, `lib/again.ts`) | `network.md` |
 | Rain radar on the maps (`rain.rs`, `lib/rain.ts`, `MapRain.svelte`) | `weather.md` |

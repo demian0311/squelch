@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { toKm } from './terrain';
-import { ANSWER_MS, reanchored, refusedNow, aheadMinutes, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
+import { ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
 import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
@@ -63,24 +63,24 @@ describe('distance and bearing', () => {
 
 describe('ahead', () => {
   it('goes north at 6 kn for 10 minutes: one nautical mile', () => {
-    const p = ahead(ship({ speed: 6, course: 0 }))!;
+    const p = ahead(ship({ speed: 6, course: 0 }), 10)!;
     expect(p.lon).toBeCloseTo(-87, 5);
     expect(kmBetween({ lat: 20.5, lon: -87 }, p)).toBeCloseTo(1.852, 2);
     expect(p.lat).toBeGreaterThan(20.5);
   });
   it('goes east on course 90', () => {
-    const p = ahead(ship({ speed: 12, course: 90 }))!;
+    const p = ahead(ship({ speed: 12, course: 90 }), 10)!;
     expect(p.lon).toBeGreaterThan(-87);
     expect(p.lat).toBeCloseTo(20.5, 2);
   });
   it('is none when slow, unknown or without a position', () => {
-    expect(ahead(ship({ speed: 0.4, course: 0 }))).toBeNull();
-    expect(ahead(ship({ speed: null, course: 0 }))).toBeNull();
-    expect(ahead(ship({ speed: 5, course: null, heading: null }))).toBeNull();
-    expect(ahead(ship({ speed: 5, course: 0, lat: null }))).toBeNull();
+    expect(ahead(ship({ speed: 0.4, course: 0 }), 10)).toBeNull();
+    expect(ahead(ship({ speed: null, course: 0 }), 10)).toBeNull();
+    expect(ahead(ship({ speed: 5, course: null, heading: null }), 10)).toBeNull();
+    expect(ahead(ship({ speed: 5, course: 0, lat: null }), 10)).toBeNull();
   });
   it('falls back to the heading when there is no course', () => {
-    expect(ahead(ship({ speed: 5, course: null, heading: 90 }))!.lon).toBeGreaterThan(-87);
+    expect(ahead(ship({ speed: 5, course: null, heading: 90 }), 10)!.lon).toBeGreaterThan(-87);
   });
 });
 
@@ -394,9 +394,6 @@ describe('frameShips', () => {
   it('stands still while ships move a little', () => {
     const v = frameShips(quay, 1.3, lim);
     expect(frameShips(quay.map((p) => ({ x: p.x + 0.002, y: p.y })), 1.3, lim)).toEqual(v);
-  });
-  it('shortens the line ahead close in', () => {
-    expect([aheadMinutes(1), aheadMinutes(30)]).toEqual([2, 10]);
   });
 });
 

@@ -2,7 +2,7 @@
 
 - Issue "Ships: AIS on a map" (#81). Mockup: https://claude.ai/artifact/AQwoNMEMDdgqXbBmm1nRSE.
 - Owner, 2026-12-17: a Ships tab on the Marine band (`marine`), not a rail entry. Map left, ships right (`MapSplit`). Built for a Caribbean cruise, where there is no site but ships send GPS positions.
-- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; a plain hull until the static report arrives (a triangle before 2026-12-22); 3 least sizes by length; a line to where the ship will be in 10 minutes (2 close in since 2026-12-22).
+- Owner, 2026-12-17: hull glyph turned to heading, coloured by family; a plain hull until the static report arrives (a triangle before 2026-12-22); 3 least sizes by length; a line to where the ship will be, taken away 2026-12-29 (#147).
 - Owner, 2026-12-17: rings around your own ship only; a ring's label shows only on hover. Miles since 2026-12-27 (`RINGS_MI`), nautical miles before.
 - Owner, 2026-12-27 (issue "Ships: show distance in miles and km, not nautical miles" (#138)): miles and km together, speed in mph, no nm or knots on screen. `milesWord`, `kmWord`, `speedWord`. `Ship.speed` stays in knots.
 - Owner, 2026-12-27: "especially want to know when the ships are close to what i've marked as my ship". `closeShips`: within `CLOSE_MI` (the first ring) of "My ship"; not round a ship only guessed.
@@ -88,7 +88,7 @@
 - Owner, 2026-12-23: a compass button above the zoom buttons, picked from 3 options, mockup https://claude.ai/artifact/T56W8mrKMJBvLkimZVgyZx, plus the direction in letters and degrees, shown at the top of the turned map.
 - Only with an own ship that has a position and a direction; else north up and no compass. The choice is `ships.courseUp` in `state.json`, a layout key.
 - `shipUp`: heading, else the course while it moves, else the last direction. Owner, 2026-12-25: the hull must point straight up (issue "Ships map: with the compass on, your ship leans" (#129)); course was first until then.
-- Own ship under way, owner's log: heading minus course median +0.8° on 2026-12-24, -9.2° on 2026-12-26 UTC (crabbing). Heading steps p99 1.0°, course steps p99 up to 5.6°. The line ahead follows the course, so it leans.
+- Own ship under way, owner's log: heading minus course median +0.8° on 2026-12-24, -9.2° on 2026-12-26 UTC (crabbing). Heading steps p99 1.0°, course steps p99 up to 5.6°.
 - Seen 2026-12-25 through `squelch serve` in headless Playwright WebKit, the owner's log replayed: heading 115°, course 124°, hull upright, line ahead leaning right. Not seen in the app window.
 - Owner's real log, 2026-12-23: course steps between reports median 0.4° (max 1.3°) on the own ship at 20 kn, median 83° (max 178°) on a stopped ship whose heading moved 1° at most.
 - Points are turned about your ship right after `toKm` (`spot`), so view, labels, drag and zoom are in turned km. Only the ground is a rotated group, and hulls subtract `up`. A new thing on the map goes through `spot`.
@@ -158,8 +158,11 @@
 - Hills since 2026-12-25 (#118): the shared ground in `ui.md`.
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
 - `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
-- The line ahead is 2 minutes close in (`aheadMinutes`), else 10.
-- The line ahead starts where it leaves the hull (`hullEnd`), not at the ship's middle: an old position's hull is see-through and showed it (owner, 2026-12-26). Seen that day in the simulator through `squelch serve` in headless Chromium, light and dark; not in the app window.
+- No line ahead of a ship: owner, 2026-12-29, "not sure what it's buying us". The hull shows where it points, the wake where it came from; speed, course and heading are on the card. `ahead` stays for `shipPlace`.
+- Wakes (issue "Maps: smoke behind planes, wakes behind ships" (#147), owner picked option 1, 2026-12-29, mockup https://claude.ai/artifact/MeLJ3gwXJi7Q9VcbzGQL4V): foam along the path for `WAKE_MS`, and a V (`bowWaves`) while the ship is heard and moving.
+- `lib/wake.ts` keeps the places: from the ship log once (`ship_tracks`, `shiplog::tracks`), then from each status. Under `MIN_MOVING_KN` nothing is added, so a moored ship has none. A stretch over `GAP_KM` not heard is left open: a straight line could cross land.
+- The foam starts at the stern: an old position's hull is see-through and would show it. Shapes come from `lib/plume.ts`, as the planes' smoke (`aircraft.md`).
+- Seen 2026-12-29 through `squelch serve` in headless Chromium, the simulator's ships with made-up pasts in the log, light and dark: a zoom frame 17 ms median, 73 ms worst. Not seen with live ships, in the app window, in WebKit or turned.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
 ## Names on the map (2026-12-24, issue "Ships map: name the seas, nations and islands" (#110))

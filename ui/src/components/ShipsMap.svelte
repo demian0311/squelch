@@ -17,9 +17,11 @@
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
   import * as store from '../lib/store';
-  import { ahead, aheadMinutes, frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
-  import { hullEnd, lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
+  import { frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
+  import { bowWaves } from '../lib/plume';
+  import { isUnderWay, wakeOf, type Wakes } from '../lib/wake';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
@@ -31,6 +33,8 @@
 
   interface Props {
     ships: Ship[];
+    /** where each has been, by MMSI */
+    wakes: Wakes;
     /** for the age of the positions; moves in steps */
     nowMs: number;
     /** the ship you are on: the map centres on it and draws rings round it */
@@ -49,7 +53,7 @@
     /** a click on the map away from every ship */
     onClear?: () => void;
   }
-  let { ships, nowMs, own, close, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
+  let { ships, wakes, nowMs, own, close, site, palette, picked, onPick, hoverId = null, onHover, onClear }: Props = $props();
 
   const LABEL_PX = 11;
   /** a letter's width: ships send capitals, which are wide */
@@ -311,15 +315,27 @@
     });
   });
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
-  /** Half the dark edge drawn round a hull (`.hull`'s stroke), px. */
-  const HULL_EDGE_PX = 2.5;
-  /** The line ahead from where it leaves the hull: an old ship is see-through and would show it. Null when it ends inside. */
-  function lineAhead(d: Dot, to: { x: number; y: number }, k: { long: number; wide: number }, grow: number) {
-    const [x, y] = [to.x - d.x, to.y - d.y];
-    const off = (Math.atan2(x, -y) * 180) / Math.PI - (facing(d.s) - up);
-    const from = (hullEnd(artOf(shipFamily(d.s.ship_type), d.s.length_m), k, off) * grow + HULL_EDGE_PX * kmPerPx) / Math.hypot(x, y);
-    return from < 1 ? { x1: d.x + x * from, y1: d.y + y * from, x2: to.x, y2: to.y } : null;
-  }
+
+  // ---- foam behind each ship, and a V at the stern of one that is moving ----
+  let wakesDrawn = $derived(
+    drawn.map((d) => {
+      const { s } = d;
+      const k = hullSize(s, kmPerPx);
+      const grow = !k.true && s.mmsi === picked ? PICKED_SCALE : 1;
+      const dir = facing(s) - up;
+      const a = (dir * Math.PI) / 180;
+      const back = (k.long / 2) * grow * kmPerPx;
+      const stern = { x: d.x - Math.sin(a) * back, y: d.y + Math.cos(a) * back };
+      const pts = wakes[s.mmsi];
+      return {
+        d,
+        dir,
+        grow: grow * kmPerPx,
+        foam: pts ? wakeOf(pts, d, stern, spot, nowMs, kmPerPx, k.wide * grow, `${lat},${lon},${up}`) : [],
+        waves: isUnderWay(s) && !isOld(s) ? bowWaves(k) : [],
+      };
+    }),
+  );
 </script>
 
 {#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} close={rainClose} />{/snippet}
@@ -383,6 +399,14 @@
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
+  <g class="wakes">
+    {#each wakesDrawn as { d, dir, grow, foam, waves } (d.s.mmsi)}
+      <g class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId}>
+        {#each foam as f, i (i)}<path d={f.d} fill-opacity={f.opacity} />{/each}
+        {#if waves.length}<g transform="translate({d.x} {d.y}) rotate({dir}) scale({grow})">{#each waves as w, i (i)}<path d={w} fill-opacity="0.22" />{/each}</g>{/if}
+      </g>
+    {/each}
+  </g>
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
@@ -395,13 +419,10 @@
     {@const isPicked = s.mmsi === picked}
     {@const isOwn = s.mmsi === own?.mmsi}
     {@const l = labels.get(String(s.mmsi))}
-    {@const a = ahead(s, aheadMinutes(halfKm))}
     {@const k = hullSize(s, kmPerPx)}
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
-    {@const line = a && lineAhead(d, spot(a.lon, a.lat), k, grow)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked && s.mmsi !== hoverId} onpointerenter={() => onHover?.(s.mmsi)} onpointerleave={() => onHover?.(null)} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
-      {#if line}<line {...line} class="ahead" />{/if}
       <g class:old={isOld(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
           {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
@@ -524,6 +545,10 @@
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
+  .wakes {
+    fill: var(--map-foam);
+    pointer-events: none;
+  }
   .shadows {
     fill: var(--map-shadow);
     opacity: calc(var(--map-shadow-depth) * var(--light, 0));
@@ -546,14 +571,6 @@
   }
   .own .hull {
     fill: var(--yellow);
-  }
-  .ahead {
-    stroke: var(--hull);
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
-  }
-  .own .ahead {
-    stroke: var(--yellow);
   }
   .old {
     opacity: 0.55;

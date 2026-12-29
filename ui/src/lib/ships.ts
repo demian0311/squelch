@@ -107,14 +107,9 @@ export function bearing(a: Point, b: Point): number {
 
 /** A ship slower than this is not going anywhere. */
 export const MIN_MOVING_KN = 0.5;
-export const AHEAD_MIN = 10;
-/** Close in, 10 minutes runs off the map: the line is 2 minutes long there. */
-export const AHEAD_CLOSE_MIN = 2;
-export const AHEAD_CLOSE_HALF_KM = 4;
-export const aheadMinutes = (halfKm: number) => (halfKm <= AHEAD_CLOSE_HALF_KM ? AHEAD_CLOSE_MIN : AHEAD_MIN);
 
 /** Where the ship will be in `minutes` at its speed and course; null when it is not moving, or speed, course or position are unknown. */
-export function ahead(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'heading'>, minutes = AHEAD_MIN): Point | null {
+export function ahead(s: Pick<Ship, 'lat' | 'lon' | 'speed' | 'course' | 'heading'>, minutes: number): Point | null {
   if (s.lat === null || s.lon === null || s.speed === null || s.speed < MIN_MOVING_KN) return null;
   const dir = s.course ?? s.heading;
   if (dir === null) return null;

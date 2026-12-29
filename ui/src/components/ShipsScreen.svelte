@@ -8,6 +8,7 @@
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
   import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, placeAge, placeAgeWord, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import type { Wakes } from '../lib/wake';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
   import type { Palette, Site } from '../lib/terrain';
   import Icon from './Icon.svelte';
@@ -19,6 +20,8 @@
     /** the band's colour */
     hue: string;
     ships: Ship[];
+    /** where each ship has been, by MMSI */
+    wakes: Wakes;
     /** ships the user said are not theirs */
     notMine: Refused[];
     onNotMine: (mmsi: number, on: boolean) => void;
@@ -42,7 +45,7 @@
     lastTape: string | null;
     onTape: (on: boolean) => void;
   }
-  let { hue, ships: heard, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, palette, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, wakes, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, palette, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -286,7 +289,7 @@
 {#snippet mapCell()}
   <div class="map">
     <div class="mapbody">
-      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {own} {close} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
+      <ShipsMap bind:this={map_el} {hoverId} onHover={hoverOnMap} nowMs={clockMs} {ships} {wakes} {own} {close} {site} {palette} picked={pickedMmsi} onPick={mapPick} onClear={() => (pickMmsi = null)} />
     </div>
   </div>
 {/snippet}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, climbOf, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailPieces, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, climbOf, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailRuns, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -139,8 +139,8 @@ describe('logged flights and trails', () => {
     expect(extendTrails(one, [], 1000 + TRAIL_KEEP_MS + 1)).toEqual({});
   });
   it('lifts the pen over a long gap', () => {
-    const d = trailPieces([{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 25.71, lo: -80.2 }, { t: 2, la: 27, lo: -80.2 }, { t: 3, la: 27.01, lo: -80.2 }], { lat: 25.7, lon: -80.2 }, 3);
-    expect(d.map((p) => p.d.match(/L/g)?.length)).toEqual([1, 1]);
+    const d = trailRuns([{ t: 0, la: 25.7, lo: -80.2 }, { t: 1, la: 25.71, lo: -80.2 }, { t: 2, la: 27, lo: -80.2 }, { t: 3, la: 27.01, lo: -80.2 }], { lat: 25.7, lon: -80.2 }, 3);
+    expect(d.map((r) => r.length)).toEqual([2, 2]);
   });
   it('flags emergencies, by state or by squawk', () => {
     expect(isAlarm(plane({ emergency: 'Minimum fuel' }))).toBe(true);
@@ -170,7 +170,7 @@ describe('logged flights and trails', () => {
   });
 });
 
-describe('trailPieces', () => {
+describe('trailRuns', () => {
   const centre = { lat: 26, lon: -80 };
   const now = 10_000_000;
   const at = (minsAgo: number, a?: number, la = 26 + minsAgo / 100) => ({ t: now - minsAgo * 60_000, la, lo: -80, ...(a !== undefined ? { a } : {}) });
@@ -179,24 +179,23 @@ describe('trailPieces', () => {
     expect(heightColor(1000)).toBe('var(--orange)');
     expect(heightColor(35000)).toBe('var(--magenta)');
     expect(heightColor(null)).toBe('var(--fg-dim)');
-    const p = trailPieces([at(1, 1000), at(0.8, 1500), at(0.5, 5000)], centre, now);
-    expect(p.map((x) => x.color)).toEqual(['var(--orange)', 'var(--green)']);
+    const p = trailRuns([at(1, 1000), at(0.8, 1500), at(0.5, 5000)], centre, now);
+    expect(p[0].map((x) => x.color)).toEqual(['var(--green)', 'var(--orange)', 'var(--orange)']);
   });
 
-  it('older lines are fainter and past the fade are gone', () => {
-    const p = trailPieces([at(20, 1000), at(16, 1000), at(12, 1000), at(0.1, 1000)], centre, now);
-    expect(p).toHaveLength(2);
-    expect(p[0].opacity).toBeLessThan(p[1].opacity);
-    expect(p[1].opacity).toBe(1);
-    expect(trailPieces([at(TRAIL_FADE_MS / 60000 + 5, 1000), at(TRAIL_FADE_MS / 60000 + 1, 1000)], centre, now)).toEqual([]);
+  it('ages from the plane back, and past the fade is gone', () => {
+    const p = trailRuns([at(20, 1000), at(16, 1000), at(12, 1000), at(0.1, 1000)], centre, now);
+    expect(p).toHaveLength(1);
+    expect(p[0].map((m) => Math.round(m.age * 15))).toEqual([0, 12]);
+    expect(trailRuns([at(TRAIL_FADE_MS / 60000 + 5, 1000), at(TRAIL_FADE_MS / 60000 + 1, 1000)], centre, now)).toEqual([]);
   });
 
-  it('keeps every line at full strength when there is no fade', () => {
-    expect(trailPieces([at(500, 1000, 26), at(400, 1000, 26.1)], centre, now, Infinity)[0].opacity).toBe(1);
+  it('keeps a past flight at full strength when there is no fade', () => {
+    expect(trailRuns([at(500, 1000, 26), at(400, 1000, 26.1)], centre, now, Infinity)[0].map((m) => m.age)).toEqual([0, 0]);
   });
 
   it('lifts the pen over a stretch not heard', () => {
-    expect(trailPieces([at(2, 1000, 26), at(1, 1000, 28)], centre, now)).toEqual([]);
+    expect(trailRuns([at(2, 1000, 26), at(1, 1000, 28)], centre, now)).toEqual([]);
   });
 });
 

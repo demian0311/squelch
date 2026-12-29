@@ -189,6 +189,8 @@ const PLAN: Record<Exclude<Kind, 'heli'>, Plan> = {
   low: { span: 114, body: 10, chord: 22, sweep: 4, power: 'nose' },
   unknown: { span: 92, body: 10, chord: 18, sweep: 24, power: 'none' },
 };
+/** Leaves two trails of smoke; the rest leave one. */
+export const isJet = (k: Kind) => k === 'wide' || k === 'narrow' || k === 'regional' || k === 'business';
 /** How long each kind is drawn on the map, px. */
 export const LONG_PX: Record<Kind, number> = { wide: 38, narrow: 32, regional: 28, business: 26, turboprop: 26, high: 23, low: 23, heli: 28, unknown: 24 };
 

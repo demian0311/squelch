@@ -66,7 +66,8 @@
   import { kindOf, numberNames, numberRows, numbersSummary, tuneOf, whatLine } from './lib/numbers';
   import RepeaterMap from './components/RepeaterMap.svelte';
   import AircraftMap from './components/AircraftMap.svelte';
-  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailPiecesKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
+  import { extendWakes, joinWakes, WAKE_MS, type Wakes } from './lib/wake';
+  import { ADSB_CENTRE_HZ, TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, extendTrails, tracksToDraw, trailRunsKept, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, pickedFirst, type Trails } from './lib/adsb';
   import Level from './components/Level.svelte';
   import { DEFAULT_VIEW, REACH_KM, WIDEST_KM, heldOutputs, liveOutputs, repeaterPoints, sameLevels, type HeardOutput, type MapView } from './lib/repeaters';
   import { bestCentre, keepRows, outputAt, rememberHeard, repRows, scanChannels, scanTuned, type RepRow } from './lib/repscreen';
@@ -1465,6 +1466,18 @@
     const list = adsb?.aircraft;
     if (list) trails = extendTrails(untrack(() => trails), list, Date.now());
   });
+  // where each ship has been, the same way
+  let wakes = $state.raw<Wakes>({});
+  $effect(() => {
+    const list = status?.ships?.ships;
+    if (list) wakes = extendWakes(untrack(() => wakes), list, Date.now());
+  });
+  let shipLogLoaded = false;
+  $effect(() => {
+    if (!shipsOn || shipLogLoaded) return;
+    shipLogLoaded = true;
+    api.shipTracks(Date.now() - WAKE_MS).then((t) => (wakes = joinWakes(t, untrack(() => wakes))));
+  });
   let planePick = $state<string | null>(null);
   let planeTracks = $derived(planeMap ? tracksToDraw(trails, planeMap.planes, planePick, planeMap.centre, Date.now()) : {});
   let pickedPlane = $derived(planeRows.find((r) => r.a.icao === planePick)?.a ?? null);
@@ -1485,7 +1498,7 @@
   let flightPick = $state.raw<api.Flight | null>(null);
   let flightTrack = $state.raw<api.TrackPoint[]>([]);
   let flightMap = $derived(flightPick && flightTrack.length ? mapFrame([], flightTrack) : null);
-  let flightPath = $derived(flightPick && flightMap ? { [flightPick.icao]: trailPiecesKept(flightTrack, flightMap.centre, Date.now(), Infinity) } : {});
+  let flightPath = $derived(flightPick && flightMap ? { [flightPick.icao]: trailRunsKept(flightTrack, flightMap.centre, Date.now(), Infinity) } : {});
   function pickFlight(f: api.Flight) {
     if (flightPick && flightPick.icao === f.icao && flightPick.first_ms === f.first_ms) {
       flightPick = null;
@@ -3122,7 +3135,7 @@
         <AprsScreen stations={aprsList} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} />
       {/if}
       {#if shipsSeen}
-        <ShipsScreen {hue} ships={shipList} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
+        <ShipsScreen {hue} ships={shipList} {wakes} notMine={shipsNotMine} onNotMine={setNotMine} mine={shipsMine} onMine={setMine} {onLand} onOnLand={setOnLand} site={home?.site ?? null} palette={mapPalette} now={nowS} share={panelShare} onShare={setPanelShare} waterfall={wfView} onSeeRadio={() => showView('radio')} tape={shipsTape} lastTape={shipsLastTape} onTape={(on) => api.setShipsTape(on)} />
       {/if}
       {#if ft8Screen && !bookmarksOpen && !recordingsOpen && !homeOpen && !guideOpen}
         <Ft8Screen list={ft8Shown} all={ft8List} stations={ft8Map} squares={ft8Squares} site={iss!.site!} newest={ft8Newest} filter={ft8Filter} onFilter={(f) => (ft8Filter = f)} show={ft8Show} onShow={(v) => (ft8Show = v)} {hue} share={ft8Share} onShare={setFt8Share} waterfall={wfView} marks={miniMarks} onSeeRadio={() => showView('radio')} />

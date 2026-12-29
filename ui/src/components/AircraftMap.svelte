@@ -3,7 +3,7 @@
   // an arrow per aircraft along its track. The map frames its planes by itself;
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
   import { untrack } from 'svelte';
-  import { heightColor, MAP_STEPS_KM, type MapPlane, type TrailPiece } from '../lib/adsb';
+  import { heightColor, MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { PATHS } from './Icon.svelte';
   import MapGround from './MapGround.svelte';
@@ -16,7 +16,8 @@
   import { cornerBox, type Taken } from '../lib/places';
   import { Shore } from '../lib/shore.svelte';
   import { placeLabels } from '../lib/airplanes';
-  import { aboveOf, LONG_PX, outlineOf } from '../lib/planeart';
+  import { aboveOf, isJet, LONG_PX, outlineOf } from '../lib/planeart';
+  import { plumeScale, smoke, type Run, type Shape } from '../lib/plume';
   import { terrainTile } from '../lib/api';
   import { LandHeights } from '../lib/landheight';
   import { lightAt, MINUTE_MS, PLANE_SHADOW, planeShadowPx } from '../lib/shadow';
@@ -31,7 +32,7 @@
     /** the listener, for the dot and the distance rings; null when not known or far from every plane */
     site: Site | null;
     /** where aircraft have been, coloured by height and fading with age */
-    tracks?: Record<string, TrailPiece[]>;
+    tracks?: Record<string, Run[]>;
     selected?: string | null;
     onpick?: (icao: string) => void;
     /** the plane pointed at, here or in the list beside the map: both light it */
@@ -116,6 +117,22 @@
     const d = ringKm(halfKm);
     return [d / 2, d];
   });
+
+  // ---- smoke behind each plane, made again only when its track, its size or the zoom step changes ----
+  const HOVER_SCALE = 1.3;
+  let smokeScale = $derived(plumeScale(kmPerPx));
+  let jets = $derived(new Set(planes.filter((p) => p.look && isJet(p.look.kind)).map((p) => p.icao)));
+  const smokes = new WeakMap<Run, { key: string; shapes: Shape[] }>();
+  function smokeOf(icao: string, run: Run): Shape[] {
+    const size = icao === selected ? PICKED_SCALE : icao === hoverId ? HOVER_SCALE : 1;
+    const jet = jets.has(icao);
+    const key = `${smokeScale},${size},${jet}`;
+    const old = smokes.get(run);
+    if (old?.key === key) return old.shapes;
+    const shapes = smoke(run, smokeScale, size, jet);
+    smokes.set(run, { key, shapes });
+    return shapes;
+  }
 
   // state lines and highways ship with the app; loaded on first use, then kept
   let lines = $state.raw<Lines | null>(cachedLines);
@@ -249,12 +266,9 @@
     {/each}
     <circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />
   {/if}
-  {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, pieces] (icao)}
-    <g class:dim={selected && icao !== selected && icao !== hoverId}>
-      {#each pieces as t, k (k)}
-        <path d={t.d} class="casing" style:opacity={t.opacity} />
-        <path d={t.d} class="track" class:picked={icao === selected || icao === hoverId} style="stroke:{t.color};opacity:{t.opacity}" />
-      {/each}
+  {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, runs] (icao)}
+    <g class="smoke" class:dim={selected && icao !== selected && icao !== hoverId}>
+      {#each runs.flatMap((r) => smokeOf(icao, r)) as t, k (k)}<path d={t.d} fill={t.fill} fill-opacity={t.opacity} />{/each}
     </g>
   {/each}
   {#each pins as p}
@@ -332,16 +346,6 @@
     cursor: grabbing;
   }
   /* a dark edge, so a coloured line reads on land and on water */
-  .casing {
-    fill: none;
-    stroke: var(--well);
-    stroke-opacity: 0.5;
-    stroke-width: 4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
-  }
   /* the blue sign of roads and other maps; its white rim lifts it off the water (#135) */
   .airport {
     --mark: var(--map-airport);
@@ -432,15 +436,8 @@
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
-  .track {
-    fill: none;
-    stroke-width: 1.4;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-  }
-  .track.picked {
-    stroke-width: 2.5;
+  .smoke {
+    pointer-events: none;
   }
   .shadows {
     fill: var(--map-shadow);

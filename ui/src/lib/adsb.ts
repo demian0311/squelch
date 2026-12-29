@@ -3,6 +3,7 @@ export const ADSB_CENTRE_HZ = 1_090_000_000;
 import type { Adsb, Aircraft, Flight, TrackPoint } from './api';
 import type { Look } from './planeart';
 import type { MapView } from './mapview';
+import type { Run } from './plume';
 import { kmBetween } from './repeaters';
 import { toKm, type Site } from './terrain';
 
@@ -205,9 +206,8 @@ export function extendTrails(trails: Trails, list: Aircraft[], nowMs: number): T
   return out;
 }
 
-/** Trail lines fade to nothing over this long; the picked plane's stays for `TRAIL_KEEP_MS`. */
+/** Trails fade to nothing over this long; the picked plane's stays for `TRAIL_KEEP_MS`. */
 export const TRAIL_FADE_MS = 15 * 60 * 1000;
-const FADE_STEPS = 6;
 /** Fades move on this often, so a status that adds no point costs no drawing. */
 const FADE_TICK_MS = 60 * 1000;
 /** Lower to higher, warm to cool. Yellow means picked and red means alarm, so neither is here. */
@@ -224,55 +224,46 @@ export function heightColor(ft: number | null | undefined): string {
   return HEIGHT_BANDS.find((b) => ft < b.under)!.color;
 }
 
-export interface TrailPiece {
-  d: string;
-  color: string;
-  opacity: number;
-}
-
-/** A track as lines coloured by height and fading with age, joined where colour and fade are the same. */
-export function trailPieces(pts: TrackPoint[], centre: Site, nowMs: number, fadeMs = TRAIL_FADE_MS, gapKm = 40): TrailPiece[] {
-  const out: TrailPiece[] = [];
-  let open: TrailPiece | null = null;
-  for (let k = 1; k < pts.length; k++) {
-    const [a, b] = [pts[k - 1], pts[k]];
-    const left = 1 - (nowMs - b.t) / fadeMs;
-    const opacity = Number.isFinite(fadeMs) ? Math.ceil(left * FADE_STEPS) / FADE_STEPS : 1;
-    if (opacity <= 0 || kmBetween({ lat: a.la, lon: a.lo }, { lat: b.la, lon: b.lo }) > gapKm) {
-      open = null;
-      continue;
-    }
-    const color = heightColor(b.a ?? a.a);
-    const [x, y] = toKm(centre, b.lo, b.la);
-    const to = `L${x.toFixed(2)} ${y.toFixed(2)}`;
-    if (open && open.color === color && open.opacity === opacity) {
-      open.d += to;
-    } else {
-      const [x0, y0] = toKm(centre, a.lo, a.la);
-      open = { d: `M${x0.toFixed(2)} ${y0.toFixed(2)}${to}`, color, opacity };
-      out.push(open);
-    }
+/** A track as unbroken stretches, newest first, coloured by height and ageing to nothing over `fadeMs`. Without a fade it is a
+ * past flight, as strong and as wide at both ends. */
+export function trailRuns(pts: TrackPoint[], centre: Site, nowMs: number, fadeMs = TRAIL_FADE_MS, gapKm = 40): Run[] {
+  const out: Run[] = [];
+  let open: Run = [];
+  const close = () => {
+    if (open.length > 1) out.push(open);
+    open = [];
+  };
+  for (let k = pts.length - 1; k >= 0; k--) {
+    const p = pts[k];
+    const age = Number.isFinite(fadeMs) ? Math.max(0, (nowMs - p.t) / fadeMs) : 0;
+    if (age >= 1) break;
+    const next = pts[k + 1];
+    if (next && kmBetween({ lat: p.la, lon: p.lo }, { lat: next.la, lon: next.lo }) > gapKm) close();
+    const [x, y] = toKm(centre, p.lo, p.la);
+    // the stretch back from here has the height it was flown at when it ended
+    open.push({ x, y, age, color: heightColor(p.a ?? pts[k - 1]?.a) });
   }
+  close();
   return out;
 }
 
-const pieceMemo = new WeakMap<TrackPoint[], { key: string; pieces: TrailPiece[] }>();
-/** `trailPieces`, kept per track: every status asks for all of them and almost none have changed. */
-export function trailPiecesKept(pts: TrackPoint[], centre: Site, nowMs: number, fadeMs = TRAIL_FADE_MS): TrailPiece[] {
+const runMemo = new WeakMap<TrackPoint[], { key: string; runs: Run[] }>();
+/** `trailRuns`, kept per track: every status asks for all of them and almost none have changed. */
+export function trailRunsKept(pts: TrackPoint[], centre: Site, nowMs: number, fadeMs = TRAIL_FADE_MS): Run[] {
   const key = `${centre.lat},${centre.lon},${fadeMs},${Math.floor(nowMs / FADE_TICK_MS)}`;
-  const old = pieceMemo.get(pts);
-  if (old?.key === key) return old.pieces;
-  const pieces = trailPieces(pts, centre, nowMs, fadeMs);
-  pieceMemo.set(pts, { key, pieces });
-  return pieces;
+  const old = runMemo.get(pts);
+  if (old?.key === key) return old.runs;
+  const runs = trailRuns(pts, centre, nowMs, fadeMs);
+  runMemo.set(pts, { key, runs });
+  return runs;
 }
 
-/** Lines for the planes on the map only: when a plane goes, so does its line. The picked plane keeps its whole track. */
-export function tracksToDraw(trails: Trails, planes: { icao: string }[], selected: string | null, centre: Site, nowMs: number): Record<string, TrailPiece[]> {
-  const out: Record<string, TrailPiece[]> = {};
+/** Trails for the planes on the map only: when a plane goes, so does its trail. The picked plane keeps its whole track. */
+export function tracksToDraw(trails: Trails, planes: { icao: string }[], selected: string | null, centre: Site, nowMs: number): Record<string, Run[]> {
+  const out: Record<string, Run[]> = {};
   for (const { icao } of planes) {
     const pts = trails[icao];
-    if (pts) out[icao] = trailPiecesKept(pts, centre, nowMs, icao === selected ? TRAIL_KEEP_MS : TRAIL_FADE_MS);
+    if (pts) out[icao] = trailRunsKept(pts, centre, nowMs, icao === selected ? TRAIL_KEEP_MS : TRAIL_FADE_MS);
   }
   return out;
 }

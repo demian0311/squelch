@@ -296,6 +296,8 @@ export function apply(t: Theme) {
     '--map-sea': seaName(t, chart.water),
     '--map-airport': airportSign(t).disc,
     '--map-airport-ink': airportSign(t).ink,
+    // smoke and wakes
+    '--map-foam': t.mode === 'light' ? t.background : t.bright_foreground,
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
   };
