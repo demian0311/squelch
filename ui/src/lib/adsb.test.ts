@@ -176,7 +176,7 @@ describe('trailRuns', () => {
   const at = (minsAgo: number, a?: number, la = 26 + minsAgo / 100) => ({ t: now - minsAgo * 60_000, la, lo: -80, ...(a !== undefined ? { a } : {}) });
 
   it('puts a height in one band, the edge in the upper one', () => {
-    expect([-50, 1999, 2000, 5000, 10000, 20000, 30000].map((ft) => HEIGHT_BANDS.indexOf(heightBand(ft)!))).toEqual([0, 0, 1, 2, 3, 4, 5]);
+    expect([-50, 1999, 2000, 5000, 10000, 20000, 30000, 40000].map((ft) => HEIGHT_BANDS.indexOf(heightBand(ft)!))).toEqual([0, 0, 1, 2, 3, 4, 5, 6]);
     expect(heightBand(null)).toBeNull();
   });
 

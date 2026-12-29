@@ -21,10 +21,10 @@
   - The first smoke, flat ruled bands faded by the clock, ended in a bright square cut behind a plane heard for a few minutes. Now the oldest place heard is where it is gone, however short the trail. Do not go back to a fade by age.
   - `trailRuns` (`adsb.ts`) still cuts a track at `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), again per `FADE_TICK_MS`, and gives `HEIGHT_BANDS` colours. The newest place's age fades the whole trail of a plane not heard. The panel map in `App.svelte` draws the same.
   - The fade is one gradient round the plane per colour, so overlapping puffs of a colour are no darker. Behind a plane that circles that is not enough, so the last puffs also fade by `TAIL_STEPS`.
-  - `HEIGHT_BANDS` run red, orange, yellow, green, blue, purple from the ground up (owner asked, 2026-12-29). The colours are fixed per light and dark (`heightColours`, `theme.ts`), not the theme's: its orange and yellow are both brown by day.
+  - `HEIGHT_BANDS` run red, orange, yellow, green, blue, purple from the ground up (owner asked, 2026-12-29), then pink from 40,000 ft (owner's pick, same day). The colours are fixed per light and dark (`heightColours`, `theme.ts`), not the theme's: its orange and yellow are both brown by day.
   - Red is also alarm and yellow is also picked, so height colours are on trails only, never on a plane.
   - Pointing at a height in the key (`hoverBand`, `AirplanesScreen.svelte`) makes every plane not at that height now faint, with its trail and its row (`lit` on the map). It goes by the plane's height now, not the trail's. A height with no planes makes all of them faint. It wins over a picked plane.
-  - Seen 2026-12-29 through `squelch serve` with the simulator and seven made-up planes, headless Chromium and WebKit, light and dark. Not seen with live planes or in the app window.
+  - Seen 2026-12-29 through `squelch serve` with the simulator and made-up planes, headless Chromium and WebKit, light and dark. Not seen with live planes or in the app window.
   - `--map-smoke` (`theme.ts`) is how much of its height colour smoke keeps; the rest is `--map-foam`. A past flight (all ages 0) is lines from end to end, with no fade.
   - In one path the lines and the puffs must run the same way round, or there are holes where they overlap.
   - A trail gets a place only each `TRAIL_STEP_KM`; `catchUp` (`AircraftMap.svelte`) moves the smoke along so it begins at the plane.

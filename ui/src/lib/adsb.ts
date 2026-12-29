@@ -210,7 +210,7 @@ export function extendTrails(trails: Trails, list: Aircraft[], nowMs: number): T
 export const TRAIL_FADE_MS = 15 * 60 * 1000;
 /** Fades move on this often, so a status that adds no point costs no drawing. */
 const FADE_TICK_MS = 60 * 1000;
-/** Lower to higher, a rainbow from red to purple (owner, 2026-12-29); the colours are `heightColours` in `theme.ts`. Red is also
+/** Lower to higher, a rainbow from red to purple, then pink (owner, 2026-12-29); the colours are `heightColours` in `theme.ts`. Red is also
  * alarm and yellow picked, so these go on trails and never on a plane. */
 export const HEIGHT_BANDS = [
   { under: 2000, label: 'under 2,000', color: 'var(--height-1)' },
@@ -218,7 +218,8 @@ export const HEIGHT_BANDS = [
   { under: 10000, label: '10,000', color: 'var(--height-3)' },
   { under: 20000, label: '20,000', color: 'var(--height-4)' },
   { under: 30000, label: '30,000', color: 'var(--height-5)' },
-  { under: Infinity, label: 'higher', color: 'var(--height-6)' },
+  { under: 40000, label: '40,000', color: 'var(--height-6)' },
+  { under: Infinity, label: 'higher', color: 'var(--height-7)' },
 ];
 export type HeightBand = (typeof HEIGHT_BANDS)[number];
 
