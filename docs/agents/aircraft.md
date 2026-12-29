@@ -21,6 +21,10 @@
   - The first smoke, flat ruled bands faded by the clock, ended in a bright square cut behind a plane heard for a few minutes. Now the oldest place heard is where it is gone, however short the trail. Do not go back to a fade by age.
   - `trailRuns` (`adsb.ts`) still cuts a track at `TRAIL_FADE_MS` (picked plane `TRAIL_KEEP_MS`), again per `FADE_TICK_MS`, and gives `HEIGHT_BANDS` colours. The newest place's age fades the whole trail of a plane not heard. The panel map in `App.svelte` draws the same.
   - The fade is one gradient round the plane per colour, so overlapping puffs of a colour are no darker. Behind a plane that circles that is not enough, so the last puffs also fade by `TAIL_STEPS`.
+  - `HEIGHT_BANDS` run red, orange, yellow, green, blue, purple from the ground up (owner asked, 2026-12-29). The colours are fixed per light and dark (`heightColours`, `theme.ts`), not the theme's: its orange and yellow are both brown by day.
+  - Red is also alarm and yellow is also picked, so height colours are on trails only, never on a plane.
+  - Pointing at a height in the key (`hoverBand`, `AirplanesScreen.svelte`) makes every plane not at that height now faint, with its trail and its row (`lit` on the map). It goes by the plane's height now, not the trail's. A height with no planes makes all of them faint. It wins over a picked plane.
+  - Seen 2026-12-29 through `squelch serve` with the simulator and seven made-up planes, headless Chromium and WebKit, light and dark. Not seen with live planes or in the app window.
   - `--map-smoke` (`theme.ts`) is how much of its height colour smoke keeps; the rest is `--map-foam`. A past flight (all ages 0) is lines from end to end, with no fade.
   - In one path the lines and the puffs must run the same way round, or there are holes where they overlap.
   - A trail gets a place only each `TRAIL_STEP_KM`; `catchUp` (`AircraftMap.svelte`) moves the smoke along so it begins at the plane.
@@ -100,7 +104,7 @@
   - A plane has a tooltip only when its name found no room on the map: it repeated the label (owner, 2026-12-26).
   - The height is over the land under the plane (2026-12-25): `lib/landheight.ts` reads the hills' elevation tiles at `ZOOM`, one at a time. Until a tile is here, or offline without it, the height is over the sea.
   - Seen 2026-12-25 on a test page with real tiles: at 6,500 ft over Denver the shadow touches the plane, over Miami it lies apart.
-  - `AircraftMap` draws the old arrow coloured by height when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
+  - `AircraftMap` draws the old arrow, in the text colour (2026-12-29; by height before), when a plane has no `look` (the Aircraft panel), and a dot when it has no heading.
   - Types: `crates/radio/src/planetypes.rs`, an optional 9 MB download in Settings → Downloads (`planetypes.svelte.ts`), kept as `plane-types.txt` in the state folder. A card's own lookup also teaches the type (`learn`).
   - It comes straight from tar1090-db. No licence is stated in that repository (looked 2026-12-24), so the list is never committed here or put in the app.
   - `plane-facts.txt` beside it holds name, year and owner (27 MB, lines of any length, binary search on disk). A list saved before 2026-12-27 has none: Update in Settings adds it.

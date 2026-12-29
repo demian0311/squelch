@@ -216,6 +216,11 @@ export function seaName(t: Theme, water: string): string {
   return c;
 }
 
+/** Plane trails by height, red, orange, yellow, green, blue, purple from the ground up (`HEIGHT_BANDS`). Fixed, not the theme's:
+ * a theme's orange and yellow are often too near each other to tell apart in a trail, and by day both are brown. */
+export const heightColours = (t: Theme): string[] =>
+  t.mode === 'light' ? ['#d92a1c', '#f27a0c', '#f2cf00', '#22a045', '#1f62d6', '#8a35d0'] : ['#ff5546', '#ff9a2e', '#ffe23d', '#4fdc72', '#4da0ff', '#b46bff'];
+
 /** The shadow of a plane or a ship and how much of the map it hides (#125). Night water is dark already, so there it is nearly
  * black and a little stronger. Faint on purpose: at twice this the shadows crowded the planes (owner, 2026-12-25). */
 export const mapShadow = (t: Theme): { colour: string; depth: number } =>
@@ -299,7 +304,8 @@ export function apply(t: Theme) {
     // smoke and wakes
     '--map-foam': t.mode === 'light' ? t.background : t.bright_foreground,
     // how much of its height colour a plane's smoke keeps
-    '--map-smoke': t.mode === 'light' ? '38%' : '55%',
+    '--map-smoke': t.mode === 'light' ? '80%' : '85%',
+    ...Object.fromEntries(heightColours(t).map((c, i) => [`--height-${i + 1}`, c])),
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
   };

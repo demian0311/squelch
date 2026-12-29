@@ -3,7 +3,7 @@
   // an arrow per aircraft along its track. The map frames its planes by itself;
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
   import { untrack } from 'svelte';
-  import { heightColor, MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
+  import { MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
   import { mapGestures, clampView, ringKm, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import { PATHS } from './Icon.svelte';
   import MapGround from './MapGround.svelte';
@@ -42,6 +42,8 @@
     /** the plane pointed at, here or in the list beside the map: both light it */
     hoverId?: string | null;
     onhover?: (icao: string | null) => void;
+    /** only these planes stand out, the rest go faint: a height pointed at in the key */
+    lit?: Set<string> | null;
     /** an airport was clicked: its card opens and the radio hears it */
     onairport?: (id: string) => void;
     /** a click on the map away from every plane */
@@ -52,7 +54,7 @@
     /** shaded terrain under it all, in these colours */
     palette?: Palette;
   }
-  let { planes, centre, fit, site, ship = null, tracks = {}, selected = null, onpick, hoverId = null, onhover, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
+  let { planes, centre, fit, site, ship = null, tracks = {}, selected = null, onpick, hoverId = null, onhover, lit = null, onairport, onclear, airports = [], pins = [], palette }: Props = $props();
 
   // arrows and labels keep their size on screen whatever the panel's
   const ARROW_PX = 10;
@@ -200,6 +202,7 @@
   let drawn = $derived(selected ? [...planes].sort((a, b) => Number(a.icao === selected) - Number(b.icao === selected)) : planes);
   // its ring is drawn over every plane; the planes keep their order, since one moved in the page under the pointer is left and entered again
   let hovered = $derived(hoverId ? (planes.find((p) => p.icao === hoverId) ?? null) : null);
+  const faint = (icao: string) => (lit ? !lit.has(icao) : !!selected && icao !== selected && icao !== hoverId);
   const RING_GAP_PX = 2;
   // these props come from one object made anew with each status; a derived number changes only when the number does,
   // so the lines are drawn again only when the map has moved
@@ -309,7 +312,7 @@
   {/if}
   {#each Object.entries(tracks).sort(([a], [b]) => Number(a === selected) - Number(b === selected)) as [icao, runs] (icao)}
     {@const plume = smokeOf(icao, runs)}
-    <g class="smoke" class:dim={selected && icao !== selected && icao !== hoverId} transform={catchUp(icao, plume)}>
+    <g class="smoke" class:dim={faint(icao)} transform={catchUp(icao, plume)}>
       {#if plume.fade}
         {#each plume.colors as c, k (c)}
           <radialGradient id="{uid}-{icao}-{k}" gradientUnits="userSpaceOnUse" cx={plume.fade.x} cy={plume.fade.y} r={plume.fade.r} style:--c={c}>
@@ -352,7 +355,7 @@
   <!-- under every plane; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { p, x, y } (p.icao)}
-      <g transform="translate({x} {y})" class:dim={selected && p.icao !== selected && p.icao !== hoverId}>
+      <g transform="translate({x} {y})" class:dim={faint(p.icao)}>
         {#if p.heading !== null}
           <path d={p.look ? outlineOf(p.look) : PLANE} transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * PLANE_SHADOW * kmPerPx})" />
         {:else}
@@ -365,7 +368,7 @@
     {@const l = labels.get(p.icao)}
     {@const way = wayOf(p)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={selected && p.icao !== selected && p.icao !== hoverId} onpointerenter={() => onhover?.(p.icao)} onpointerleave={() => onhover?.(null)} style="--height:{heightColor(p.alt_ft)}" onclick={() => pick(() => onpick?.(p.icao))}>
+    <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={faint(p.icao)} onpointerenter={() => onhover?.(p.icao)} onpointerleave={() => onhover?.(null)} onclick={() => pick(() => onpick?.(p.icao))}>
       <!-- only for a plane whose name found no room on the map -->
       {#if !l}<title>{p.name}</title>{/if}
       {#if p.heading !== null && p.look}
@@ -541,7 +544,7 @@
     pointer-events: none;
   }
   .arrow {
-    fill: var(--height, var(--accent));
+    fill: var(--fg-bright);
     stroke: var(--well);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;

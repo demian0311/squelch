@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft, Flight } from './api';
-import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, climbOf, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailRuns, filterFlights, flightDays, flightLine, fmtClimb, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
+import { TRAIL_KEEP_MS, adsbSummary, aircraftFacts, aircraftLine, aircraftRows, climbOf, noPlaceSay, TRAIL_FADE_MS, extendTrails, heightColor, tracksToDraw, trailRuns, filterFlights, flightDays, flightLine, fmtClimb, HEIGHT_BANDS, heightBand, isAlarm, mapFrame, nearSite, pickedFirst, startFrame, waitSay, heardAgo, LONG_WAIT_MS } from './adsb';
 
 const plane = (icao: string, o: Partial<Aircraft> = {}): Aircraft => ({
   icao,
@@ -175,12 +175,17 @@ describe('trailRuns', () => {
   const now = 10_000_000;
   const at = (minsAgo: number, a?: number, la = 26 + minsAgo / 100) => ({ t: now - minsAgo * 60_000, la, lo: -80, ...(a !== undefined ? { a } : {}) });
 
+  it('puts a height in one band, the edge in the upper one', () => {
+    expect([-50, 1999, 2000, 5000, 10000, 20000, 30000].map((ft) => HEIGHT_BANDS.indexOf(heightBand(ft)!))).toEqual([0, 0, 1, 2, 3, 4, 5]);
+    expect(heightBand(null)).toBeNull();
+  });
+
   it('colours each stretch by its height', () => {
-    expect(heightColor(1000)).toBe('var(--orange)');
-    expect(heightColor(35000)).toBe('var(--magenta)');
+    expect(heightColor(1000)).toBe('var(--height-1)');
+    expect(heightColor(35000)).toBe('var(--height-6)');
     expect(heightColor(null)).toBe('var(--fg-dim)');
     const p = trailRuns([at(1, 1000), at(0.8, 1500), at(0.5, 5000)], centre, now);
-    expect(p[0].map((x) => x.color)).toEqual(['var(--green)', 'var(--orange)', 'var(--orange)']);
+    expect(p[0].map((x) => x.color)).toEqual(['var(--height-3)', 'var(--height-1)', 'var(--height-1)']);
   });
 
   it('ages from the plane back, and past the fade is gone', () => {

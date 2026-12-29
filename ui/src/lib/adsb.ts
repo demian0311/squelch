@@ -94,7 +94,7 @@ export interface MapPlane {
   ground?: boolean;
   /** an arrow after the name says a climb or a descent */
   climb?: Climb | null;
-  /** its kind and airline; without it the map draws an arrow coloured by height */
+  /** its kind and airline; without it the map draws a plain arrow */
   look?: Look;
 }
 
@@ -210,19 +210,23 @@ export function extendTrails(trails: Trails, list: Aircraft[], nowMs: number): T
 export const TRAIL_FADE_MS = 15 * 60 * 1000;
 /** Fades move on this often, so a status that adds no point costs no drawing. */
 const FADE_TICK_MS = 60 * 1000;
-/** Lower to higher, warm to cool. Yellow means picked and red means alarm, so neither is here. */
+/** Lower to higher, a rainbow from red to purple (owner, 2026-12-29); the colours are `heightColours` in `theme.ts`. Red is also
+ * alarm and yellow picked, so these go on trails and never on a plane. */
 export const HEIGHT_BANDS = [
-  { under: 2000, label: 'under 2,000', color: 'var(--orange)' },
-  { under: 10000, label: '10,000', color: 'var(--green)' },
-  { under: 20000, label: '20,000', color: 'var(--cyan)' },
-  { under: 30000, label: '30,000', color: 'var(--accent)' },
-  { under: Infinity, label: 'higher', color: 'var(--magenta)' },
+  { under: 2000, label: 'under 2,000', color: 'var(--height-1)' },
+  { under: 5000, label: '5,000', color: 'var(--height-2)' },
+  { under: 10000, label: '10,000', color: 'var(--height-3)' },
+  { under: 20000, label: '20,000', color: 'var(--height-4)' },
+  { under: 30000, label: '30,000', color: 'var(--height-5)' },
+  { under: Infinity, label: 'higher', color: 'var(--height-6)' },
 ];
+export type HeightBand = (typeof HEIGHT_BANDS)[number];
 
-export function heightColor(ft: number | null | undefined): string {
-  if (ft === null || ft === undefined) return 'var(--fg-dim)';
-  return HEIGHT_BANDS.find((b) => ft < b.under)!.color;
+export function heightBand(ft: number | null | undefined): HeightBand | null {
+  if (ft === null || ft === undefined) return null;
+  return HEIGHT_BANDS.find((b) => ft < b.under)!;
 }
+export const heightColor = (ft: number | null | undefined): string => heightBand(ft)?.color ?? 'var(--fg-dim)';
 
 /** A track as unbroken stretches, newest first, coloured by height and ageing to nothing over `fadeMs`. Without a fade it is a
  * past flight, as strong and as wide at both ends. */

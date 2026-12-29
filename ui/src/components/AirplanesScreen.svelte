@@ -16,7 +16,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailRunsKept, type Trails } from '../lib/adsb';
+  import { HEIGHT_BANDS, heightBand, type HeightBand, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailRunsKept, type Trails } from '../lib/adsb';
   import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, usualLeg, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -64,6 +64,8 @@
   let pickId = $state<string | null>(null);
   /** the plane pointed at, on the map or in the list: both light it */
   let hoverId = $state<string | null>(null);
+  /** the height pointed at in the key: its planes stand out on the map and in the list */
+  let hoverBand = $state.raw<HeightBand | null>(null);
   let list_el = $state<HTMLElement | undefined>();
   let pickedMessage = $state<number | null>(null);
   /** The open plane's message list and its facts, folded under the card's foot line. */
@@ -120,6 +122,8 @@
     return () => clearInterval(t);
   });
   let picked = $derived(rows.find((r) => r.a.icao === pickId) ?? null);
+
+  let lit = $derived(hoverBand ? new Set(list.filter((a) => heightBand(a.alt_ft) === hoverBand).map((a) => a.icao)) : null);
 
   function hoverOnMap(icao: string | null) {
     hoverId = icao;
@@ -418,14 +422,14 @@
     <div class="map" class:paused={!!listening}>
       <div class="mapbody">
       {#if frame}
-        <AircraftMap bind:this={map_el} planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} {ship} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
+        <AircraftMap bind:this={map_el} planes={mapPlanes} centre={frame.centre} fit={frame.view} site={here} {ship} tracks={mapTracks} {selected} onpick={pickPlane} {hoverId} onhover={hoverOnMap} {lit} onclear={() => { if (pickId) pickPlane(pickId); }} airports={mapAirports} onairport={mapAirport} pins={mapPins} {palette} />
       {:else}
         <p class="empty">Waiting for the first plane. Planes appear here once the radio hears one.</p>
       {/if}
       <div class="key">
         {#if frame}
           <span class="heights"><span class="lead">Trail: height, ft</span>
-            {#each HEIGHT_BANDS as b (b.label)}<span class="sw"><i style="background:{b.color}"></i>{b.label}</span>{/each}
+            {#each HEIGHT_BANDS as b (b.label)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="sw" class:on={b === hoverBand} onpointerenter={() => (hoverBand = b)} onpointerleave={() => (hoverBand = null)}><i style:--c={b.color}></i>{b.label}</span>{/each}
           </span>
         {/if}
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
@@ -466,7 +470,7 @@
           {#each pickedFirst(rows, pickId) as r (r.a.icao)}
               {@const open = r.a.icao === pickId}
               {@const climb = climbOf(r.a)}
-              <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickInList(r.a.icao)}>
+              <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId || lit?.has(r.a.icao)} class:faint={lit && !lit.has(r.a.icao)} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickInList(r.a.icao)}>
                 <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
                 {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}
@@ -896,17 +900,29 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 12px;
   }
+  /* they touch, so nothing flickers on the way from one height to the next */
   .heights .sw {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    padding: 4px 6px;
+    border-radius: var(--r-sm);
+    cursor: default;
+  }
+  .heights .sw.on {
+    background: var(--raise);
+    color: var(--fg-bright);
   }
   .heights i {
     width: 14px;
     height: 4px;
     border-radius: var(--r-sm);
+    /* as the smoke is mixed on the map */
+    background: color-mix(in srgb, var(--c) var(--map-smoke), var(--map-foam));
+  }
+  .heights .lead {
+    margin-right: 6px;
   }
   .key {
     position: absolute;
@@ -993,6 +1009,10 @@
   /* pointed at, here or on the map */
   .row.drawn.hl {
     background: color-mix(in srgb, var(--fg) 8%, var(--raise));
+  }
+  /* not at the height pointed at in the key */
+  .row.drawn.faint {
+    opacity: 0.35;
   }
   /* a picked plane or airport and its card under it are one box */
   .row.drawn.picked,
