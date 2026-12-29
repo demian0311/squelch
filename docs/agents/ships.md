@@ -81,7 +81,9 @@
 ## Age of a position (2026-12-25)
 - Owner, 2026-12-25: show when the last position came and how sure the place on the map is. `placeAge` in `lib/ships.ts`.
 - A ship stays drawn at the last position it sent, never moved on by guess. Its age is always in its row, in the "You may be on" box and in its card.
-- Old means silent longer than `ownSilenceMs`: the hull fades, the map label gets the age, and the row turns orange and adds "within n mi (n km)".
+- Old means silent longer than `ownSilenceMs`: the map label gets the age, and the row turns orange and adds "within n mi (n km)".
+- The hull fades when `unsure`: at once when old for a moving ship, after `MEASURE_MS` for one that stood still. Owner, 2026-12-29: their moored ship faded after one missed report, "that seems weird" (moored ship fade, #150).
+- Seen 2026-12-29 in the simulator through `squelch serve` in headless Chromium, page clock moved on: at 5 min the moored ship was solid and the 7 moving ones faded; at 21 min all were faded. Not seen on the real dongle.
 - "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
 - A solid circle of that size is drawn round your own ship and the picked one only, once larger than the hull. No fill: it tinted the whole sea close in.
 - The rings are gone while your ship's position is old and it was moving (owner, 2026-12-25): they would measure from the wrong place. A moored ship keeps them.

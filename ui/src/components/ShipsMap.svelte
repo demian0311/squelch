@@ -250,8 +250,8 @@
     return out;
   });
 
-  // ---- how sure a place is: a ship not heard for a while is faded and its label says how long ago it was there ----
-  const isOld = (s: Ship) => placeAge(s, nowMs)?.old ?? false;
+  // ---- how sure a place is: a label says how long ago an old position was; the hull fades once the ship may have left it ----
+  const isUnsure = (s: Ship) => placeAge(s, nowMs)?.unsure ?? false;
   function labelText(s: Ship) {
     const a = placeAge(s, nowMs);
     if (a?.old) return `${shipName(s)} · ${a.ago}`;
@@ -329,7 +329,7 @@
       const a = (dir * Math.PI) / 180;
       const back = (k.long / 2) * grow * kmPerPx;
       const stern = { x: d.x - Math.sin(a) * back, y: d.y + Math.cos(a) * back };
-      const going = isUnderWay(s) && !isOld(s) ? { dir: (s.course ?? facing(s)) - up, speed: s.speed! } : null;
+      const going = isUnderWay(s) && !isUnsure(s) ? { dir: (s.course ?? facing(s)) - up, speed: s.speed! } : null;
       return { d, stern, wake: wakeOf(s.mmsi, wakes[s.mmsi], { ship: { x: d.x, y: d.y }, stern, going, size: { long: k.long * grow, wide: k.wide * grow } }, spot, nowMs, kmPerPx, `${lat},${lon},${up}`) };
     }),
   );
@@ -414,7 +414,7 @@
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
   <g class="shadows" style:--light={skylight?.strength}>
     {#each shadows as { d, grow, path } (d.s.mmsi)}
-      <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:old={isOld(d.s)} class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId} />
+      <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:unsure={isUnsure(d.s)} class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId} />
     {/each}
   </g>
   {#each drawn as d (d.s.mmsi)}
@@ -427,7 +427,7 @@
     {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked && s.mmsi !== hoverId} onpointerenter={() => onHover?.(s.mmsi)} onpointerleave={() => onHover?.(null)} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
-      <g class:old={isOld(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
+      <g class:unsure={isUnsure(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
         {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
           {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
           {:else if i === 0}<path d={p.d} class="hull" />
@@ -578,7 +578,7 @@
   .own .hull {
     fill: var(--yellow);
   }
-  .old {
+  .unsure {
     opacity: 0.55;
   }
   /* it is somewhere in here; no fill, which would tint the whole sea close in. The rings are dashed, this is not */

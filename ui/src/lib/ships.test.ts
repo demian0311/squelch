@@ -542,6 +542,15 @@ describe('placeAge', () => {
     expect(placeAge({ ...at, speed: 0, status: 5 }, at.pos_ms + 3 * 60_000)!.old).toBe(false);
     expect(placeAge(at, at.pos_ms + 3 * 60_000)!.old).toBe(true);
   });
+  it('is unsure of a ship that stood still only after MEASURE_MS, of a moving one as soon as it is old', () => {
+    const unsure = (o: Partial<Ship>, ms: number) => placeAge({ ...at, ...o }, at.pos_ms + ms)!.unsure;
+    expect(unsure({ speed: 0, status: 5 }, 5 * 60_000)).toBe(false);
+    expect(unsure({ speed: null, status: 5 }, 5 * 60_000)).toBe(false);
+    expect(unsure({ speed: 0, status: 5 }, MEASURE_MS + 1)).toBe(true);
+    expect(unsure({}, 60_000)).toBe(false);
+    expect(unsure({}, 5 * 60_000)).toBe(true);
+    expect(unsure({ speed: null, status: null }, 5 * 60_000)).toBe(true);
+  });
   it('is nothing without a position, and never in the future', () => {
     expect(placeAge({ ...at, lat: null }, at.pos_ms)).toBeNull();
     expect(placeAge(at, at.pos_ms - 5000)!.ago).toBe('0 s ago');

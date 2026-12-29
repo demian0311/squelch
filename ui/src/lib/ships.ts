@@ -158,6 +158,8 @@ export interface PlaceAge {
   ago: string;
   /** silent for longer than a ship like it leaves between two reports */
   old: boolean;
+  /** old, and it may well have left: drawn faded. One that stood still keeps its place for `MEASURE_MS` */
+  unsure: boolean;
   /** how far it can be from there now at the speed it last gave, km; 0 for one that stood still or gave none */
   driftKm: number;
 }
@@ -165,7 +167,9 @@ export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'sta
   if (s.lat === null || s.lon === null) return null;
   const ms = Math.max(0, nowMs - s.pos_ms);
   const kn = s.speed !== null && s.speed >= MIN_MOVING_KN ? s.speed : 0;
-  return { ago: `${shortAgo(ms / 1000)} ago`, old: ms > ownSilenceMs(s), driftKm: (kn * KM_PER_NM * ms) / 3600_000 };
+  const still = s.speed !== null ? s.speed < MIN_MOVING_KN : s.status === 1 || s.status === 5;
+  const old = ms > ownSilenceMs(s);
+  return { ago: `${shortAgo(ms / 1000)} ago`, old, unsure: still ? ms > MEASURE_MS : old, driftKm: (kn * KM_PER_NM * ms) / 3600_000 };
 }
 /** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi (2.4 km)". */
 export function placeAgeWord(a: PlaceAge): string {
