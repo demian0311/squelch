@@ -159,15 +159,16 @@
 - World coastline: world-atlas `land-10m`, cut flat in `coastPath`. d3-geo's `clipExtent` read it inside out and filled the sea; the 50 m file had no harbours and put ships on land.
 - `frameShips` frames the group round the middle ship, so one far ship does not press a harbour into one spot; it moves in steps. Picking a ship out of view brings it into view.
 - No line ahead of a ship: owner, 2026-12-29, "not sure what it's buying us". The hull shows where it points, the wake where it came from; speed, course and heading are on the card. `ahead` stays for `shipPlace`.
-- Wakes (issue "Maps: smoke behind planes, wakes behind ships" (#147)): owner picked foam only, no V, option 2 of four, 2026-12-29: https://claude.ai/artifact/51rBpAwqCaJNtMKwbCk8AZ. Pale water along the path for `WAKE_MS`, white water behind a moving ship.
+- Wakes (issue "Maps: smoke behind planes, wakes behind ships" (#147)): flat round bubbles behind a moving ship, in the style of the ship drawings, and nothing else (owner, 2026-12-29). No V, no pale path, no curls at the bow.
 - Owner, 2026-12-29, of the first V (straight lines) and foam (a slab with a cut end) close in: "looks lame", "there should be a fade", "more like a boat wake". It had been judged only far out: look at a wake close in too.
 - The second try, a fan with curved waves, flecks and curls at the bow, "kind of sucks" (owner, same day): it read as a comet with fins, and its long strip had seams.
-- `lib/foam.ts`: noise makes one pattern of torn foam, `outlines` turns it into shapes at four `LEVELS`, `whiteWater` lays them along the path. Shapes, not a picture: they bend with a turn and stay sharp. `DETAIL` gives a small ship a coarser grid. Longer with speed, up to `FAST_KN`.
-- One gradient round the stern fades it for all ships: each is drawn one unit long and scaled. `paleWater` is bands that all start at the stern and add up: bands laid end to end showed hairlines. It fades to its last place as well as with age, and is fainter behind a ship drawn large.
-- `whitePath`: behind a ship just heard the first stretch is a guess from course and speed, `GUESS_MS` of sailing or half the length of the white water, so far out it does not look moored.
+- The third try, torn foam made from noise, was "an oddly realistic attempt at bubbles", and its pale path along the last 30 minutes "the long gray area" (owner, same day). Do not bring either back.
+- `lib/foam.ts` `bubbles`: large and close together at the stern, then smaller and fewer, over paler rims (`RIM`). The same scatter at every look, laid along the path the ship sailed. They reach farther with speed, up to `FAST_KN`.
+- One gradient round the stern fades them for all ships: each is drawn one unit long and scaled.
+- `backPath`: behind a ship just heard the first stretch is a guess from course and speed, `GUESS_MS` of sailing or half the length of the bubbles, so far out it does not look moored.
 - `lib/wake.ts` keeps the places: from the ship log once (`ship_tracks`, `shiplog::tracks`), then from each status. Under `MIN_MOVING_KN` nothing is added, so a moored ship has none. A stretch over `GAP_KM` not heard is left open: a straight line could cross land.
-- Both start at the stern: an old position's hull is see-through and would show them.
-- Seen 2026-12-29 through `squelch serve` in headless Chromium, the simulator's ships with and without a made-up past, light and dark, far out and with a hull 200 px long: a zoom frame 17 ms median, 41 ms worst. The pattern takes about 10 ms once, then 1 ms a ship close in (node). Not seen with live ships, in WebKit or turned.
+- They start at the stern: an old position's hull is see-through and would show them.
+- Seen 2026-12-29 through `squelch serve` in headless Chromium, the simulator's ships with and without a made-up past, light and dark, far out and with a hull 200 px long. Zoom frames 17 ms median, 53 ms worst. Not seen with live ships, in WebKit or turned.
 - Seen 2026-12-22 through `squelch serve` in headless Chromium: the owner's real log from Port Canaveral replayed with the network blocked, 10 ships, each in the water, cruise ship along its berth; simulator with the network, tiles round Cozumel.
 
 ## Names on the map (2026-12-24, issue "Ships map: name the seas, nations and islands" (#110))

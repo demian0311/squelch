@@ -1,5 +1,5 @@
-// What a craft leaves behind it: smoke behind a plane, and the path a ship's foam (`foam.ts`) lies on. Flat bands, wider and
-// fainter with age. No blur and nothing that moves (page cost). Issue "Maps: smoke behind planes, wakes behind ships" (#147),
+// The smoke behind a plane. Flat bands along the path it took, wider and fainter with age. No blur and nothing
+// that moves (page cost). Issue "Maps: smoke behind planes, wakes behind ships" (#147),
 // mockup https://claude.ai/artifact/MeLJ3gwXJi7Q9VcbzGQL4V, option 1.
 
 /** One place on the path, map km; `age` 0 at the craft to 1 where the plume is gone. */
@@ -136,16 +136,13 @@ function spare(run: Run, kmPerPx: number): Run {
   return run.filter((_, i) => keep[i]);
 }
 
-/** A path as it is drawn: near places made one, corners made curves, what is straight left out. */
-export const calm = (run: Run, kmPerPx: number): Run => spare(cut(bend(thin(run, kmPerPx), kmPerPx)), kmPerPx);
-
 /** Strength in a step of the fade, 1 at the craft. */
 export const strength = (step: number) => (1 - step / FADE_STEPS) ** 1.25;
 
 /** The shapes of a plume, those that lie lowest first. */
 export function plume(run: Run, kmPerPx: number, strands: Strand[]): Shape[] {
   if (run.length < 2) return [];
-  const path = calm(run, kmPerPx);
+  const path = spare(cut(bend(thin(run, kmPerPx), kmPerPx)), kmPerPx);
   const side = path.map((_, i) => way(path, i));
   // digits enough for a tenth of a px
   const digits = Math.max(0, Math.ceil(1 - Math.log10(kmPerPx)));

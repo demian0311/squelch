@@ -20,7 +20,6 @@
   import { frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
-  import { bowFoam } from '../lib/foam';
   import { isUnderWay, wakeOf, type Wakes } from '../lib/wake';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
@@ -316,7 +315,7 @@
   });
   const facing = (s: Ship) => s.heading ?? s.course ?? 0;
 
-  // ---- foam along each ship's path, and white water behind one that is moving ----
+  // ---- bubbles behind a ship that is moving ----
   let wakesDrawn = $derived(
     drawn.map((d) => {
       const { s } = d;
@@ -327,8 +326,7 @@
       const back = (k.long / 2) * grow * kmPerPx;
       const stern = { x: d.x - Math.sin(a) * back, y: d.y + Math.cos(a) * back };
       const going = isUnderWay(s) && !isOld(s) ? { dir: (s.course ?? facing(s)) - up, speed: s.speed! } : null;
-      const wake = wakeOf(s.mmsi, wakes[s.mmsi], { ship: { x: d.x, y: d.y }, stern, going, size: { long: k.long * grow, wide: k.wide * grow } }, spot, nowMs, kmPerPx, `${lat},${lon},${up}`);
-      return { d, dir, k, grow: grow * kmPerPx, stern, ...wake, bow: going ? Math.min(0.45, 0.1 + going.speed / 50) : 0 };
+      return { d, stern, wake: wakeOf(s.mmsi, wakes[s.mmsi], { ship: { x: d.x, y: d.y }, stern, going, size: { long: k.long * grow, wide: k.wide * grow } }, spot, nowMs, kmPerPx, `${lat},${lon},${up}`) };
     }),
   );
 </script>
@@ -395,26 +393,18 @@
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
   <defs>
-    <!-- one unit is as long as the white water: every ship's is drawn to it and scaled -->
-    <radialGradient id="white-water" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1">
-      <stop offset="0" class="foam" /><stop offset="0.5" class="foam" stop-opacity="0.62" /><stop offset="1" class="foam" stop-opacity="0" />
+    <!-- one unit is as far as the bubbles reach: every ship's are drawn to it and scaled -->
+    <radialGradient id="bubbles" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1">
+      <stop offset="0.35" class="foam" /><stop offset="1" class="foam" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <g class="wakes">
-    {#each wakesDrawn as { d, dir, k, grow, stern, pale, white, bow } (d.s.mmsi)}
-      <g class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId}>
-        {#each pale as f, i (i)}<path d={f.d} fill-opacity={f.opacity} />{/each}
-        {#if white}
-          <g transform="translate({stern.x} {stern.y}) scale({white.long})" fill="url(#white-water)" fill-opacity="0.42">
-            {#each white.paths as w, i (i)}<path d={w} />{/each}
-          </g>
-        {/if}
-        {#if bow}
-          <g transform="translate({d.x} {d.y}) rotate({dir}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})" fill-opacity={bow}>
-            {#each bowFoam() as w, i (i)}<path d={w} />{/each}
-          </g>
-        {/if}
-      </g>
+  <g class="wakes" fill="url(#bubbles)">
+    {#each wakesDrawn as { d, stern, wake } (d.s.mmsi)}
+      {#if wake}
+        <g transform="translate({stern.x} {stern.y}) scale({wake.long})" class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId}>
+          <path d={wake.under} fill-opacity="0.3" /><path d={wake.over} fill-opacity="0.95" />
+        </g>
+      {/if}
     {/each}
   </g>
   <!-- under every ship; solid shapes made faint as one layer, so two that overlap are no darker -->
@@ -559,7 +549,6 @@
     stop-color: var(--map-foam);
   }
   .wakes {
-    fill: var(--map-foam);
     pointer-events: none;
   }
   .shadows {
