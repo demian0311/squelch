@@ -218,7 +218,7 @@ export const HEIGHT_BANDS = [
   { under: 10000, label: '10,000', color: 'var(--height-3)' },
   { under: 20000, label: '20,000', color: 'var(--height-4)' },
   { under: 30000, label: '30,000', color: 'var(--height-5)' },
-  { under: 40000, label: '40,000', color: 'var(--height-6)' },
+  { under: 35000, label: '35,000', color: 'var(--height-6)' },
   { under: Infinity, label: 'higher', color: 'var(--height-7)' },
 ];
 export type HeightBand = (typeof HEIGHT_BANDS)[number];

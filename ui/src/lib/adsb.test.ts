@@ -176,13 +176,13 @@ describe('trailRuns', () => {
   const at = (minsAgo: number, a?: number, la = 26 + minsAgo / 100) => ({ t: now - minsAgo * 60_000, la, lo: -80, ...(a !== undefined ? { a } : {}) });
 
   it('puts a height in one band, the edge in the upper one', () => {
-    expect([-50, 1999, 2000, 5000, 10000, 20000, 30000, 40000].map((ft) => HEIGHT_BANDS.indexOf(heightBand(ft)!))).toEqual([0, 0, 1, 2, 3, 4, 5, 6]);
+    expect([-50, 1999, 2000, 5000, 10000, 20000, 30000, 34999, 35000].map((ft) => HEIGHT_BANDS.indexOf(heightBand(ft)!))).toEqual([0, 0, 1, 2, 3, 4, 5, 5, 6]);
     expect(heightBand(null)).toBeNull();
   });
 
   it('colours each stretch by its height', () => {
     expect(heightColor(1000)).toBe('var(--height-1)');
-    expect(heightColor(35000)).toBe('var(--height-6)');
+    expect(heightColor(35000)).toBe('var(--height-7)');
     expect(heightColor(null)).toBe('var(--fg-dim)');
     const p = trailRuns([at(1, 1000), at(0.8, 1500), at(0.5, 5000)], centre, now);
     expect(p[0].map((x) => x.color)).toEqual(['var(--height-3)', 'var(--height-1)', 'var(--height-1)']);
