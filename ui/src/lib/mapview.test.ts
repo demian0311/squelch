@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BROUGHT_SHARE, clampView, ringKm, viewHolding, viewOf, zoomView } from './mapview';
+import { BROUGHT_SHARE, clampView, lineInView, viewHolding, viewOf, zoomView } from './mapview';
 
 const lim = { nearestKm: 1.5, widestKm: 400 };
 
@@ -45,8 +45,13 @@ describe('map view', () => {
     const far = viewHolding({ x: 0, y: 0, halfKm: 100 }, { x: 200, y: 0 }, 1, lim, 0.4);
     expect((200 - far.x) / far.halfKm).toBeLessThan(0.2);
   });
-  it('picks the widest ring that fits', () => {
-    expect([50, 100, 400, 1.5, 36].map((h) => ringKm(h))).toEqual([50, 100, 400, 1, 25]);
-    expect(ringKm(75, 0.9)).toBe(50);
+  it('cuts a line to what the view shows', () => {
+    const v = { x: 0, y: 0, halfKm: 10 };
+    expect(lineInView({ x: -5, y: 0 }, { x: 5, y: 5 }, v, 2)).toEqual([{ x: -5, y: 0 }, { x: 5, y: 5 }]);
+    // twice as wide as tall: 20 to the side, 10 down
+    expect(lineInView({ x: 0, y: 0 }, { x: 40, y: 0 }, v, 2)).toEqual([{ x: 0, y: 0 }, { x: 20, y: 0 }]);
+    expect(lineInView({ x: 0, y: -40 }, { x: 0, y: 40 }, v, 2)).toEqual([{ x: 0, y: -10 }, { x: 0, y: 10 }]);
+    expect(lineInView({ x: 30, y: 0 }, { x: 30, y: 5 }, v, 2)).toBeNull();
+    expect(lineInView({ x: 15, y: -30 }, { x: 60, y: 0 }, v, 2)).toBeNull();
   });
 });

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Aircraft with a position, the planes in the middle: state lines, highways, distance rings round the listener and
-  // an arrow per aircraft along its track. The map frames its planes by itself;
+  // Aircraft with a position, the planes in the middle: state lines, highways, an arrow per
+  // aircraft along its track, and a line from the listener to the plane pointed at. The map frames its planes by itself;
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
   import { untrack } from 'svelte';
   import { MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
-  import { mapGestures, clampView, ringKm, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { mapGestures, clampView, lineInView, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
   import MapHere from './MapHere.svelte';
@@ -15,6 +15,7 @@
   import { cornerBox, type Taken } from '../lib/places';
   import { Shore } from '../lib/shore.svelte';
   import { placeLabels } from '../lib/airplanes';
+  import { kmBetween } from '../lib/repeaters';
   import { aboveOf, isJet, LONG_PX, outlineOf } from '../lib/planeart';
   import { plumeScale, smoke, type Plume, type Run } from '../lib/plume';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullSize } from '../lib/shipart';
@@ -30,7 +31,7 @@
     centre: Site;
     /** holds every plane: the view while the user has not zoomed */
     fit: MapView;
-    /** the listener, for the dot and the distance rings; null when not known or far from every plane */
+    /** the listener, for the dot and the line to a plane; null when not known or far from every plane */
     site: Site | null;
     /** your ship as Marine last heard it, in place of the dot; no other ship is drawn */
     ship?: Aboard | null;
@@ -98,11 +99,6 @@
   const pick = (go: () => void) => {
     if (!g.dragged()) go();
   };
-  // the rings: the widest step that fits, and half of it
-  let rings = $derived.by(() => {
-    const d = ringKm(halfKm);
-    return [d / 2, d];
-  });
 
   // ---- smoke behind each plane, made again only when its track, its size or the zoom step at rest changes ----
   const HOVER_SCALE = 1.3;
@@ -152,17 +148,16 @@
     if (!lines) loadLines().then((l) => (lines = l));
   });
   // lines a little past the square, since `meet` leaves the wider side of the panel showing
-  // the picked plane's name first, then the nearest: what has no room goes without. Symbols, the ring distances and
+  // the picked plane's name first, then the nearest: what has no room goes without. Symbols and
   // the attribution are in the way; with `meet` the visible top right corner is half the box out from the middle
   let inWay = $derived.by((): { id: string; x: number; y: number; text: string; r?: number; fixed?: boolean }[] => {
     const order = [...planes].sort((a, b) => Number(b.icao === selected) - Number(a.icao === selected) || Math.hypot(a.x - view.x, a.y - view.y) - Math.hypot(b.x - view.x, b.y - view.y));
     const spots = airports.map((a) => ({ id: `@${a.id}`, x: a.x, y: a.y, text: a.label, r: airportR(a) + 1 }));
-    const ringLabels = you ? rings.map((d) => ({ id: `#${d}`, x: you.x + d * 0.71 + 2 * kmPerPx, y: you.y - d * 0.71 - (2 + LABEL_PX) * kmPerPx, text: `${d} km`, fixed: true })) : [];
     const corner = box ? [{ id: '#attrib', x: view.x + halfW - (6 + attrib.length * 5.4) * kmPerPx, y: view.y - halfKm + 4 * kmPerPx, text: attrib, fixed: true }] : [];
     const names = order.map((p) => ({ id: p.icao, x: p.x, y: p.y, text: p.name, r: reachPx(p) }));
     const own = hull ? [{ id: SHIP_ID, x: hull.x, y: hull.y, text: hull.label, r: hull.reachPx }] : [];
     const picked = selected ? 1 : 0;
-    return [...ringLabels, ...corner, ...spots, ...names.slice(0, picked), ...own, ...names.slice(picked)];
+    return [...corner, ...spots, ...names.slice(0, picked), ...own, ...names.slice(picked)];
   });
   let labels = $derived(placeLabels(inWay, kmPerPx, CHAR_PX, LINE_PX));
   // seas, nations and islands get the room that planes, airports and their names leave
@@ -192,6 +187,25 @@
     if (!site) return null;
     const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
     return { x, y };
+  });
+  // ---- how far off the plane pointed at is, else the picked one: a line from you, its distance halfway along what shows ----
+  const FAR_H_PX = LABEL_PX + 7;
+  const FAR_PAD_PX = 7;
+  let reach = $derived.by(() => {
+    const p = hovered ?? (selected ? planes.find((q) => q.icao === selected) : null);
+    if (!p || !you || !site) return null;
+    const seen = lineInView(you, p, view, aspect);
+    if (!seen) return null;
+    const [plon, plat] = fromKm({ lat, lon }, p.x, p.y);
+    // as its row says it
+    const text = `${Math.round(kmBetween(site, { lat: plat, lon: plon }))} km`;
+    const wide = text.length * CHAR_PX + 2 * FAR_PAD_PX;
+    const [a, b] = seen;
+    let [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    // no room between the two: under both
+    const ends = reachPx(p) + (hull?.reachPx ?? SITE_PX);
+    if (Math.hypot(b.x - a.x, b.y - a.y) < (wide + ends) * kmPerPx) y = Math.max(a.y, b.y) + (Math.max(reachPx(p), hull?.reachPx ?? SITE_PX) + FAR_H_PX) * kmPerPx;
+    return { from: you, to: p, x, y, text, wide };
   });
   const SHIP_ID = '#ship';
   let hull = $derived.by(() => {
@@ -304,10 +318,6 @@
   {/if}
   {#if box?.height}<PlaceNames {lat} {lon} {view} {kmPerPx} {taken} {shore} />{/if}
   {#if you}
-    {#each rings as d (d)}
-      <circle cx={you.x} cy={you.y} r={d} class="distance" />
-      <text x={you.x + d * 0.71 + 2 * kmPerPx} y={you.y - d * 0.71 - 2 * kmPerPx} font-size={LABEL_PX * 0.9 * kmPerPx} class="distlabel">{d} km</text>
-    {/each}
     {#if !hull?.trusted}<circle cx={you.x} cy={you.y} r={SITE_PX * kmPerPx} class="site" />{/if}
   {/if}
   <!-- under the smoke of every plane, so no trail darkens another -->
@@ -358,6 +368,10 @@
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
   {/each}
+  {#if reach}
+    <path d="M{reach.from.x} {reach.from.y}L{reach.to.x} {reach.to.y}" class="reach under" />
+    <path d="M{reach.from.x} {reach.from.y}L{reach.to.x} {reach.to.y}" class="reach" />
+  {/if}
   {#if hull}
     {@const l = labels.get(SHIP_ID)}
     <g class="ship">
@@ -396,6 +410,12 @@
   <!-- drawn again over every plane, with its line; the pointer goes through to the plane itself -->
   {#if hovered && hovered.icao !== selected}
     <g transform="translate({hovered.x} {hovered.y})" class="pointed" class:alarm={hovered.alarm}>{@render craft(hovered, true)}</g>
+  {/if}
+  {#if reach}
+    <g transform="translate({reach.x} {reach.y}) scale({kmPerPx})" class="far">
+      <rect x={-reach.wide / 2} y={-FAR_H_PX / 2} width={reach.wide} height={FAR_H_PX} rx={FAR_H_PX / 2} />
+      <text y={LABEL_PX * 0.36} font-size={LABEL_PX} text-anchor="middle">{reach.text}</text>
+    </g>
   {/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
@@ -484,21 +504,27 @@
     stroke-width: 1.2;
     stroke-dasharray: 5 4;
   }
-  .distance {
+  .reach {
     fill: none;
     stroke: var(--fg-bright);
-    stroke-opacity: 0.45;
-    stroke-width: 1;
-    stroke-dasharray: 3 4;
+    stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
-  .distlabel {
-    fill: var(--fg);
-    paint-order: stroke;
+  .reach.under {
     stroke: var(--well);
-    stroke-width: 3;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
+    stroke-width: 4;
+    stroke-opacity: 0.6;
+  }
+  .far {
+    pointer-events: none;
+  }
+  .far rect {
+    fill: var(--well);
+  }
+  .far text {
+    fill: var(--fg-bright);
+    font-weight: 700;
   }
   .site {
     fill: var(--yellow);

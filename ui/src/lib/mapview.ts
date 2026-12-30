@@ -59,11 +59,19 @@ export function viewHolding(v: MapView, at: { x: number; y: number }, aspect: nu
   return { ...w, x: w.x + off * halfKm };
 }
 
-/** Distance rings to choose from, km. */
-export const RING_STEPS_KM = [1, 2, 5, 10, 20, 25, 50, 100, 200, 400];
-/** The widest ring that fits the view: `share` of its half-height at most. */
-export function ringKm(halfKm: number, share = 1, steps = RING_STEPS_KM): number {
-  return steps.filter((d) => d <= halfKm * share).at(-1) ?? steps[0];
+/** The part of the line from `a` to `b` that the view shows, as its two ends; null when it shows none. */
+export function lineInView(a: { x: number; y: number }, b: { x: number; y: number }, v: MapView, aspect: number): [{ x: number; y: number }, { x: number; y: number }] | null {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const halfW = v.halfKm * aspect;
+  let [from, to] = [0, 1];
+  // each side of the view cuts the line: [how fast it nears the side, how far the side is]
+  for (const [p, q] of [[-dx, a.x - v.x + halfW], [dx, v.x + halfW - a.x], [-dy, a.y - v.y + v.halfKm], [dy, v.y + v.halfKm - a.y]]) {
+    if (p === 0) {
+      if (q < 0) return null;
+    } else if (p < 0) from = Math.max(from, q / p);
+    else to = Math.min(to, q / p);
+  }
+  return from > to ? null : [{ x: a.x + dx * from, y: a.y + dy * from }, { x: a.x + dx * to, y: a.y + dy * to }];
 }
 
 /** A wheel notch zooms this much; a line-mode wheel reports lines, not pixels. */
