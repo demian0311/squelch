@@ -46,7 +46,9 @@
   - Every plane row carries one glyph line (height, climb green / descent orange, speed, a heading arrow that turns + `compassLetters`, message count) and a chevron (down when open, click again closes).
   - Climb and descent (#134, option 1 of https://claude.ai/artifact/8vKwMrSLxycDpYKgBPAcLN): `climbOf` in `adsb.ts`, level under `LEVEL_FPM`, null on the ground or with no rate sent.
     - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and the icon before the height is climb, descend or level. No rate: no tilt, no icon.
-    - Map: the climb or descend arrow follows the name; `placeLabels` keeps room for it (`WAY_ROOM`). Nothing for level.
+    - Map: the drawing is tipped nose up or nose down in perspective (`tip` in `planeart.ts`, `TIP`, `EYE`), its shadow too. Owner, 2026-12-29: the arrows after names, there from 2026-12-26, cluttered the map; picked option 1 of https://claude.ai/artifact/DF5MPpsL9Dq9K5remsESec.
+    - Map: clear on airliners, faint on small planes. Light on the high end was tried in the mockup and washed out airline colours. The Aircraft panel's plain arrow is not tipped.
+    - Map: seen 2026-12-29 as the map component alone in headless Chromium, seven kinds with made-up planes, light and dark. Not seen with live planes, nor its shadows.
     - Seen 2026-12-26 through `squelch serve` with the simulator in headless Chromium, five made-up planes, light and dark, a row opened. Seen 2026-12-27 in the app window on macOS with 13 live planes on the real dongle: climbs, descents and level.
   - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a line round its shape, a wider trail, no fade behind a picked plane, a filled row.
     - The line is `.rim` under the dark edge: bright when pointed at, yellow when picked, the same on Ships. Owner's pick 2026-12-29 over a circle, a glow, one flat colour and a lift (#152, mockup https://claude.ai/artifact/3KDBADY1T5noJweBYVEWbx).

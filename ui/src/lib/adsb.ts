@@ -92,7 +92,7 @@ export interface MapPlane {
   alt_ft?: number | null;
   /** on the ground: it has no shadow */
   ground?: boolean;
-  /** an arrow after the name says a climb or a descent */
+  /** the drawing is tipped nose up or nose down by it */
   climb?: Climb | null;
   /** its kind and airline; without it the map draws a plain arrow */
   look?: Look;

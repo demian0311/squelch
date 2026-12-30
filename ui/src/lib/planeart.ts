@@ -1,6 +1,8 @@
 // What each kind of plane looks like, in its airline's colours: from the side for the list, from above for the map.
 // Issue "Airplanes: draw each kind of plane, in its airline's colours" (#109), mockup https://claude.ai/artifact/SF5TiySzpQNnGKYe7Yrynz, option 1.
+import type { Climb } from './adsb';
 import { hasLivery, liveryOf, NOTHING, PLAIN, type Livery } from './liveries';
+import { outline } from './shadow';
 import type { Layer } from './shipart';
 
 const DARK = '#2a3542';
@@ -199,7 +201,7 @@ const tipToTip = (front: number, half: number, tip: number, deep: number, back: 
   `M0 ${n(front)}L${n(half)} ${n(tip)}V${n(tip + deep)}L0 ${n(back)}L${n(-half)} ${n(tip + deep)}V${n(tip)}Z`;
 
 // every shape here runs clockwise: in `outlineOf` two that overlap and run opposite ways would leave a hole (seen in the shadows, #125)
-export const aboveOf = kept((look: Look): Layer[] => {
+const flatOf = kept((look: Look): Layer[] => {
   const l = coloursOf(look);
   if (look.kind === 'heli')
     return [
@@ -231,8 +233,30 @@ export const aboveOf = kept((look: Look): Layer[] => {
     ...edge.map((fill, i) => ({ fill, d: box(-2.2, 24 + (i * 24) / edge.length, 4.4, 24 / edge.length) })),
   ];
 });
+/** How far a plane that climbs or descends is tipped on the map, degrees: a real climb, 3 to 8, would not show (#134). */
+const TIP = (42 * Math.PI) / 180;
+/** How far off it is looked at from, in the drawing's units: near, so the high end is clearly larger. */
+const EYE = 130;
+/** A drawing turned about its middle, the nose up toward the eye or down away from it. Its curves become short lines. */
+function tip(layers: Layer[], up: boolean): Layer[] {
+  const [sin, cos] = [Math.sin(TIP) * (up ? 1 : -1), Math.cos(TIP)];
+  const seen = ([x, y]: Point) => {
+    const near = EYE / (EYE + y * sin);
+    return `${n(x * near)} ${n(y * cos * near)}`;
+  };
+  return layers.map((l) => ({ ...l, d: l.d.split(/(?=M)/).map((piece) => `M${outline(piece).map(seen).join('L')}Z`).join('') }));
+}
+const upOf = kept((l: Look) => tip(flatOf(l), true));
+const downOf = kept((l: Look) => tip(flatOf(l), false));
+/** A plane from above, tipped by its climb. */
+export const aboveOf = (l: Look, climb?: Climb | null): Layer[] => (climb === 'climb' ? upOf : climb === 'descend' ? downOf : flatOf)(l);
+
+const whole = (layers: Layer[]) => layers.map((p) => p.d).join('');
+const flatOutline = kept((l: Look) => whole(flatOf(l)));
+const upOutline = kept((l: Look) => whole(upOf(l)));
+const downOutline = kept((l: Look) => whole(downOf(l)));
 /** The whole shape from above as one path, for the edge round it. */
-export const outlineOf = kept((l: Look) => aboveOf(l).map((p) => p.d).join(''));
+export const outlineOf = (l: Look, climb?: Climb | null): string => (climb === 'climb' ? upOutline : climb === 'descend' ? downOutline : flatOutline)(l);
 
 /** The guide's key to the planes: every kind from above and from the side, with its word. */
 export function planeMarks(): string {

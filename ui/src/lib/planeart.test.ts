@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aboveOf, kindOf, KINDS, lookOf, outlineOf, sideOf } from './planeart';
 import { DRAWN_CODES, hasLivery, liveryOf } from './liveries';
+import { outline } from './shadow';
 import logoColours from './logocolours.json';
 
 describe('kindOf', () => {
@@ -80,7 +81,15 @@ describe('aboveOf', () => {
       return pts.reduce((a, [px, py], i) => a + px * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * py, 0);
     });
   it('runs every shape the same way round, so none cuts a hole in the outline', () => {
-    for (const kind of KINDS) for (const airline of ['', ...DRAWN_CODES]) for (const a of turns(outlineOf({ kind, airline }))) expect(a, `${kind} ${airline}`).toBeGreaterThan(0);
+    for (const kind of KINDS) for (const airline of ['', ...DRAWN_CODES]) for (const climb of [null, 'climb', 'descend'] as const) for (const a of turns(outlineOf({ kind, airline }, climb))) expect(a, `${kind} ${airline} ${climb}`).toBeGreaterThan(0);
+  });
+  it('tips a climbing plane nose up and a descending one nose down, and leaves a level or unknown one flat', () => {
+    const look = { kind: 'narrow', airline: '' } as const;
+    const tailplane = (climb: 'climb' | 'descend' | 'level' | null) => Math.max(...outline(aboveOf(look, climb)[2].d).map(([x]) => x));
+    expect(tailplane('climb')).toBeLessThan(tailplane(null) * 0.9);
+    expect(tailplane('descend')).toBeGreaterThan(tailplane(null) * 1.1);
+    expect(aboveOf(look, 'level')).toBe(aboveOf(look));
+    expect(aboveOf(look, 'climb')).toBe(aboveOf(look, 'climb'));
   });
 });
 
