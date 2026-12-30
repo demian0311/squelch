@@ -221,10 +221,12 @@
     background: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent);
   }
+  /* flex, not grid: in macOS WebKit a grid's centred icon jumps left when a dot placed over it comes or goes */
   .icon {
     position: relative;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 auto;
     width: 32px;
     height: 32px;
@@ -325,8 +327,9 @@
   }
   .glyph {
     position: relative;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 32px;
     height: 26px;
   }

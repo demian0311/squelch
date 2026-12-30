@@ -6,6 +6,7 @@
   - Narrow, only the words go: no shape moves (owner, 2026-12-27, issue "Band list: shapes stay in place when narrowed" (#140), mockup https://claude.ai/artifact/MQCByaKS3jj477G7x22Uxq, option 1).
     - So heading, band and bottom row heights are fixed, icons sit 16 px from the left in both widths, and a coloured line fills the heading's place.
     - A folded group stays folded when narrow (thicker line, click opens it).
+    - Rail icons are centred with flex, not grid: in macOS WebKit, adding the absolute dot to a `place-items: center` grid moved the gear 7.5 px left, and it stayed there after the dot went. Measured 2026-12-29 in a WKWebView test page; flex moved 0 px.
     - Seen 2026-12-27 on the simulator's served page in headless Chromium, dark and light, 1168x758: every icon moved 0 px, also with a group folded, the list scrolled, and Settings open. Headings and bottom rows are 26 px so that all eleven bands just fit at that height; a taller row there hides the last one. Not seen: the macOS window, Omarchy, the "Needs a long wire" group when narrow.
   - Bands the antenna can't hear (`antennaMissing`) follow `unheard` in `settings.toml` (Settings → Band list, shown unless the antenna is `both`): `fold` (default) moves them into one closed group at the end, "Needs a long wire" / "Needs a whip", `show` dims them in place, `hide` drops them with a "N hidden for this antenna" line, and typing a frequency still tunes them;
   - the current band always stays in its group (`splitUnheard`).
