@@ -104,7 +104,7 @@
   - Paint is in `lib/liveries.ts` (#144, owner's choice 2026-12-27): the biggest airlines drawn by hand (`DRAWN`), any other from its logo's colours (`logocolours.json`), then `PLAIN`. Colours only, no logos.
     - Who is drawn: worldwide rank, not the owner's log. Mean of two shares on 2026-12-28: known flight numbers (vradarserver/standing-data, leans to Europe) and airliners in the air at 03:00 UTC (OpenSky, 6,266, leans to the Americas and Asia). Codes in one paint were added together (`SAME_PAINT`).
     - The top 47, plus FedEx and UPS (largest freighters, 57th and 71st) and Condor (64th, asked for). The top 50 made about 62% of flights by that measure.
-    - Set beside photos 2026-12-24 and 2026-12-27. No photo was found for IndiGo, and Air India Express's showed its old paint: those two are from memory. Frontier's photo had a one-off tail. Condor paints each plane in one of several colours; the drawing has one.
+    - Set beside photos 2026-12-24 and 2026-12-27. IndiGo and Air India Express, first drawn from memory and wrong, were redone 2026-12-29 from Commons photos (2025 to November 2026). Frontier's photo had a one-off tail. Condor paints each plane in one of several colours; the drawing has one.
     - `ui/scripts/logocolours.py` writes the JSON from Wikidata and Commons. It takes about 20 minutes, because Wikimedia refuses faster (429). A grey or black logo gives nothing.
     - Colours cannot be read from photos: the sky wins (tried 2026-12-27).
   - `HIRED`: SkyWest, Republic, Mesa and GoJet fly in other airlines' colours and the callsign does not say whose, so they are neutral.
