@@ -1677,7 +1677,7 @@
   );
   let now = $derived(looking ? { title: 'Looking around', sub: railBand?.name ?? '' } : headline(nowName, nowSub));
   // Only "Listening for…" and a count the screen's own list also shows: hidden rather than given a second row. A line that says what is wrong is not spare.
-  let nowSpare = $derived(!looking && !playTitle && (airWatching || metersScreen || (shipsScreen && !!status?.ships?.channels.length) || (aprsScreen && aprsListening)));
+  let nowSpare = $derived(!looking && !playTitle && (airWatching || metersScreen || shipsScreen || (aprsScreen && aprsListening)));
   // the sub-line's glyph says the state before the words do
   let nowGlyph = $derived(
     looking ? 'search' :

@@ -524,9 +524,9 @@ export const SHIPS_CENTRE_HZ = 161_800_000;
 /** A list that is the same object each time, so nothing redraws for "still none". */
 export const NO_SHIPS: Ship[] = [];
 
-/** The screen's sub-line. */
+/** The screen's sub-line; nothing while neither channel is received. */
 export function shipsSay(ships: Ship[], channels: number[]): string {
-  if (!channels.length) return 'Both AIS channels are outside the capture';
+  if (!channels.length) return '';
   const n = ships.filter((s) => !isStation(s.mmsi)).length;
   if (!n) return 'Listening for ships (AIS)';
   return `Listening for ships (AIS) · ${n} heard`;

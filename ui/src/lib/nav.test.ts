@@ -11,7 +11,8 @@ describe('headline', () => {
   });
   it('makes the state the headline when nothing is', () => {
     expect(headline(null, 'Hearing 2 repeaters at once · whoever talks first plays')).toEqual({ title: 'Hearing 2 repeaters at once', sub: 'Whoever talks first plays' });
-    expect(headline(undefined, 'Both AIS channels are outside the capture')).toEqual({ title: 'Both AIS channels are outside the capture', sub: '' });
+    expect(headline(undefined, 'Quiet right now')).toEqual({ title: 'Quiet right now', sub: '' });
+    expect(headline(undefined, '')).toEqual({ title: '', sub: '' });
   });
 });
 

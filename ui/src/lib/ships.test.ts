@@ -308,7 +308,7 @@ describe('words', () => {
 
 describe('shipsSay', () => {
   it('says what the screen is doing', () => {
-    expect(shipsSay([], [])).toBe('Both AIS channels are outside the capture');
+    expect(shipsSay([], [])).toBe('');
     expect(shipsSay([], [161_975_000])).toBe('Listening for ships (AIS)');
     expect(shipsSay([ship({ mmsi: 999_000_101 })], [161_975_000])).toBe('Listening for ships (AIS) · 1 heard');
     expect(shipsSay([ship({ mmsi: 999_000_101 }), ship({ mmsi: 999_000_102 })], [161_975_000])).toBe('Listening for ships (AIS) · 2 heard');
