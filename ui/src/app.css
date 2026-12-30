@@ -135,7 +135,7 @@ button {
   flex: 1 1 auto;
   justify-content: center;
 }
-/* four tabs in a narrow panel: closer together first, then without their pictures */
+/* four tabs in a narrow panel: closer together first, then without their pictures, then closer again */
 @container (max-width: 380px) {
   .views.wide button {
     gap: 5px;
@@ -146,6 +146,11 @@ button {
   .views.wide button:nth-last-child(n + 4) svg,
   .views.wide button:nth-last-child(n + 4) ~ button svg {
     display: none;
+  }
+}
+@container (max-width: 275px) {
+  .views.wide button {
+    padding: 0 3px;
   }
 }
 
