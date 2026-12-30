@@ -428,7 +428,7 @@
       {/if}
       <div class="key">
         {#if frame}
-          <span class="heights"><span class="lead">Trail: height, ft</span>
+          <span class="heights"><span class="lead">Trail: altitude, ft</span>
             {#each HEIGHT_BANDS as b (b.label)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="sw" class:on={b === hoverBand} onpointerenter={() => (hoverBand = b)} onpointerleave={() => (hoverBand = null)}><i style:--c={b.color}></i>{b.label}</span>{/each}
           </span>
         {/if}
