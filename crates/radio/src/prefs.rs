@@ -40,6 +40,7 @@ const SETTINGS_HEADER: &str = "# Squelch settings. Squelch rereads this file whe
 # antenna = \"vhf\"        # \"hf\" long wire, \"vhf\" whip, \"both\"
 # unheard = \"fold\"       # bands the antenna can't hear: \"show\" dimmed, \"fold\" at the end, \"hide\"
 # colours = \"light\"     # \"light\" or \"dark\"; without it Squelch follows the computer. An Omarchy theme always wins
+# units = \"nautical\"    # \"miles\", \"kilometres\" or \"nautical\"; without it miles
 # waterfall = \"cpu\"      # force the 2D renderer
 
 ";
@@ -139,6 +140,8 @@ pub struct Settings {
     pub unheard: Option<String>,
     /// `light` or `dark`, where there is no Omarchy theme. Missing means the computer's own choice.
     pub colours: Option<String>,
+    /// `miles`, `kilometres` or `nautical`: what every screen prints. Missing means miles.
+    pub units: Option<String>,
     pub waterfall: Option<String>,
 }
 
@@ -373,6 +376,7 @@ pub fn edit_settings(text: &str, s: &Settings) -> Result<String> {
     put(t, "antenna", s.antenna.as_deref().map(Value::from));
     put(t, "unheard", s.unheard.as_deref().map(Value::from));
     put(t, "colours", s.colours.as_deref().map(Value::from));
+    put(t, "units", s.units.as_deref().map(Value::from));
     put(t, "waterfall", s.waterfall.as_deref().map(Value::from));
     // the comment heading the file stays at the head whichever key is first
     let now_first = t.iter().next().map(|(k, _)| k.to_string());
@@ -514,6 +518,15 @@ days = [\"SUN\"]
         let s = Settings { colours: Some("light".into()), ..Default::default() };
         let text = edit_settings("", &s).unwrap();
         assert_eq!(text, "colours = \"light\"\n");
+        assert_eq!(parse_settings(&text).unwrap(), s);
+        assert_eq!(edit_settings(&text, &Settings::default()).unwrap(), "");
+    }
+
+    #[test]
+    fn the_units_are_saved_and_read_back() {
+        let s = Settings { units: Some("nautical".into()), ..Default::default() };
+        let text = edit_settings("", &s).unwrap();
+        assert_eq!(text, "units = \"nautical\"\n");
         assert_eq!(parse_settings(&text).unwrap(), s);
         assert_eq!(edit_settings(&text, &Settings::default()).unwrap(), "");
     }

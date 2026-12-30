@@ -2,6 +2,7 @@
   // The Repeaters screen: who is talking near you, FM or DMR, and one click to listen. No sentence says
   // what goes on: the ruler shows where the capture sits, the row's place says whether it is heard, the
   // glyph and the level bar say what it carries, and the open row holds the squelch mark and the facts.
+  import * as unit from '../lib/units.svelte';
   import NoRepeaters from './NoRepeaters.svelte';
   import MapSplit from './MapSplit.svelte';
   import MiniWaterfall from './MiniWaterfall.svelte';
@@ -103,7 +104,7 @@
           <div class="item {r.state}" class:held={r.held} class:far={!r.p.reach && r !== now} class:now={r === now} class:hl={r.p.id === hoverId} class:open role="listitem" onpointerenter={() => onHover?.(r.p.id)} onpointerleave={() => onHover?.(null)}>
             <button class="row" onclick={() => onRow(r.p.hz)} title={rowTitle(r)}>
               <span class="who"><b>{r.p.call}</b><span class="city">{r.p.city}</span></span>
-              <span class="num">{r.p.km < 10 ? r.p.km.toFixed(1) : Math.round(r.p.km)} km</span>
+              <span class="num">{unit.far(r.p.km)}</span>
               <span class="num">{fmtMHz(r.p.hz, 4)}</span>
               <span class="chip" class:isdmr={r.dmr} title={r.dmr ? GLOSS.dmr : GLOSS.fm}>{r.dmr ? 'DMR' : 'FM'}</span>
               <span class="gl {r.held ? 'held' : r.state}"><Icon name={rowIcon(r)} size={16} /></span>

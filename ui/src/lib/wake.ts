@@ -2,7 +2,8 @@
 import type { Ship, TrackPoint } from './api';
 import { bubbles, lengths, type Bubbles } from './foam';
 import { kmBetween } from './repeaters';
-import { KM_PER_NM, MIN_MOVING_KN } from './ships';
+import { MIN_MOVING_KN } from './ships';
+import { KM_PER_NM } from './units.svelte';
 
 /** Places older than this are dropped. */
 export const WAKE_MS = 30 * 60 * 1000;

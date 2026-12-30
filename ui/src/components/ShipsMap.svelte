@@ -6,6 +6,7 @@
   // The compass turns it so your ship's bow is up (#107, #129): points are turned about your ship right after
   // `toKm`, so the view, labels and gestures know nothing of it; only the ground is turned as a group.
   // Issues "Ships near you" (#81) and "Ships in port are drawn on land and in one pile" (#98).
+  import * as unit from '../lib/units.svelte';
   import { untrack } from 'svelte';
   import { harbourTile, type Ship } from '../lib/api';
   import { placeLabels } from '../lib/airplanes';
@@ -19,7 +20,7 @@
   import { compassLetters } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
   import * as store from '../lib/store';
-  import { frameAhead, frameShips, measureFrom, milesWord, placeAge, reanchored, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { frameAhead, frameShips, measureFrom, placeAge, reanchored, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import { isUnderWay, wakeOf, type Wakes } from '../lib/wake';
@@ -266,7 +267,7 @@
     const a = placeAge(s, nowMs);
     if (a?.old) return `${shipName(s)} · ${a.ago}`;
     const km = close.get(s.mmsi);
-    return km === undefined ? shipName(s) : `${shipName(s)} · ${milesWord(km)}`;
+    return km === undefined ? shipName(s) : `${shipName(s)} · ${unit.far(km)}`;
   }
   /** Where your ship and the picked one can be by now, once that is more than the drawing covers. */
   let spreads = $derived(
@@ -283,7 +284,7 @@
     const d = hovered ?? dots.find((d) => d.s.mmsi === picked);
     if (!d || !ownDot || d.s.mmsi === ownDot.s.mmsi || ownRound > 0) return null;
     const km = kmBetween({ lat: ownDot.s.lat!, lon: ownDot.s.lon! }, { lat: d.s.lat!, lon: d.s.lon! });
-    return { from: ownDot, to: d, fromPx: reach(ownDot.s), toPx: reach(d.s), text: milesWord(km) };
+    return { from: ownDot, to: d, fromPx: reach(ownDot.s), toPx: reach(d.s), text: unit.far(km) };
   });
 
   const shore = new Shore(() => ({ lat, lon, view, halfW, kmPerPx, up }));
@@ -315,7 +316,7 @@
       const on = part[1] === 1;
       const start = Math.max(part[0], from / long);
       const end = { x: d.x + dx * part[1], y: d.y + dy * part[1] };
-      const more = [milesWord(to.km), to.eta === null ? null : etaWord(to.eta, nowMs)].filter(Boolean).join(' · ');
+      const more = [unit.far(to.km), to.eta === null ? null : etaWord(to.eta, nowMs)].filter(Boolean).join(' · ');
       // beside its end on the side away from the line, unless that is off the map
       const wide = Math.max(to.port.name.length * PORT_PX * 0.6, more.length * LABEL_PX * 0.6) * kmPerPx;
       const gap = 10 * kmPerPx;

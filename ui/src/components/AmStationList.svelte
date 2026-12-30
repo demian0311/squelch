@@ -1,6 +1,7 @@
 <script lang="ts">
   // AM stations as rows beside their map: the ones whose daytime ground wave reaches you, nearest first, then the
   // clear channels that come in after dark from far away, faint by day. A row tunes; pointing at one lights its mark.
+  import * as unit from '../lib/units.svelte';
   import type { AmStation } from '../lib/api';
   import { amFar, amId } from '../lib/stations';
 
@@ -12,10 +13,10 @@
 
 {#snippet row(s: AmStation, isFar: boolean)}
   {@const id = amId(s)}
-  <button class="row" class:on={id === tunedId} class:hl={id === hoverId} class:far={isFar} onclick={() => onTune(s.hz)} onpointerenter={() => onHover?.(id)} onpointerleave={() => onHover?.(null)} title="{s.call} {s.city}, {s.state} · {Math.round(s.hz / 1e3)} kHz · {Math.round(s.km).toLocaleString()} km{isFar ? (dark ? ' · after dark, off the sky' : ' · comes in after dark only') : ''}">
+  <button class="row" class:on={id === tunedId} class:hl={id === hoverId} class:far={isFar} onclick={() => onTune(s.hz)} onpointerenter={() => onHover?.(id)} onpointerleave={() => onHover?.(null)} title="{s.call} {s.city}, {s.state} · {Math.round(s.hz / 1e3)} kHz · {unit.far(s.km)}{isFar ? (dark ? ' · after dark, off the sky' : ' · comes in after dark only') : ''}">
     <span class="name"><b>{s.call}</b><small>{where(s, isFar)}</small></span>
     <span class="khz">{Math.round(s.hz / 1e3)}</span>
-    <span class="km">{Math.round(s.km).toLocaleString()} km</span>
+    <span class="km">{unit.far(s.km)}</span>
   </button>
 {/snippet}
 

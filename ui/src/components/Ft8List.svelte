@@ -1,6 +1,7 @@
 <script lang="ts">
   // FT8 messages, newest slot first, read out: who sent it to whom, what it says, where the sender is, the report.
   // A call sign keeps only that station (its card opens); the chips keep calls for anyone or reports.
+  import * as unit from '../lib/units.svelte';
   import type { Ft8Message } from '../lib/api';
   import { dbText, distanceBearing, familyColour, familyOf, ft8Time, gridCentre, readMessage, type Ft8Show } from '../lib/ft8';
   import { compassLetters } from '../lib/radio';
@@ -31,7 +32,7 @@
     if (!sq) return '';
     if (!site) return sq;
     const d = distanceBearing(site, gridCentre(sq));
-    return `${sq} · ${Math.round(d.km).toLocaleString()} km ${compassLetters(d.deg)}`;
+    return `${sq} · ${unit.far(d.km)} ${compassLetters(d.deg)}`;
   };
   // a report of −15 dB or weaker is near the noise
   const WEAK_DB = -15;

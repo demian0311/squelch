@@ -67,7 +67,7 @@ describe('aircraft list', () => {
     expect(pickedFirst(rows, 'FFFFFF')).toBe(rows);
   });
   it('says altitude, speed and climb', () => {
-    expect(aircraftLine(plane('X', { alt_ft: 38000, speed_kt: 451.6, vrate_fpm: -1216 }))).toBe('38,000 ft · 452 kt · ↓ 1,216 ft/min');
+    expect(aircraftLine(plane('X', { alt_ft: 38000, speed_kt: 451.6, vrate_fpm: -1216 }))).toBe('38,000 ft · 520 mph · ↓ 1,216 ft/min');
     expect(fmtClimb(64)).toBe('');
     expect(aircraftLine(plane('X'))).toBe('');
   });

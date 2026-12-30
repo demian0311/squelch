@@ -1,4 +1,5 @@
 // The Airplanes screen's logic: one plane, with what is known about it from each source, in plain words.
+import * as unit from './units.svelte';
 import type { AcarsMessage, Aircraft, Airport, AirportChannel, BandPlan } from './api';
 import { toKm } from './terrain';
 import { acarsPosition, labelName } from './acars';
@@ -282,7 +283,7 @@ function centerGuess(a: Aircraft, site: Airport | undefined, ft: number): Talk |
   const first = site.channels.find(fits) ?? site.channels[0];
   if (!first) return null;
   const centre = first.name;
-  return { airport: site, channel: first, name: `${centre} Center`, why: `Above ${TOO_HIGH_FT.toLocaleString('en-US')} ft planes talk to ${centre} Center; its ${site.city} site is the nearest, and the radio plays whichever of its channels is busy`, follow: true };
+  return { airport: site, channel: first, name: `${centre} Center`, why: `Above ${unit.height(TOO_HIGH_FT)} planes talk to ${centre} Center; its ${site.city} site is the nearest, and the radio plays whichever of its channels is busy`, follow: true };
 }
 
 /** ", by its Grand Turk antenna": a centre is heard through a radio site far from its controllers; an airport adds nothing. */

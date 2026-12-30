@@ -6,7 +6,7 @@
 - Pointing at a ship draws a line from yours to it, its distance in miles on it (`far` on the map, `MapFar.svelte`, shared with Airplanes, notes in `aircraft.md`). With none pointed at, the picked ship has it. Only from your own ship, not from the saved location.
 - It replaced the dashed rings of 5, 10 and 20 miles round your ship (2026-12-17 to 2026-12-29, owner's pick, as on Airplanes).
   - Seen 2026-12-29 on a test page in headless Chromium, made-up ships: light and dark, bow up, a picked ship, one under a mile off, an old position and no own ship (no line for either). Not seen in the app window or on the real dongle.
-- Owner, 2026-12-27 (issue "Ships: show distance in miles and km, not nautical miles" (#138)): miles and km together, speed in mph, no nm or knots on screen. `milesWord`, `kmWord`, `speedWord`. `Ship.speed` stays in knots.
+- Owner, 2026-12-27 (issue "Ships: show distance in miles and km, not nautical miles" (#138)): miles and km together, speed in mph, no nm or knots on screen. `Ship.speed` stays in knots. Since 2026-12-29 one unit at a time, the one chosen in Settings (`ui.md`, Units), ship sizes too.
 - Owner, 2026-12-27: "especially want to know when the ships are close to what i've marked as my ship". `closeShips`: within `CLOSE_MI` of "My ship"; not round a ship only guessed.
 - Close ships are the first group in the list, with the distance bold, and their map names carry it. It is a steady state: no sound and no notice outside Ships.
 - Owner, 2026-12-27: a row says how near the ship will pass and when (`passOf`, `passWord`): both ships moved on from their last positions to now, then held at speed and course. Only for "My ship".

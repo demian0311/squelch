@@ -194,10 +194,10 @@ describe('station data', () => {
 describe('weather balloons', () => {
   const sonde: Sonde = { kind: 'DFM-17', serial: '23038743', hz: 403_301_000, frame: 7, time: '19:45:34', lat: 39.7, lon: -105, alt_m: 12_340, speed_ms: 18.4, heading_deg: 85, climb_ms: 5.12, frames: 30, age_s: 1 };
   it('describes height, climb and drift', () => {
-    expect(sondeSummary(sonde)).toBe('12.3 km · rising 5.1 m/s');
-    expect(sondeSummary({ ...sonde, climb_ms: -14 })).toBe('12.3 km · falling 14.0 m/s');
+    expect(sondeSummary(sonde)).toBe('40,500 ft · rising 1,010 ft/min');
+    expect(sondeSummary({ ...sonde, climb_ms: -14 })).toBe('40,500 ft · falling 2,760 ft/min');
     expect(sondeSummary({ ...sonde, alt_m: null })).toBe('Heard, no GPS position yet');
-    expect(sondeDrift(sonde)).toBe('drifting east at 18 m/s');
+    expect(sondeDrift(sonde)).toBe('drifting east at 41 mph');
   });
   it('names the signal it was decoded on', () => {
     const sig = label(plan, saved, { hz: 403_300_000, width_hz: 12_000, snr_db: 15 });

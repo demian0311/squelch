@@ -1,5 +1,7 @@
 // Ships heard on AIS: what family a ship is, how big it draws, where it will be soon, which ship is ours, and the rows.
 // Pure logic for ShipsMap and ShipsScreen. Mockup 2026-12-17, issue "Ships near you" (#81).
+import * as unit from './units.svelte';
+import { KM_PER_MI, KM_PER_NM } from './units.svelte';
 import type { Ship, ShipInfo } from './api';
 import type { MapLimits, MapView } from './mapview';
 import mids from './mids.json';
@@ -77,22 +79,6 @@ export function sizeStep(length_m: number | null): SizeStep {
   if (length_m === null || length_m < SMALL_UNDER_M) return 0;
   return length_m < MEDIUM_UNDER_M ? 1 : 2;
 }
-
-export const KM_PER_NM = 1.852;
-export const KM_PER_MI = 1.609344;
-const FT_PER_MI = 5280;
-/** Nearer than this, miles say nothing: feet. */
-const LEAST_MI = 0.1;
-const tenth = (n: number, u: string) => `${n < 9.95 ? n.toFixed(1) : Math.round(n)} ${u}`;
-/** "2.8 mi", "14 mi", and "300 ft" for a ship beside you. */
-export function milesWord(km: number): string {
-  const mi = km / KM_PER_MI;
-  return mi < LEAST_MI ? `${Math.round((mi * FT_PER_MI) / 10) * 10} ft` : tenth(mi, 'mi');
-}
-/** "4.4 km", "22 km", and "450 m" under one. */
-export const kmWord = (km: number): string => (km < 0.995 ? `${Math.round(km * 100) * 10} m` : tenth(km, 'km'));
-/** A ship sends knots; people read mph: "16 mph". */
-export const speedWord = (kn: number): string => tenth((kn * KM_PER_NM) / KM_PER_MI, 'mph');
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -191,12 +177,8 @@ export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'sta
   const old = ms > ownSilenceMs(s);
   return { ago: `${shortAgo(ms / 1000)} ago`, old, unsure: still ? ms > MEASURE_MS : old, driftKm: (kn * KM_PER_NM * ms) / 3600_000 };
 }
-/** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi (2.4 km)". */
-export function placeAgeWord(a: PlaceAge): string {
-  // rounded up: it is no farther than this
-  const up = (n: number) => (n < 10 ? (Math.ceil(n * 10 - 1e-6) / 10).toFixed(1) : String(Math.ceil(n)));
-  return a.old && a.driftKm > 0 ? `${a.ago}, within ${up(a.driftKm / KM_PER_MI)} mi (${up(a.driftKm)} km)` : a.ago;
-}
+/** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi". */
+export const placeAgeWord = (a: PlaceAge): string => (a.old && a.driftKm > 0 ? `${a.ago}, ${unit.within(a.driftKm)}` : a.ago);
 
 /** Said for a ship that has sent no position yet, until one that reports every 3 minutes would have. */
 export const placeDue = (s: Pick<Ship, 'lat' | 'first_ms' | 'away_ms'>, nowMs: number): string =>
@@ -372,7 +354,7 @@ export function passOf(own: Ship, s: Ship, nowMs: number): Pass | null {
   return { km: Math.hypot(x + vx * min, y + vy * min), min };
 }
 /** "0.8 mi away". */
-const passAway = (km: number) => `${km < PASS_LEAST_MI * KM_PER_MI ? `under ${PASS_LEAST_MI} mi` : milesWord(km)} away`;
+const passAway = (km: number) => `${km < PASS_LEAST_MI * KM_PER_MI ? `under ${unit.far(PASS_LEAST_MI * KM_PER_MI)}` : unit.far(km)} away`;
 /** "Passes 0.8 mi away in 6 min", for a ship that comes close soon; "Moving away" only for one that is close now. */
 export function passWord(p: Pass | null, isClose: boolean): string | null {
   if (!p) return null;

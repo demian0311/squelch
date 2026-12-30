@@ -76,6 +76,7 @@ Data and state:
 UI:
 - Shape tokens from `app.css`, no raw px radius. Colours by role (`--ground`, `--panel`, `--raise`, `--well`, `--on`; `ui.md`), never a hex; check a change in light and dark. `.sect` for section headings, sentence case, no all-caps. A state is a glyph plus a few words.
 - No screen opens by itself. No first-run hint or tour. Nothing clickable under the waterfall, nothing printed over it.
+- A printed distance, speed, altitude or temperature goes through `lib/units.svelte.ts`, never a unit typed into a string (`ui.md`, Units).
 - Every source named in a guide is a link.
 
 Tracker: issues on `demian0311/squelch`, state in the **Status** field of user project 1. Add a new issue to the project and set its Status. "Add to the backlog" means a new issue in Triage; there is no backlog file. Set Done by hand when closing; no workflow does it.

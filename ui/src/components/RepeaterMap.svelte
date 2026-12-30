@@ -2,6 +2,7 @@
   // Repeaters around the listener. Colour answers one question, can it be heard here (green yes, blue maybe
   // digital only, red probably not); the tuned one, the one you hear, keeps its colour, twice the size, its name on a pill of its colour, and an arc joins it to you: solid while someone talks, dashed while quiet, the distance on it. Scroll zooms around the pointer, drag pans,
   // never wider than there is anything to hear; marks too close to tell apart fold into one badge that opens on a click.
+  import * as unit from '../lib/units.svelte';
   import { untrack } from 'svelte';
   import { placeLabels } from '../lib/airplanes';
   import type { Mark, MapView, RepeaterPoint } from '../lib/repeaters';
@@ -58,7 +59,8 @@
 
   // lines are drawn once for the widest view, wider than tall so a wide panel has them to its edges
   const WIDTH_RATIO = 8 / 3;
-  const DISTANCES_KM = [2, 5, 10, 25, 50, 100];
+  /** The ring's distance, in the chosen unit. */
+  const DISTANCES = [1, 2, 5, 10, 25, 50, 100];
   // dots and words keep their size on screen whatever the panel's
   const DOT_PX = 5;
   const HIT_PX = 13;
@@ -71,7 +73,7 @@
   let halfW = $derived(halfKm * (box?.width && box.height ? box.width / box.height : WIDTH_RATIO));
   let kmPerPx = $derived(box?.height ? (2 * halfKm) / box.height : 1);
   let rainClose = $derived(tooClose(kmPerPx));
-  let distanceKm = $derived(DISTANCES_KM.filter((d) => d <= halfKm * 0.9).at(-1) ?? DISTANCES_KM[0]);
+  let distanceKm = $derived((DISTANCES.filter((d) => d * unit.kmPerUnit() <= halfKm * 0.9).at(-1) ?? DISTANCES[0]) * unit.kmPerUnit());
   let nearest = $derived(halfKm <= limits.nearestKm * 1.01);
   let frame = $derived<Frame>({ site: { lat: site.lat, lon: site.lon }, halfWKm: limits.widestKm * WIDTH_RATIO, halfHKm: limits.widestKm });
 
@@ -103,7 +105,7 @@
   const radius = (m: Mark) => (m.kind === 'many' ? badgeRadius(m.points.length) : m.p.id === tunedId ? APART_PX : DOT_PX);
   // rings run only on what can be seen
   let ringing = $derived(onAir.filter((p) => inView.includes(p)));
-  const place = (p: RepeaterPoint) => `${p.call} · ${p.city} · ${(p.hz / 1e6).toFixed(digits)} MHz · ${Math.round(p.km)} km`;
+  const place = (p: RepeaterPoint) => `${p.call} · ${p.city} · ${(p.hz / 1e6).toFixed(digits)} MHz · ${unit.far(p.km)}`;
   const onAirNote = (p: RepeaterPoint) => (onAir.includes(p) ? ` · on air, ${live.get(p.hz)!.toFixed(0)} dB above the noise` : '');
   const hearing = (p: RepeaterPoint) => (p.digital === 'DMR' ? `DMR · plays here${p.reach ? '' : ', though probably too far'}` : p.reach ? `${modeWord} · you should hear it` : `${modeWord} · probably too far`);
   const title = (p: RepeaterPoint) => `${place(p)}${onAirNote(p)} · ${hearing(p)}`;
@@ -123,7 +125,7 @@
     if (len < 1e-6) return null;
     const cx = x / 2 - y * ARC_BEND;
     const cy = y / 2 + x * ARC_BEND;
-    const word = len / kmPerPx >= ARC_WORD_PX ? `${Math.round(tuned.km)} km` : null;
+    const word = len / kmPerPx >= ARC_WORD_PX ? unit.far(tuned.km) : null;
     return { d: `M${x} ${y} Q${cx} ${cy} 0 0`, mx: x / 4 + cx / 2, my: y / 4 + cy / 2, word };
   });
   let labels = $derived.by(() => {
@@ -154,7 +156,7 @@
       : [],
   );
   const rimTitle = (m: RimMark) =>
-    `${m.points.map((p) => `${p.call} ${p.city} · ${Math.round(p.hz / 1e3)} kHz · ${Math.round(p.km).toLocaleString()} km`).join('\n')}\n${rimLit ? 'Comes in after dark, off the sky' : 'Comes in after dark only'} · click to tune ${m.points[0].call}`;
+    `${m.points.map((p) => `${p.call} ${p.city} · ${Math.round(p.hz / 1e3)} kHz · ${unit.far(p.km)}`).join('\n')}\n${rimLit ? 'Comes in after dark, off the sky' : 'Comes in after dark only'} · click to tune ${m.points[0].call}`;
 
   function onKey(e: KeyboardEvent, go: () => void) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -229,7 +231,7 @@
     <path d={paths.states} class="state" />
   {/if}
   <circle r={distanceKm} class="distance" />
-  <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{distanceKm} km</text>
+  <text x={distanceKm * 0.71 + 2 * kmPerPx} y={-distanceKm * 0.71 - 2 * kmPerPx} class="distlabel" font-size={DIST_PX * kmPerPx}>{unit.far(distanceKm)}</text>
   <!-- a reach ring only where it is the station's own (FM); on repeaters it was a guess, and the arc says how far -->
   {#if tuned && reachOf}
     <circle cx={tuned.x} cy={tuned.y} r={reachOf(tuned)} class="casing ring" />

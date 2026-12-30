@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as unit from './lib/units.svelte';
   import { onMount, setContext, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import * as api from './lib/api';
@@ -196,6 +197,11 @@
     ['light', 'Light', 'Always light'],
     ['dark', 'Dark', 'Always dark'],
   ];
+  unit.units.now = unit.readUnits(store.getSettings().units);
+  function setUnits(u: unit.Units) {
+    unit.units.now = u;
+    store.setSetting('units', u === unit.DEFAULT_UNITS ? null : u);
+  }
   function setColours(c: Colours) {
     colours = c;
     store.setSetting('colours', c === 'auto' ? null : c);
@@ -758,7 +764,7 @@
     const shown = repPoints.filter((p) => p.km <= WIDEST_KM);
     const hear = shown.filter((p) => p.reach && !p.digital).length;
     const dmr = shown.filter((p) => p.digital === 'DMR').length;
-    return `${shown.length} within ${WIDEST_KM} km · green: ${hear} FM you should hear · ${repLive.size} on air` + (dmr ? ` · blue: ${dmr} DMR, click to listen` : '');
+    return `${shown.length} within ${unit.far(WIDEST_KM)} · green: ${hear} FM you should hear · ${repLive.size} on air` + (dmr ? ` · blue: ${dmr} DMR, click to listen` : '');
   });
   let locationInput = $state<HTMLInputElement | undefined>();
   /** The map title's pin: Settings, with the location ready to type over. */
@@ -1135,7 +1141,7 @@
     repHold = heard[(i + dir + heard.length) % heard.length].p.hz;
   }
   let repSub = $derived(
-    repPlayingRow ? `${repPlayingRow.p.city} · ${Math.round(repPlayingRow.p.km)} km · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
+    repPlayingRow ? `${repPlayingRow.p.city} · ${unit.far(repPlayingRow.p.km)} · ${repPlayingRow.detail}` : `Hearing ${repRowList.filter((r) => r.heard).length} repeaters at once · ${repHold !== null ? 'holding one' : 'whoever talks first plays'}`,
   );
   let airWatching = $derived(planesScreen && !airListen);
   // while watching, the waterfall shows the whole capture wherever the turns have put the dongle
@@ -1874,7 +1880,7 @@
     if (fm && !picks.length) out.push(bandCard(fm, { big: 'Music and news', sub: iss?.site ? 'No station listed in reach of here' : 'Finds the stations by ear' }));
     else if (fm) {
       const reach = new Set(fmNearby.filter((s) => s.in_reach).map((s) => s.hz)).size;
-      out.push(bandCard(fm, { when: `${reach} in reach`, rows: picks.map((s) => ({ left: (s.hz / 1e6).toFixed(1), name: stationName(s.hz) ?? s.call, right: localType(true, fmLocal, heard.fm ?? [], s.hz) ?? `${s.city} · ${Math.round(s.km)} km`, go: () => homeTune(fm, s.hz, 'wfm') })) }));
+      out.push(bandCard(fm, { when: `${reach} in reach`, rows: picks.map((s) => ({ left: (s.hz / 1e6).toFixed(1), name: stationName(s.hz) ?? s.call, right: localType(true, fmLocal, heard.fm ?? [], s.hz) ?? `${s.city} · ${unit.far(s.km)}`, go: () => homeTune(fm, s.hz, 'wfm') })) }));
     }
     if (am && homeDark && homeAm.length) out.push(bandCard(am, { name: 'AM from far away', when: 'after dark', big: `${homeAm.length} station${homeAm.length === 1 ? '' : 's'}`, sub: amSay(homeAm) }));
     if (wx) out.push(bandCard(wx, { big: 'Forecast', sub: 'Read aloud day and night' }));
@@ -1996,6 +2002,7 @@
     antenna = s.antenna ?? 'both';
     unheard = s.unheard ?? 'fold';
     colours = s.colours ?? 'auto';
+    unit.units.now = unit.readUnits(s.units);
     ppmByHand = s.crystal_ppm != null;
     if (s.crystal_ppm != null) ppm = s.crystal_ppm;
     if ((s.location ?? '') !== savedLocation) setLocation(s.location ?? '');
@@ -2903,7 +2910,7 @@
                 </button>
               {:else}
                 <p class="empty">None decoded yet. Each narrow signal in view gets about 20 seconds of listening.</p>
-                <p class="empty">Weather services launch around {launchTimes} your time. A balloon flies for about two hours and can be heard a few hundred kilometres away; an antenna outdoors helps.</p>
+                <p class="empty">Weather services launch around {launchTimes} your time. A balloon flies for about two hours and can be heard a few hundred {unit.farName()} away; an antenna outdoors helps.</p>
               {/each}
             </div>
           {:else if panel === 'cw'}
@@ -2942,7 +2949,7 @@
                   <button class="reprow" class:sel={planePick === r.a.icao} class:alarm={isAlarm(r.a)} onclick={() => pickPlane(r.a.icao)}>
                     <span class="name">{r.name}</span>
                     <span class="dim town">{r.a.emergency ?? aircraftLine(r.a)}</span>
-                    {#if r.km !== null}<span class="fig">{Math.round(r.km)} km</span>{/if}
+                    {#if r.km !== null}<span class="fig">{unit.far(r.km)}</span>{/if}
                     <span class="fig dim">{ago(r.a.age_s)}</span>
                   </button>
                   {#if planePick === r.a.icao}
@@ -2960,7 +2967,7 @@
                     {/each}
                   {/if}
                 {:else}
-                  <p class="empty">None heard yet. Aircraft broadcast every second or so; a line of sight to the sky matters most, and an antenna outdoors reaches a few hundred kilometres.</p>
+                  <p class="empty">None heard yet. Aircraft broadcast every second or so; a line of sight to the sky matters most, and an antenna outdoors reaches a few hundred {unit.farName()}.</p>
                   {#if !planesFrom && !aboard}<p class="empty">Set your location in Settings (S) to see how far each one is.</p>{/if}
                 {/each}
               </div>{/snippet}
@@ -3107,7 +3114,7 @@
               <div class="mapbox only">
                   <RepeaterMap points={repPoints} reachKm={repReachKm ?? 0} tunedId={repTuned?.id ?? null} talking={repTunedTalking} live={repLive} onTune={(hz) => tuneSaved(hz, modeAt(plan, named, hz, 'nfm'))} view={repView} onView={setRepView} site={iss.site} palette={mapPalette} hoverId={repHover} onHover={(id) => (repHover = id)} />
                   {#if repTuned}
-                    <span class="maplabel">{repTuned.call} · {channelAt(band?.id, repTuned.hz)?.group ?? repTuned.city} · {Math.round(repTuned.km)} km{repTuned.digital ? ` · may be ${repTuned.digital} only` : ''}</span>
+                    <span class="maplabel">{repTuned.call} · {channelAt(band?.id, repTuned.hz)?.group ?? repTuned.city} · {unit.far(repTuned.km)}{repTuned.digital ? ` · may be ${repTuned.digital} only` : ''}</span>
                   {/if}
                 </div>
 
@@ -3284,6 +3291,14 @@
                     </div>
                   </div>
                 {/if}
+                <div class="setrow">
+                  <span class="what" id="units-name">Units</span>
+                  <div class="looks" role="radiogroup" aria-labelledby="units-name">
+                    {#each unit.UNITS as [value, name, say] (value)}
+                      <label class:on={unit.units.now === value} title={say}><input type="radio" name="units" {value} checked={unit.units.now === value} onchange={() => setUnits(value)} />{name}</label>
+                    {/each}
+                  </div>
+                </div>
               </div>
               <div class="setcard">
                 <h2><Icon name="ship" size={14} />Without internet</h2>

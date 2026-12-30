@@ -1,5 +1,6 @@
 // Aircraft heard on 1090 MHz: list rows, labels and the map's frame.
 export const ADSB_CENTRE_HZ = 1_090_000_000;
+import * as unit from './units.svelte';
 import type { Adsb, Aircraft, Flight, TrackPoint } from './api';
 import type { Look } from './planeart';
 import type { MapView } from './mapview';
@@ -50,7 +51,7 @@ export function pickedFirst(rows: AircraftRow[], icao: string | null): AircraftR
 export const aircraftName = (a: Aircraft) => a.callsign ?? a.registration ?? a.icao;
 
 export function fmtAlt(ft: number | null): string {
-  return ft === null ? '' : `${Math.round(ft).toLocaleString('en-US')} ft`;
+  return ft === null ? '' : unit.height(ft);
 }
 
 /** A slower climb or descent than this counts as level. */
@@ -65,12 +66,12 @@ export function climbOf(a: Pick<Aircraft, 'vrate_fpm' | 'on_ground'>): Climb | n
 
 export function fmtClimb(fpm: number | null): string {
   if (fpm === null || Math.abs(fpm) < LEVEL_FPM) return '';
-  return `${fpm > 0 ? '↑' : '↓'} ${Math.abs(fpm).toLocaleString('en-US')} ft/min`;
+  return `${fpm > 0 ? '↑' : '↓'} ${unit.climbRate(fpm)}`;
 }
 
 /** Altitude, speed and climb in one line. */
 export function aircraftLine(a: Aircraft): string {
-  return [fmtAlt(a.alt_ft), a.speed_kt !== null ? `${Math.round(a.speed_kt)} kt` : '', fmtClimb(a.vrate_fpm)].filter(Boolean).join(' · ');
+  return [fmtAlt(a.alt_ft), a.speed_kt !== null ? unit.speedWhole(a.speed_kt) : '', fmtClimb(a.vrate_fpm)].filter(Boolean).join(' · ');
 }
 
 export function adsbSummary(info: Adsb | null): string {
@@ -213,14 +214,16 @@ const FADE_TICK_MS = 60 * 1000;
 /** Lower to higher, a rainbow from red to purple, then pink (owner, 2026-12-29); the colours are `heightColours` in `theme.ts`. Red is also
  * alarm and yellow picked, so these go on trails and never on a plane. */
 export const HEIGHT_BANDS = [
-  { under: 2000, label: 'under 2,000', color: 'var(--height-1)' },
-  { under: 5000, label: '5,000', color: 'var(--height-2)' },
-  { under: 10000, label: '10,000', color: 'var(--height-3)' },
-  { under: 20000, label: '20,000', color: 'var(--height-4)' },
-  { under: 30000, label: '30,000', color: 'var(--height-5)' },
-  { under: 35000, label: '35,000', color: 'var(--height-6)' },
-  { under: Infinity, label: 'higher', color: 'var(--height-7)' },
+  { under: 2000, color: 'var(--height-1)' },
+  { under: 5000, color: 'var(--height-2)' },
+  { under: 10000, color: 'var(--height-3)' },
+  { under: 20000, color: 'var(--height-4)' },
+  { under: 30000, color: 'var(--height-5)' },
+  { under: 35000, color: 'var(--height-6)' },
+  { under: Infinity, color: 'var(--height-7)' },
 ];
+/** What the legend says: "under 2,000", "5,000", "higher", in the chosen unit. */
+export const bandWord = (b: HeightBand): string => (b === HEIGHT_BANDS[0] ? `under ${unit.heightEdge(b.under)}` : b.under === Infinity ? 'higher' : unit.heightEdge(b.under));
 export type HeightBand = (typeof HEIGHT_BANDS)[number];
 
 export function heightBand(ft: number | null | undefined): HeightBand | null {
@@ -292,7 +295,7 @@ export function aircraftFacts(a: Aircraft): Fact[] {
     ['State', a.on_ground === null ? '' : a.on_ground ? 'On the ground' : 'In the air'],
     ['Altitude', fmtAlt(a.alt_ft)],
     ['Satellite height', fmtAlt(a.gnss_alt_ft)],
-    [a.airspeed ? 'Airspeed' : 'Ground speed', a.speed_kt !== null ? `${Math.round(a.speed_kt)} kt` : ''],
+    [a.airspeed ? 'Airspeed' : 'Ground speed', a.speed_kt !== null ? unit.speedWhole(a.speed_kt) : ''],
     [a.airspeed ? 'Heading' : 'Track', hdg(a.heading_deg)],
     ['Climb', fmtClimb(a.vrate_fpm)],
     ['Position', a.lat !== null && a.lon !== null ? `${a.lat.toFixed(4)}, ${a.lon.toFixed(4)}` : ''],

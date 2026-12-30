@@ -4,6 +4,7 @@
   // (orthographic) in km, so near the listener it zooms and pans like the other maps and zoomed out it is the earth
   // seen from space, wherever the listener is; framed on every station until the user moves it. A station past the
   // horizon sits on the rim in its direction (`globeAt`).
+  import * as unit from '../lib/units.svelte';
   import { geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
   import { feature, mesh } from 'topojson-client';
   import type { GeometryCollection, Topology } from 'topojson-specification';
@@ -123,7 +124,7 @@
   };
   const where = (grid: string) => {
     const d = distanceBearing(site, gridCentre(grid));
-    return `${Math.round(d.km).toLocaleString()} km ${compassLetters(d.deg)}`;
+    return `${unit.far(d.km)} ${compassLetters(d.deg)}`;
   };
   let farthest = $derived(marks.filter((m) => !m.s.grid.startsWith(myGrid)).reduce<(typeof marks)[number] | null>((a, b) => (!a || b.km > a.km ? b : a), null));
   const legendHover = (f: string | null) => onhover(f ? marks.filter((m) => familyOf(readMessage(m.s.last.text).kind) === f).map((m) => m.s.call) : null);

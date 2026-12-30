@@ -2,6 +2,7 @@
   // Aircraft with a position, the planes in the middle: state lines, highways, an arrow per
   // aircraft along its track, and a line from the listener to the plane pointed at. The map frames its planes by itself;
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
+  import * as unit from '../lib/units.svelte';
   import { untrack } from 'svelte';
   import { MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
   import { mapGestures, clampView, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
@@ -194,7 +195,7 @@
     const p = hovered ?? (selected ? planes.find((q) => q.icao === selected) : null);
     if (!p || !you || !site) return null;
     const [plon, plat] = fromKm({ lat, lon }, p.x, p.y);
-    return { from: you, to: p, fromPx: hull?.reachPx ?? SITE_PX, toPx: reachPx(p), text: `${Math.round(kmBetween(site, { lat: plat, lon: plon }))} km` };
+    return { from: you, to: p, fromPx: hull?.reachPx ?? SITE_PX, toPx: reachPx(p), text: unit.far(kmBetween(site, { lat: plat, lon: plon })) };
   });
   const SHIP_ID = '#ship';
   let hull = $derived.by(() => {

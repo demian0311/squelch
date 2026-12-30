@@ -1,7 +1,8 @@
 // Ham stations heard on 144.390 MHz (APRS): what each symbol is, the words for a row, and how the list is grouped.
+import * as unit from './units.svelte';
 import type { AprsStation, AprsWeather } from './api';
 import { compassLetters } from './radio';
-import { bearing, KM_PER_MI, KM_PER_NM, milesWord, type Point } from './ships';
+import { bearing, type Point } from './ships';
 import { toKm } from './terrain';
 
 export const APRS_HZ = 144_390_000;
@@ -41,17 +42,16 @@ export const isMoving = (s: AprsStation): boolean => (s.speed_kn ?? 0) >= MOVING
 export function doing(s: AprsStation): string {
   if (s.weather) return weatherLine(s.weather) || SORT.weather.word;
   const parts = [SORT[sortOf(s.symbol)].word];
-  if (isMoving(s)) parts.push(`${Math.round((s.speed_kn! * KM_PER_NM) / KM_PER_MI)} mph${s.course === null ? '' : ` ${compassLetters(s.course)}`}`);
-  if (s.alt_ft !== null && sortOf(s.symbol) === 'air') parts.push(altitude(s.alt_ft));
+  if (isMoving(s)) parts.push(`${unit.speedWhole(s.speed_kn!)}${s.course === null ? '' : ` ${compassLetters(s.course)}`}`);
+  if (s.alt_ft !== null && sortOf(s.symbol) === 'air') parts.push(unit.height(s.alt_ft));
   return parts.join(' · ');
 }
-export const altitude = (ft: number): string => `${Math.round(ft).toLocaleString('en-US')} ft`;
 
 /** Temperature and wind, for a row. */
 export function weatherLine(w: AprsWeather): string {
   const out: string[] = [];
-  if (w.temp_f !== null) out.push(`${Math.round(w.temp_f)} °F`);
-  if (w.wind_mph !== null) out.push(w.wind_mph < 1 ? 'calm' : `wind ${Math.round(w.wind_mph)} mph${w.wind_deg === null ? '' : ` from ${compassLetters(w.wind_deg)}`}`);
+  if (w.temp_f !== null) out.push(unit.temperature(w.temp_f));
+  if (w.wind_mph !== null) out.push(w.wind_mph < 1 ? 'calm' : `wind ${unit.speedMph(w.wind_mph)}${w.wind_deg === null ? '' : ` from ${compassLetters(w.wind_deg)}`}`);
   return out.join(' · ');
 }
 
@@ -59,11 +59,11 @@ export function weatherLine(w: AprsWeather): string {
 export function facts(s: AprsStation): [string, string][] {
   const out: [string, string][] = [];
   const w = s.weather;
-  if (w?.gust_mph) out.push(['Gusts', `${Math.round(w.gust_mph)} mph`]);
+  if (w?.gust_mph) out.push(['Gusts', unit.speedMph(w.gust_mph)]);
   if (w && w.humidity !== null) out.push(['Humidity', `${Math.round(w.humidity)}%`]);
   if (w && w.pressure_mb !== null) out.push(['Pressure', `${w.pressure_mb.toFixed(1)} mb`]);
-  if (w?.rain_in) out.push(['Rain, last hour', `${w.rain_in.toFixed(2)} in`]);
-  if (s.alt_ft !== null) out.push(['Altitude', altitude(s.alt_ft)]);
+  if (w?.rain_in) out.push(['Rain, last hour', unit.rain(w.rain_in)]);
+  if (s.alt_ft !== null) out.push(['Altitude', unit.height(s.alt_ft)]);
   if (s.comment) out.push(['Says', s.comment]);
   if (s.status) out.push(['Status', s.status]);
   if (s.message) out.push([`To ${s.message[0]}`, s.message[1]]);
@@ -94,7 +94,7 @@ export function aprsGroups(list: AprsStation[], site: Point | null): AprsGroup[]
     if (!site || s.lat === null || s.lon === null) return { s, km: null, where: null };
     const to = { lat: s.lat, lon: s.lon };
     const km = Math.hypot(...toKm(site, to.lon, to.lat));
-    return { s, km, where: `${milesWord(km)} ${compassLetters(bearing(site, to))}` };
+    return { s, km, where: `${unit.far(km)} ${compassLetters(bearing(site, to))}` };
   });
   rows.sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity) || a.s.name.localeCompare(b.s.name));
   const group = (r: AprsRow) => (r.s.lat === null ? 'No position yet' : isMoving(r.s) ? 'On the move' : r.s.weather ? 'Weather' : sortOf(r.s.symbol) === 'relay' ? 'Relays' : 'Staying put');

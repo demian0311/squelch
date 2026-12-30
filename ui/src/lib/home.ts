@@ -1,5 +1,6 @@
 // The "Near you" screen: what is on now, what is coming up, and what this radio heard here, each one click away.
 // The first two come from lists and schedules and need no radio. The third is memory, filled by using the app or by a look round.
+import * as unit from './units.svelte';
 import type { Aircraft, AmStation, Flight, FmStation, IssPass, ShipDay, Status } from './api';
 import { aircraftName } from './adsb';
 import { friendlyCallsign } from './airplanes';
@@ -50,7 +51,7 @@ export function hearing(status: Pick<Status, 'adsb' | 'p25' | 'ships' | 'sondes'
   if (bandId === 'air' && status.adsb?.aircraft.length) {
     const list = status.adsb.aircraft;
     const a = lowest(list);
-    return { kind: 'air', n: list.length, line: a ? `Lowest ${friendlyCallsign(aircraftName(a))} at ${Math.round(a.alt_ft!).toLocaleString('en-US')} ft` : '' };
+    return { kind: 'air', n: list.length, line: a ? `Lowest ${friendlyCallsign(aircraftName(a))} at ${unit.height(a.alt_ft!)}` : '' };
   }
   if (bandId && EMS_IDS.includes(bandId) && status.p25 && status.p25.state !== 'searching') {
     const site = p25Site(status.p25);

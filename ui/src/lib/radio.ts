@@ -1,4 +1,5 @@
 // Pure helpers: frequency text, band lookup, labelling detected signals and placing their cards.
+import * as unit from './units.svelte';
 import { ACARS_CENTRE_HZ } from './acars';
 import type { Antenna, Band, BandPlan, Bookmark, Detected, Mode, Rds, Sonde } from './api';
 import { segmentAt } from './bandplan';
@@ -318,17 +319,16 @@ export function sondeName(s: Sonde): string {
 /** One line on height and movement: "12.3 km · rising 5.1 m/s". */
 export function sondeSummary(s: Sonde): string {
   if (s.alt_m === null) return 'Heard, no GPS position yet';
-  const km = `${(s.alt_m / 1000).toFixed(1)} km`;
   const c = s.climb_ms ?? 0;
-  const move = Math.abs(c) < 0.5 ? 'level' : c > 0 ? `rising ${c.toFixed(1)} m/s` : `falling ${(-c).toFixed(1)} m/s`;
-  return `${km} · ${move}`;
+  const move = Math.abs(c) < 0.5 ? 'level' : c > 0 ? `rising ${unit.climbMs(c)}` : `falling ${unit.climbMs(-c)}`;
+  return `${unit.highUp(s.alt_m)} · ${move}`;
 }
 
 /** "drifting east at 18 m/s" */
 export function sondeDrift(s: Sonde): string | null {
   if (s.speed_ms === null || s.heading_deg === null) return null;
   const dir = COMPASS[Math.round(s.heading_deg / 45) % 8];
-  return `drifting ${dir} at ${Math.round(s.speed_ms)} m/s`;
+  return `drifting ${dir} at ${unit.speedMs(s.speed_ms)}`;
 }
 
 /** Name detected signals after the balloon decoded on them. */

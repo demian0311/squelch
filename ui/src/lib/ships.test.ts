@@ -3,7 +3,7 @@ import type { Ship } from './api';
 import { toKm } from './terrain';
 import { aboardNow, TRUST_MS, ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
-import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, kmWord, milesWord, speedWord, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
+import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
 const ship = (o: Partial<Ship> = {}): Ship => ({
   mmsi: 1, name: null, callsign: null, ship_type: null, length_m: null, beam_m: null, destination: null, draught: null, status: null,
@@ -177,20 +177,6 @@ describe('shipRows', () => {
   });
   it('has no distances without any place to measure from', () => {
     expect(shipRows(list, null, null, 0).every((x) => x.km === null)).toBe(true);
-  });
-});
-
-describe('distance and speed in words', () => {
-  it('says miles and km, and feet and metres close by', () => {
-    const km = 2.4 * 1.852;
-    expect([milesWord(km), kmWord(km)]).toEqual(['2.8 mi', '4.4 km']);
-    expect([milesWord(22), kmWord(22)]).toEqual(['14 mi', '22 km']);
-    expect([milesWord(0.45), kmWord(0.45)]).toEqual(['0.3 mi', '450 m']);
-    expect([milesWord(0.09), kmWord(0.09)]).toEqual(['300 ft', '90 m']);
-    expect([kmWord(0.997), kmWord(9.97)]).toEqual(['1.0 km', '10 km']);
-  });
-  it('says knots as mph', () => {
-    expect([14.2, 22, 5].map(speedWord)).toEqual(['16 mph', '25 mph', '5.8 mph']);
   });
 });
 
@@ -548,8 +534,8 @@ describe('placeAge', () => {
   });
   it('says how far off an old position can be', () => {
     expect(placeAge(at, at.pos_ms + 10 * 60_000)!.driftKm).toBeCloseTo(3 * 1.852, 6);
-    expect(say({}, 10)).toBe('10 min ago, within 3.5 mi (5.6 km)');
-    expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 13 mi (21 km)');
+    expect(say({}, 10)).toBe('10 min ago, within 3.5 mi');
+    expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 13 mi');
   });
   it('gives a ship that stood still, or sent no speed, no distance', () => {
     expect(say({ speed: 0.2 }, 10)).toBe('10 min ago');

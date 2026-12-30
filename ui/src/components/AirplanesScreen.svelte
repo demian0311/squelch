@@ -1,6 +1,7 @@
 <script lang="ts">
   // Everything about aircraft, for someone who has never heard of a band: a map, and each plane with what is known
   // about it from every source. Covers `main`; App owns the radio and tells this screen whether it is listening.
+  import * as unit from '../lib/units.svelte';
   import MapSplit from './MapSplit.svelte';
   import type { Aboard } from '../lib/ships';
   import AircraftMap from './AircraftMap.svelte';
@@ -16,7 +17,7 @@
   import { acarsTime, filterMessages } from '../lib/acars';
   import { compassLetters, compassWord } from '../lib/radio';
   import { kmBetween } from '../lib/repeaters';
-  import { HEIGHT_BANDS, heightBand, type HeightBand, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailRunsKept, type Trails } from '../lib/adsb';
+  import { bandWord, HEIGHT_BANDS, heightBand, type HeightBand, aircraftFacts, climbOf, noPlaceSay, fmtClimb, aircraftRows, filterFlights, flightDays, flightLine, flightName, isAlarm, mapFrame, nearSite, startFrame, waitSay, heardAgo, fmtAlt, SITE_FAR_KM, pickedFirst, planeKind, tracksToDraw, trailRunsKept, type Trails } from '../lib/adsb';
   import { antennaSay, airportLabel, airportPins, friendlyCallsign, isFrom, placedSenders, lookupLinks, messageReading, messageSender, messageTitle, planeName, positionsIn, routeOf, routeText, talkGuess, usualLeg, hearingSay, channelKey, channelRows, countCalls, COMMON_CHANNELS, COMMON_SOURCE, EVERY_AIRFIELD, nearYou, NEAR_LIST_KM, type CallLog, type Hearing, type Talk } from '../lib/airplanes';
   import { toKm, type Palette, type Site } from '../lib/terrain';
 
@@ -58,7 +59,6 @@
   const FLIGHT_DAYS = 60;
   const FLIGHTS_REFRESH_MS = 60_000;
   const MY_MESSAGES = 8;
-  const MPH_PER_KT = 1.15078;
 
   let tab = $state<'now' | 'channels' | 'messages' | 'earlier'>('now');
   let pickId = $state<string | null>(null);
@@ -163,7 +163,7 @@
     return () => (stale = true);
   });
   let opensAt = $derived<Site | null>(start ?? (last?.at ? { lat: last.at.la, lon: last.at.lo } : null));
-  let lastLine = $derived(last && [friendlyCallsign(flightName(last.f)), fmtAlt(last.at?.a ?? null), last.at && here ? `${Math.round(kmBetween(here, { lat: last.at.la, lon: last.at.lo }))} km away` : ''].filter(Boolean).join(' · '));
+  let lastLine = $derived(last && [friendlyCallsign(flightName(last.f)), fmtAlt(last.at?.a ?? null), last.at && here ? `${unit.far(kmBetween(here, { lat: last.at.la, lon: last.at.lo }))} away` : ''].filter(Boolean).join(' · '));
 
   // ── airports ────────────────────────────────────
   let airports = $state.raw<Airport[]>([]);
@@ -242,8 +242,6 @@
     await tick();
     map_el?.show(icao);
   }
-  const height = (a: Aircraft) => (a.alt_ft === null ? '' : `${a.alt_ft.toLocaleString('en-US')} ft`);
-  const fpm = (v: number) => `${Math.abs(v).toLocaleString('en-US')} ft/min`;
   const msgCount = (a: Aircraft) => messages.filter((m) => isFrom(m, a)).length;
 
   // ── messages, each leading to its plane ─────────
@@ -428,8 +426,8 @@
       {/if}
       <div class="key">
         {#if frame}
-          <span class="heights"><span class="lead">Trail: altitude, ft</span>
-            {#each HEIGHT_BANDS as b (b.label)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="sw" class:on={b === hoverBand} onpointerenter={() => (hoverBand = b)} onpointerleave={() => (hoverBand = null)}><i style:--c={b.color}></i>{b.label}</span>{/each}
+          <span class="heights"><span class="lead">Trail: altitude, {unit.heightUnit()}</span>
+            {#each HEIGHT_BANDS as b (b.under)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="sw" class:on={b === hoverBand} onpointerenter={() => (hoverBand = b)} onpointerleave={() => (hoverBand = null)}><i style:--c={b.color}></i>{bandWord(b)}</span>{/each}
           </span>
         {/if}
         {#if pins.length}<span class="pinkey">● Where its message said it was</span>{/if}
@@ -456,7 +454,7 @@
                 <b>{pickedAirport.name}</b>
                 <span class="r fig">{pickedAirport.iata || pickedAirport.ident}</span>
                 <span class="chev"><Icon name="chevronDown" size={16} /></span>
-                <small class="line">{pickedAirport.city}{nearAirport.length ? ` · ${nearAirport.length} ${nearAirport.length === 1 ? 'plane' : 'planes'} within ${NEAR_AIRPORT_KM} km` : ''}</small>
+                <small class="line">{pickedAirport.city}{nearAirport.length ? ` · ${nearAirport.length} ${nearAirport.length === 1 ? 'plane' : 'planes'} within ${unit.far(NEAR_AIRPORT_KM)}` : ''}</small>
               </button>
               <div class="card">
                 {#if pickedAirport.channels.length}
@@ -473,16 +471,16 @@
               <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId || lit?.has(r.a.icao)} class:faint={lit && !lit.has(r.a.icao)} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickInList(r.a.icao)}>
                 <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
                 <b>{planeName(r.a)}</b>
-                {#if r.km !== null}<span class="r fig">{Math.round(r.km)} km</span>{/if}
+                {#if r.km !== null}<span class="r fig">{unit.far(r.km)}</span>{/if}
                 <span class="chev"><Icon name={r.a.icao === pickId ? 'chevronDown' : 'chevronRight'} size={16} /></span>
                 <!-- closed: height at the left, speed at the right; open: the whole line -->
                 <small class="line" class:brief={!open}>
                   {#if r.a.on_ground}<span><Icon name="level" size={13} />on the ground</span>
                   {:else if r.a.alt_ft !== null}
-                    <span>{height(r.a)}</span>
-                    {#if open && climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : fpm(r.a.vrate_fpm!)}</span>{/if}
+                    <span>{fmtAlt(r.a.alt_ft)}</span>
+                    {#if open && climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : unit.climbRate(r.a.vrate_fpm!)}</span>{/if}
                   {/if}
-                  {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{Math.round(r.a.speed_kt * MPH_PER_KT)} mph</span>{/if}
+                  {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{unit.speedWhole(r.a.speed_kt)}</span>{/if}
                   {#if open && r.a.heading_deg !== null}<span title={compassWord(r.a.heading_deg)}><i class="arrow" style:transform={`rotate(${Math.round(r.a.heading_deg)}deg)`}><Icon name="arrowUp" size={13} /></i>{compassLetters(r.a.heading_deg)}</span>{/if}
                   {#if open && msgCount(r.a)}<span><Icon name="msg" size={13} />{msgCount(r.a)}</span>{/if}
                   {#if carriedIds.has(r.a.icao)}<span class="note">from before you listened</span>{:else if r.a.lat === null}<span class="note">{noPlaceSay(r.a)}</span>{/if}
@@ -568,7 +566,7 @@
                 {#each towers as n (n.a.ident)}
                   <button class="row" onclick={() => mapAirport(n.a.ident)} title="The radio does one thing at a time: it stops looking for planes until you stop listening">
                     <b>{n.a.name}</b><span class="r fig">{n.a.iata || n.a.ident}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
-                    <small class="dim">{n.km.toFixed(0)} km · hear its tower, planes pause</small>
+                    <small class="dim">{unit.far(n.km)} · hear its tower, planes pause</small>
                   </button>
                 {/each}
               {/if}
@@ -583,11 +581,11 @@
               <b><i class="lamp" class:on={rs.some((r) => r.busy)}></i>{n.a.name}</b>
               <span class="r fig">{n.a.iata || (n.a.size === 'C' ? '' : n.a.ident)}</span>
               <span class="chev"><Icon name={placeOpen === n.a.ident ? 'chevronDown' : 'chevronRight'} size={16} /></span>
-              <small class="dim">{n.km.toFixed(0)} km · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
+              <small class="dim">{unit.far(n.km)} · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
             </button>
             {#if placeOpen === n.a.ident}<div class="fold">{@render board(n.a)}</div>{/if}
           {:else}
-            <p class="empty">{at ? `No airport with a channel within ${NEAR_LIST_KM} km.` : 'Set your location to list the airports near you.'}</p>
+            <p class="empty">{at ? `No airport with a channel within ${unit.far(NEAR_LIST_KM)}.` : 'Set your location to list the airports near you.'}</p>
           {/each}
           <button class="row" class:picked={everyOpen} onclick={() => (everyOpen = !everyOpen)}>
             <b><i class="lamp" class:on={channelRows(EVERY_AIRFIELD, capture, signals, {}).some((r) => r.busy)}></i>Every airfield</b>

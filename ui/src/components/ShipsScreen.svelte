@@ -1,13 +1,14 @@
 <script lang="ts">
   // Ships near you: AIS ships on a map beside a list, a guess at which ship you are on, and the ships heard on earlier days.
   // Mockup 2026-12-17 (layout 1), issue "Ships near you" (#81).
+  import * as unit from '../lib/units.svelte';
   import { tick, type Snippet } from 'svelte';
   import { askUntil } from '../lib/again';
   import * as api from '../lib/api';
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { closeShips, flagOf, infoFacts, isStation, kindWord, kmWord, milesWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, speedWord, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { closeShips, flagOf, infoFacts, isStation, kindWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { goingWord } from '../lib/going';
   import type { Wakes } from '../lib/wake';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
@@ -179,7 +180,7 @@
     return new Date(`${day}T12:00:00Z`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
   const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const seenLine = (s: ShipSeen) => [kindWord(s.ship_type), s.length_m ? `${Math.round(s.length_m)} m` : null, s.destination].filter(Boolean).join(' · ');
+  const seenLine = (s: ShipSeen) => [kindWord(s.ship_type), s.length_m ? unit.size(s.length_m) : null, s.destination].filter(Boolean).join(' · ');
 
   // ── words ─────────────────────────────
   const fix = (n: number | null, digits = 0) => (n === null ? '' : n.toFixed(digits));
@@ -190,8 +191,8 @@
     const status = statusWord(s.status);
     const words = [
       kindWord(s.ship_type) ?? (s.name?.trim() || !flagOf(s.mmsi) ? null : `MMSI ${s.mmsi}`),
-      s.length_m ? `${Math.round(s.length_m)} m` : null,
-      moving ? `${speedWord(s.speed!)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
+      s.length_m ? unit.size(s.length_m) : null,
+      moving ? `${unit.speed(s.speed!)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
       // "Under way" adds nothing to a speed, and is wrong for a ship that stands still
       status && s.status !== 0 ? status : !moving && s.speed !== null ? 'Stopped' : null,
       s.destination ? `to ${s.destination}` : null,
@@ -204,7 +205,7 @@
   const degWord = (d: number | null) => (d === null ? null : `${Math.round(d)}°`);
   function size(s: Ship) {
     if (s.length_m === null) return null;
-    return s.beam_m === null ? `${Math.round(s.length_m)} m` : `${Math.round(s.length_m)} × ${Math.round(s.beam_m)} m`;
+    return s.beam_m === null ? unit.size(s.length_m) : unit.size(s.length_m, s.beam_m);
   }
   const heardWord = (s: Ship) => `${shortAgo(Math.max(0, (clockMs - s.last_ms) / 1000))} ago`;
   function placeWord(s: Ship) {
@@ -218,8 +219,8 @@
       ['MMSI', String(s.mmsi)],
       ['Size', size(s)],
       ['Going to', goingWord(s, clockMs)],
-      ['Draught', s.draught === null ? null : `${fix(s.draught, 1)} m`],
-      ['Speed', s.speed === null ? null : speedWord(s.speed)],
+      ['Draught', s.draught === null ? null : unit.depth(s.draught)],
+      ['Speed', s.speed === null ? null : unit.speed(s.speed)],
       ['Course', degWord(s.course)],
       ['Heading', degWord(s.heading)],
       ['Status', statusWord(s.status)],
@@ -245,11 +246,11 @@
   {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{:else if placeDue(s, clockMs)}<span class="placed"><Icon name="pin" size={12} />{placeDue(s, clockMs)}</span>{/if}
 {/snippet}
 
-{#snippet row(s: Ship, right: string, yours = false, under = '')}
+{#snippet row(s: Ship, right: string, yours = false)}
   <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
     {@render glyph(s, yours)}
     <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
-    <span class="r" class:fig={!yours} class:close={close.has(s.mmsi)}>{right}{#if under}<small>{under}</small>{/if}</span>
+    <span class="r" class:fig={!yours} class:close={close.has(s.mmsi)}>{right}</span>
     {#if passes.has(s.mmsi)}<small class="pass"><Icon name="arc" size={13} />{passes.get(s.mmsi)}</small>{/if}
     <small class="line">
       <span>{doing(s)}</span>
@@ -350,7 +351,7 @@
           <h3 class="sect">{g.title}</h3>
           {#each g.rows as r (r.ship.mmsi)}
             {@const s = r.ship}
-            {@render row(s, r.km === null ? '' : `${milesWord(r.km)} ${compassLetters(r.bearing!)}`, false, r.km === null ? '' : kmWord(r.km))}
+            {@render row(s, r.km === null ? '' : `${unit.far(r.km)} ${compassLetters(r.bearing!)}`)}
             {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
           {/each}
         {:else}
@@ -586,12 +587,6 @@
   .row .r {
     text-align: right;
     font-size: 12.5px;
-    color: var(--fg-dim);
-  }
-  .row .r small {
-    display: block;
-    font-size: 12.5px;
-    font-weight: 400;
     color: var(--fg-dim);
   }
   .row .r.close {

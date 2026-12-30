@@ -1,6 +1,7 @@
 <script lang="ts">
   // One station's card over the FT8 map: who holds the call (the FCC record, US calls only), how far and which way,
   // what it said, and its pages on QRZ and the FCC's site.
+  import * as unit from '../lib/units.svelte';
   import { askUntil } from '../lib/again';
   import * as api from '../lib/api';
   import { dbText, distanceBearing, ft8Time, gridCentre, qrzUrl, readMessage } from '../lib/ft8';
@@ -50,7 +51,7 @@
   </div>
   <div class="facts">
     <div><span class="lab">Square</span><span class="fig">{info?.grid || square || '—'}</span></div>
-    <div><span class="lab">Distance</span><span class="fig">{away ? `${Math.round(away.km).toLocaleString()} km` : '—'}</span></div>
+    <div><span class="lab">Distance</span><span class="fig">{away ? unit.far(away.km) : '—'}</span></div>
     <div><span class="lab">Direction</span><span class="fig">{away ? `${Math.round(away.deg)}° ${compassLetters(away.deg)}` : '—'}</span></div>
   </div>
   {#if said.length}
