@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airportSign, chartColours, contrast, DARK, FLOOR_BANDS, FLOOR_CONTRAST, fromOmarchy, groupHue, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaFloor, seaName, SIGN_CONTRAST, terrainColours, waterfallStops } from './theme';
+import { airportSign, chartColours, contrast, DARK, FLOOR_BANDS, FLOOR_CONTRAST, fromOmarchy, groupHue, heightColours, HUE_CONTRAST, LAND_CONTRAST, LIGHT, luminance, onHue, rampGradient, resolve, rgb, SEA_CONTRAST, seaFloor, seaName, SIGN_CONTRAST, terrainColours, waterfallStops } from './theme';
 
 const t = resolve({});
 
@@ -136,5 +136,15 @@ describe('waterfallStops', () => {
     const s = waterfallStops(LIGHT).map((c) => contrast(c, '#ffffff'));
     expect(s[0]).toBeLessThan(1.3);
     expect(s[s.length - 1]).toBeGreaterThan(10);
+  });
+});
+
+describe('trail colours by day', () => {
+  it('keeps the cool ones darker than the water, or they are lost on it', () => {
+    const { water } = chartColours(resolve(LIGHT));
+    for (const c of heightColours(resolve(LIGHT)).slice(3, 6)) {
+      expect(luminance(c)).toBeLessThan(luminance(water));
+      expect([c, contrast(c, water) >= 1.8]).toEqual([c, true]);
+    }
   });
 });

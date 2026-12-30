@@ -330,7 +330,7 @@
           <g transform={catchUp(icao, plume)}>
             {#if plume.fade}
               <radialGradient id="{uid}-{icao}-shadow" gradientUnits="userSpaceOnUse" cx={plume.fade.x} cy={plume.fade.y} r={plume.fade.r}>
-                <stop offset="0.2" /><stop offset="0.6" stop-opacity="0.45" /><stop offset="1" stop-opacity="0.12" />
+                <stop offset="0.2" /><stop offset="0.6" class="mid" /><stop offset="1" class="end" />
               </radialGradient>
             {/if}
             {#each plume.shadow as t, k (k)}<path d={t.d} fill={plume.fade ? `url(#${uid}-${icao}-shadow)` : undefined} fill-opacity={t.opacity} />{/each}
@@ -345,7 +345,7 @@
       {#if plume.fade}
         {#each plume.colors as c, k (c)}
           <radialGradient id="{uid}-{icao}-{k}" gradientUnits="userSpaceOnUse" cx={plume.fade.x} cy={plume.fade.y} r={plume.fade.r} style:--c={c}>
-            <stop offset="0.2" /><stop offset="0.6" stop-opacity="0.45" /><stop offset="1" stop-opacity="0.12" />
+            <stop offset="0.2" /><stop offset="0.6" class="mid" /><stop offset="1" class="end" />
           </radialGradient>
         {/each}
       {/if}
@@ -556,6 +556,12 @@
   .smoke stop {
     stop-color: color-mix(in srgb, var(--c) var(--map-smoke), var(--map-foam));
   }
+  .smoke .mid {
+    stop-opacity: var(--map-smoke-mid);
+  }
+  .smoke .end {
+    stop-opacity: 0.12;
+  }
   .smoke path:not([fill]) {
     fill: color-mix(in srgb, var(--c) var(--map-smoke), var(--map-foam));
   }
@@ -566,10 +572,16 @@
   }
   /* smoke is thin: fainter than a plane's shadow */
   .shadows.ofsmoke {
-    opacity: calc(var(--map-shadow-depth) * var(--light, 0) * 0.6);
+    opacity: calc(var(--map-shadow-depth) * var(--light, 0) * var(--map-smoke-shadow));
   }
   .ofsmoke stop {
     stop-color: var(--map-shadow);
+  }
+  .ofsmoke .mid {
+    stop-opacity: var(--map-smoke-shadow-mid);
+  }
+  .ofsmoke .end {
+    stop-opacity: var(--map-smoke-shadow-end);
   }
   .plane {
     cursor: pointer;

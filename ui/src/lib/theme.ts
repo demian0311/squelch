@@ -217,9 +217,10 @@ export function seaName(t: Theme, water: string): string {
 }
 
 /** Plane trails by height, red, orange, yellow, green, blue, purple, pink from the ground up (`HEIGHT_BANDS`). Fixed, not the theme's:
- * a theme's orange and yellow are often too near each other to tell apart in a trail, and by day both are brown. */
+ * a theme's orange and yellow are often too near each other to tell apart in a trail, and by day both are brown.
+ * By day green, blue and purple are deep: as bright as the water they were lost on it. */
 export const heightColours = (t: Theme): string[] =>
-  t.mode === 'light' ? ['#d92a1c', '#f27a0c', '#f2cf00', '#22a045', '#1f62d6', '#8a35d0', '#f03fa8'] : ['#ff5546', '#ff9a2e', '#ffe23d', '#4fdc72', '#4da0ff', '#b46bff', '#ff85d8'];
+  t.mode === 'light' ? ['#d3200f', '#f06a00', '#f5c400', '#0b7a2c', '#1546b8', '#7a22c4', '#e0288f'] : ['#ff5546', '#ff9a2e', '#ffe23d', '#4fdc72', '#4da0ff', '#b46bff', '#ff85d8'];
 
 /** The shadow of a plane or a ship and how much of the map it hides (#125). Night water is dark already, so there it is nearly
  * black and a little stronger. Faint on purpose: at twice this the shadows crowded the planes (owner, 2026-12-25). */
@@ -304,7 +305,13 @@ export function apply(t: Theme) {
     // smoke and wakes
     '--map-foam': t.mode === 'light' ? t.background : t.bright_foreground,
     // how much of its height colour a plane's smoke keeps
-    '--map-smoke': t.mode === 'light' ? '80%' : '85%',
+    '--map-smoke': t.mode === 'light' ? '95%' : '85%',
+    // how much of it is left past the middle of the trail: a bright map takes more of it away
+    '--map-smoke-mid': t.mode === 'light' ? '0.62' : '0.45',
+    // its shadow: how strong beside a plane's, then what is left past the middle and at the end
+    '--map-smoke-shadow': t.mode === 'light' ? '0.5' : '0.6',
+    '--map-smoke-shadow-mid': t.mode === 'light' ? '0.2' : '0.45',
+    '--map-smoke-shadow-end': t.mode === 'light' ? '0' : '0.12',
     ...Object.fromEntries(heightColours(t).map((c, i) => [`--height-${i + 1}`, c])),
     '--map-shadow': mapShadow(t).colour,
     '--map-shadow-depth': String(mapShadow(t).depth),
