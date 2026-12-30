@@ -119,7 +119,7 @@
   // the picked ship last, so it lies over the rest
   let drawn = $derived(picked === null ? dots : [...dots].sort((a, b) => Number(a.s.mmsi === picked) - Number(b.s.mmsi === picked)));
 
-  // its ring is drawn over every ship; the ships keep their order, since one moved in the page under the pointer is left and entered again
+  // it is drawn again over every ship; the ships keep their order, since one moved in the page under the pointer is left and entered again
   let hovered = $derived(hoverId === null ? undefined : dots.find((d) => d.s.mmsi === hoverId));
 
   // ---- zoom and pan; null = the map frames its ships by itself ----
@@ -303,7 +303,7 @@
       const p = spot(lon2, to.port.lat);
       const [dx, dy] = [p.x - d.x, p.y - d.y];
       const long = Math.hypot(dx, dy);
-      const from = (markPx(d.s) + 3) * kmPerPx;
+      const from = (reach(d.s) + 8) * kmPerPx;
       const e = EDGE_PX * kmPerPx;
       const inside: Taken = [view.x - halfW + e, view.y - halfKm + EDGE_TOP_PX * kmPerPx, view.x + halfW - e, view.y + halfKm - e];
       const part = clip([d.x, d.y, p.x, p.y], inside);
@@ -341,8 +341,6 @@
     const k = hullSize(s, kmPerPx);
     return (Math.max(k.wide, k.long) / 2) * (!k.true && s.mmsi === picked ? PICKED_SCALE : 1);
   }
-  /** the circle round a picked or pointed-at ship, px */
-  const markPx = (s: Ship) => Math.max(18, reach(s) + 5);
   /** A long hull is in the way of labels along its length, not as a square as wide as it is long. */
   function hullSpots(d: Dot) {
     const k = hullSize(d.s, kmPerPx);
@@ -381,6 +379,23 @@
     }),
   );
 </script>
+
+<!-- one ship; `marked`: a line round its own hull, outside the dark edge (#152) -->
+{#snippet craft(d: Dot, marked: boolean)}
+  {@const s = d.s}
+  {@const fam = shipFamily(s.ship_type)}
+  {@const k = hullSize(s, kmPerPx)}
+  {@const grow = kmPerPx * (s.mmsi === picked && !k.true ? PICKED_SCALE : 1)}
+  {@const deck = DECK[artOf(fam, s.length_m)]}
+  <g class:unsure={isUnsure(s)} style="--hull:{hullFill(fam)}" transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
+    {#if marked}<path d={deck[0].d} class="rim" />{/if}
+    {#each deck as p, i (i)}
+      {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
+      {:else if i === 0}<path d={p.d} class="hull" />
+      {:else}<path d={p.d} fill={p.fill} />{/if}
+    {/each}
+  </g>
+{/snippet}
 
 {#snippet rain()}<MapRain {lat} {lon} box={viewBox} colour={palette.rain} close={rainClose} />{/snippet}
 
@@ -475,26 +490,19 @@
   </g>
   {#each drawn as d (d.s.mmsi)}
     {@const s = d.s}
-    {@const fam = shipFamily(s.ship_type)}
     {@const isPicked = s.mmsi === picked}
     {@const isOwn = s.mmsi === own?.mmsi}
     {@const l = labels.get(String(s.mmsi))}
-    {@const k = hullSize(s, kmPerPx)}
-    {@const grow = kmPerPx * (isPicked && !k.true ? PICKED_SCALE : 1)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked && s.mmsi !== hoverId} onpointerenter={() => onHover?.(s.mmsi)} onpointerleave={() => onHover?.(null)} style="--hull:{hullFill(fam)}" onclick={() => pick(() => onPick(s.mmsi))}>
-      <g class:unsure={isUnsure(s)} transform="translate({d.x} {d.y}) rotate({facing(s) - up}) scale({(k.wide / DECK_WIDE) * grow} {(k.long / DECK_LONG) * grow})">
-        {#each DECK[artOf(fam, s.length_m)] as p, i (i)}
-          {#if p.line}<path d={p.d} class="rig" style="stroke:{p.fill};stroke-width:{p.line}" />
-          {:else if i === 0}<path d={p.d} class="hull" />
-          {:else}<path d={p.d} fill={p.fill} />{/if}
-        {/each}
-      </g>
-      {#if isPicked}<circle cx={d.x} cy={d.y} r={markPx(s) * kmPerPx} class="mark" />{/if}
+    <g class="ship" class:picked={isPicked} class:own={isOwn} class:dim={picked !== null && !isPicked && s.mmsi !== hoverId} onpointerenter={() => onHover?.(s.mmsi)} onpointerleave={() => onHover?.(null)} onclick={() => pick(() => onPick(s.mmsi))}>
+      {@render craft(d, isPicked)}
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * kmPerPx} class="label">{labelText(s)}</text>{/if}
     </g>
   {/each}
-  {#if hovered}<circle cx={hovered.x} cy={hovered.y} r={markPx(hovered.s) * kmPerPx} class="pointed" />{/if}
+  <!-- drawn again over every ship, with its line; the pointer goes through to the ship itself -->
+  {#if hovered && hovered.s.mmsi !== picked}
+    <g class="pointed" class:own={hovered.s.mmsi === own?.mmsi}>{@render craft(hovered, true)}</g>
+  {/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -678,19 +686,19 @@
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
-  .mark {
+  .pointed,
+  .rim {
+    pointer-events: none;
+  }
+  .rim {
     fill: none;
     stroke: var(--fg-bright);
-    stroke-width: 1.5;
-    stroke-dasharray: 3 2;
+    stroke-width: 9;
+    stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  .pointed {
-    fill: none;
-    stroke: var(--fg-bright);
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
+  .picked .rim {
+    stroke: var(--yellow);
   }
   .picked .label {
     font-weight: 700;

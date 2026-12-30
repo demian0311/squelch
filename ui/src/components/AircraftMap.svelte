@@ -200,10 +200,9 @@
   ]);
   // the picked plane last, so it lies over the rest
   let drawn = $derived(selected ? [...planes].sort((a, b) => Number(a.icao === selected) - Number(b.icao === selected)) : planes);
-  // its ring is drawn over every plane; the planes keep their order, since one moved in the page under the pointer is left and entered again
+  // it is drawn again over every plane; the planes keep their order, since one moved in the page under the pointer is left and entered again
   let hovered = $derived(hoverId ? (planes.find((p) => p.icao === hoverId) ?? null) : null);
   const faint = (icao: string) => (lit ? !lit.has(icao) : !!selected && icao !== selected && icao !== hoverId);
-  const RING_GAP_PX = 2;
   // these props come from one object made anew with each status; a derived number changes only when the number does,
   // so the lines are drawn again only when the map has moved
   let lat = $derived(centre.lat);
@@ -276,6 +275,25 @@
     return cachedLines;
   }
 </script>
+
+<!-- one plane, its middle at 0, 0; `marked`: a line round its own shape, outside the dark edge (#152) -->
+{#snippet craft(p: MapPlane, marked: boolean)}
+  {#if p.heading !== null}
+    <!-- `aboveOf` is 100 long -->
+    <g transform="rotate({p.heading}) scale({(p.look ? reachPx(p) / 50 : reachPx(p)) * kmPerPx})">
+      {#if marked}<path d={p.look ? outlineOf(p.look) : PLANE} class="rim" />{/if}
+      {#if p.look}
+        <path d={outlineOf(p.look)} class="edge" />
+        {#each aboveOf(p.look) as l, i (i)}<path d={l.d} fill={l.fill} class="part" />{/each}
+      {:else}
+        <path d={PLANE} class="arrow" />
+      {/if}
+    </g>
+  {:else}
+    {#if marked}<circle r={ARROW_PX * 0.5 * kmPerPx} class="rim" />{/if}
+    <circle r={ARROW_PX * 0.5 * kmPerPx} class="arrow" />
+  {/if}
+{/snippet}
 
 <!-- the picked row's chevron also clears the pick, so the map needs no key handler -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -392,17 +410,7 @@
     <g transform="translate({p.x} {p.y})" class="plane" class:alarm={p.alarm} class:picked={p.icao === selected} class:dim={faint(p.icao)} onpointerenter={() => onhover?.(p.icao)} onpointerleave={() => onhover?.(null)} onclick={() => pick(() => onpick?.(p.icao))}>
       <!-- only for a plane whose name found no room on the map -->
       {#if !l}<title>{p.name}</title>{/if}
-      {#if p.heading !== null && p.look}
-        <!-- `aboveOf` is 100 long -->
-        <g transform="rotate({p.heading}) scale({(reachPx(p) / 50) * kmPerPx})">
-          <path d={outlineOf(p.look)} class="edge" />
-          {#each aboveOf(p.look) as l, i (i)}<path d={l.d} fill={l.fill} class="part" />{/each}
-        </g>
-      {:else if p.heading !== null}
-        <path d={PLANE} transform="rotate({p.heading}) scale({(p.icao === selected ? PICKED_SCALE : 1) * ARROW_PX * kmPerPx})" class="arrow" />
-      {:else}
-        <circle r={ARROW_PX * 0.5 * kmPerPx} class="arrow" />
-      {/if}
+      {@render craft(p, p.icao === selected)}
       {#if l}<text x={l.x - p.x} y={l.y - p.y} font-size={LABEL_PX * kmPerPx} class="label">{p.name}</text>{/if}
       {#if l && way}
         <g class="way" class:down={way === 'descend'} transform="translate({l.x - p.x + (nameWidth(p.name, p.icao === selected) + WAY_GAP_PX) * kmPerPx} {l.y - p.y - WAY_PX * 0.9 * kmPerPx}) scale({(WAY_PX / 24) * kmPerPx})">
@@ -412,7 +420,10 @@
       {/if}
     </g>
   {/each}
-  {#if hovered}<circle cx={hovered.x} cy={hovered.y} r={(reachPx(hovered) + RING_GAP_PX) * kmPerPx} class="pointed" />{/if}
+  <!-- drawn again over every plane, with its line; the pointer goes through to the plane itself -->
+  {#if hovered && hovered.icao !== selected}
+    <g transform="translate({hovered.x} {hovered.y})" class="pointed" class:alarm={hovered.alarm}>{@render craft(hovered, true)}</g>
+  {/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -564,12 +575,16 @@
   .plane {
     cursor: pointer;
   }
-  .pointed {
+  .pointed,
+  .rim {
+    pointer-events: none;
+  }
+  .rim {
     fill: none;
     stroke: var(--fg-bright);
-    stroke-width: 2;
+    stroke-width: 8;
+    stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
-    pointer-events: none;
   }
   .arrow {
     fill: var(--fg-bright);
@@ -588,13 +603,11 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  .picked .edge {
+  .picked .rim {
     stroke: var(--yellow);
-    stroke-width: 4;
   }
   .picked .arrow {
     fill: var(--yellow);
-    stroke: var(--fg-bright);
   }
   .picked .label {
     font-weight: 700;

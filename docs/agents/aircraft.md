@@ -48,7 +48,10 @@
     - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and the icon before the height is climb, descend or level. No rate: no tilt, no icon.
     - Map: the climb or descend arrow follows the name; `placeLabels` keeps room for it (`WAY_ROOM`). Nothing for level.
     - Seen 2026-12-26 through `squelch serve` with the simulator in headless Chromium, five made-up planes, light and dark, a row opened. Seen 2026-12-27 in the app window on macOS with 13 live planes on the real dongle: climbs, descents and level.
-  - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a ring drawn over every plane, a wider trail, no fade behind a picked plane, a filled row.
+  - Pointing at a plane on the map or at its row lights both (`hoverId` in `AirplanesScreen.svelte`, `onhover` on the map; owner asked 2026-12-27): a line round its shape, a wider trail, no fade behind a picked plane, a filled row.
+    - The line is `.rim` under the dark edge: bright when pointed at, yellow when picked, the same on Ships. Owner's pick 2026-12-29 over a circle, a glow, one flat colour and a lift (#152, mockup https://claude.ai/artifact/3KDBADY1T5noJweBYVEWbx).
+    - The hovered craft is drawn a second time over every other (`craft` snippet, `.pointed`), and the pointer goes through the copy.
+    - Seen 2026-12-29 through `squelch serve` (simulated receiver) in headless Chromium, both maps, planes put into the status by the script; light theme, and Airplanes in dark. Not seen: WKWebView, the real dongle.
     - The hovered plane is not moved to the end of `drawn`: a node moved under the pointer is left and entered again.
     - From the map, a row out of sight scrolls into view, but not while a plane's or an airport's card is open.
     - Seen 2026-12-27 on a test page in headless WebKit (light and dark) and Chromium, 26 made-up planes updated every 300 ms: the ring never dropped. The owner confirmed it in the running app the same day.
