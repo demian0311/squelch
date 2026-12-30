@@ -45,8 +45,10 @@
     tape: Tape | null;
     lastTape: string | null;
     onTape: (on: boolean) => void;
+    /** at least one AIS channel is being received now */
+    receiving: boolean;
   }
-  let { hue, ships: heard, wakes, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, palette, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape }: Props = $props();
+  let { hue, ships: heard, wakes, notMine, onNotMine, mine, onMine, onLand, onOnLand, site, palette, now, share, onShare, waterfall, onSeeRadio, tape, lastTape, onTape, receiving }: Props = $props();
 
   const SHIP_DAYS = 14;
   const EARLIER_REFRESH_MS = 60_000;
@@ -355,7 +357,7 @@
           {#if !own}
             <div class="empty big">
               <Icon name="ship" size={40} />
-              <p>Listening for AIS on 161.975 and 162.025 MHz · no ships yet</p>
+              <p>{receiving ? 'Listening for AIS on 161.975 and 162.025 MHz · no ships yet' : 'Not receiving AIS'}</p>
             </div>
           {/if}
         {/each}
