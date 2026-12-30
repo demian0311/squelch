@@ -479,7 +479,7 @@
                 <small class="line" class:brief={!open}>
                   {#if r.a.on_ground}<span><Icon name="level" size={13} />on the ground</span>
                   {:else if r.a.alt_ft !== null}
-                    <span>{#if climb}<i class="way" class:up={climb === 'climb'} class:down={climb === 'descend'}><Icon name={climb} size={13} /></i>{/if}{height(r.a)}</span>
+                    <span>{height(r.a)}</span>
                     {#if open && climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : fpm(r.a.vrate_fpm!)}</span>{/if}
                   {/if}
                   {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{Math.round(r.a.speed_kt * MPH_PER_KT)} mph</span>{/if}
@@ -1056,8 +1056,7 @@
   .line .down {
     color: var(--orange);
   }
-  .line .arrow,
-  .line .way {
+  .line .arrow {
     display: inline-grid;
   }
   .line .note {
