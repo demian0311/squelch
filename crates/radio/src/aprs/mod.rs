@@ -133,16 +133,16 @@ impl Aprs {
     }
 }
 
-/// The simulator's stations near Denver, as one signal that repeats. Callsigns and places are made up.
+/// The simulator's stations near San Diego, as one signal that repeats. Callsigns and places are made up.
 pub fn sim_signal(amp: f32) -> crate::device::SimSignal {
     let said: [(&str, &[&str], &[u8]); 7] = [
-        ("N0CALL-9", &["WIDE1-1"], b"!3946.10N/10453.20W>075/048/A=005310 Commuting"),
-        ("N0CALL-7", &["N0RLY-3*", "WIDE2-1"], b"!3959.80N/10517.50W[240/002/A=005720 On foot"),
-        ("N0WX", &["WIDE2-1"], b"!3936.40N/10502.30W_310/009g017t028r000h41b10142Garden station"),
-        ("N0RLY-3", &[], b"!3943.90N/10514.10W#PHG5830Lookout relay"),
-        ("N0HOME", &["N0RLY-3*"], b"=3952.70N/10508.80W-Listening on 146.52"),
-        ("N0CALL-11", &["WIDE2-1"], b"!4005.30N/10431.70WO120/031/A=061200 School balloon"),
-        ("N0HOME", &[], b";FIELD DAY*092345z3948.20N/10509.90W;Come and visit"),
+        ("N0CALL-9", &["WIDE1-1"], b"!3246.10N/11709.20W>075/048/A=000310 Commuting"),
+        ("N0CALL-7", &["N0RLY-3*", "WIDE2-1"], b"!3301.00N/11658.00W[240/002/A=001720 On foot"),
+        ("N0WX", &["WIDE2-1"], b"!3236.40N/11703.30W_310/009g017t064r000h41b10142Garden station"),
+        ("N0RLY-3", &[], b"!3241.80N/11656.00W#PHG5830Lookout relay"),
+        ("N0HOME", &["N0RLY-3*"], b"=3252.70N/11712.80W-Listening on 146.52"),
+        ("N0CALL-11", &["WIDE2-1"], b"!3305.30N/11640.70WO120/031/A=061200 School balloon"),
+        ("N0HOME", &[], b";FIELD DAY*092345z3246.20N/11713.90W;Come and visit"),
     ];
     // a square wave of the tones: at this rate a half wave is 11 or 6 symbols long
     const RATE: usize = 26_400;
@@ -186,7 +186,7 @@ mod tests {
         let names: Vec<&str> = got.stations.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["FIELD DAY", "N0CALL-11", "N0CALL-7", "N0CALL-9", "N0HOME", "N0RLY-3", "N0WX"]);
         assert_eq!(got.stations[2].via, ["N0RLY-3"]);
-        assert_eq!(got.stations[6].weather.unwrap().temp_f, Some(28.0));
+        assert_eq!(got.stations[6].weather.unwrap().temp_f, Some(64.0));
         assert_eq!(got.stations[0].by.as_deref(), Some("N0HOME"));
     }
 

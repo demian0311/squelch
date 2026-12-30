@@ -165,7 +165,11 @@ fn types_in(path: &Path, icaos: &[String]) -> HashMap<String, String> {
 
 /// The types of these aircraft; one the list does not have is left out.
 pub fn types(icaos: &[String]) -> HashMap<String, String> {
-    path().map_or_else(HashMap::new, |p| types_in(&p, icaos))
+    #[allow(unused_mut)]
+    let mut found = path().map_or_else(HashMap::new, |p| types_in(&p, icaos));
+    #[cfg(feature = "demo")]
+    found.extend(icaos.iter().filter_map(|i| Some((i.clone(), crate::demo::plane_type(i)?.to_string()))));
+    found
 }
 
 /// Downloads the list, keeps it, and returns how many aircraft it has.

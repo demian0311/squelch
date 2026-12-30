@@ -101,6 +101,8 @@ export interface AmStation {
 export interface Status {
   device: string;
   simulated: boolean;
+  /** Demo mode: where its made-up data is set, "lat, lon"; shown instead of the saved location. */
+  place?: string | null;
   error: string | null;
   sample_rate: number;
   center_hz: number;

@@ -13,6 +13,8 @@ pub mod bands;
 pub mod callinfo;
 pub mod cushion;
 pub mod cw;
+#[cfg(feature = "demo")]
+pub mod demo;
 pub mod demod;
 pub mod detect;
 pub mod device;

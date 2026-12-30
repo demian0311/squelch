@@ -576,10 +576,21 @@
   // ── location ────────────────────────────────────
   // one setting for everything that depends on where you are: station passes, nearby repeaters
 
-  let location = $state(store.getSettings().location ?? '');
+  let savedLocation = $state(store.getSettings().location ?? '');
+  // demo mode puts everything round a harbour of its own; the saved location is left alone
+  let demoPlace = $derived(status?.place ?? null);
+  let location = $derived(demoPlace ?? savedLocation);
+  function startDemo() {
+    store.pretend();
+    whereabouts = null;
+    shipAboard = null;
+  }
+  $effect(() => {
+    if (demoPlace) untrack(loadIss);
+  });
   function setLocation(v: string) {
-    location = v.trim();
-    store.setSetting('location', location || null);
+    savedLocation = v.trim();
+    store.setSetting('location', savedLocation || null);
     loadIss();
   }
 
@@ -1305,7 +1316,7 @@
   let hereTimer: ReturnType<typeof setTimeout> | undefined;
   setContext<ImHere>(IM_HERE, {
     get offered() {
-      return !aboard;
+      return !aboard && !demoPlace;
     },
     set(lat, lon) {
       const text = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
@@ -1987,7 +1998,7 @@
     colours = s.colours ?? 'auto';
     ppmByHand = s.crystal_ppm != null;
     if (s.crystal_ppm != null) ppm = s.crystal_ppm;
-    if ((s.location ?? '') !== location) setLocation(s.location ?? '');
+    if ((s.location ?? '') !== savedLocation) setLocation(s.location ?? '');
   }
   let fileError = $derived(settingsError ?? scheduleError);
   let dismissed = $state(new Set<string>());
@@ -2520,6 +2531,10 @@
           if (!s.hd) hdImages = [];
           if (s.hd?.digital) hdAudioAt = Date.now();
           recordBoards(s.signals);
+          const demo = !!s.place;
+          if (demo && !status?.place) startDemo();
+          // a dongle was plugged in: nothing made up may stay on the page
+          else if (!demo && status?.place) window.location.reload();
           status = s;
           if (s.look?.line && s.look.line.seq !== emsLines[0]?.seq) {
             emsLines = addLine(emsLines, s.look.line);
@@ -3190,7 +3205,7 @@
                     {:else if !home?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
                     {:else}<small>ZIP code, state, lat, lon, or right-click a map</small>{/if}
                   </span>
-                  <input bind:this={locationInput} value={location} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. Or right-click a map and press I'm here. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
+                  <input bind:this={locationInput} value={savedLocation} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. Or right-click a map and press I'm here. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
                 </label>
                 <OwnRepeaters />
               </div>

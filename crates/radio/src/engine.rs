@@ -114,6 +114,8 @@ pub struct Row {
 pub struct Status {
     pub device: String,
     pub simulated: bool,
+    /// Demo mode: where its made-up data is set, "lat, lon"; the page shows that place instead of the saved location.
+    pub place: Option<String>,
     pub error: Option<String>,
     pub sample_rate: u32,
     pub center_hz: f64,
@@ -213,6 +215,7 @@ impl Engine {
         }
         match RtlSdr::open(0, SAMPLE_RATE) {
             Ok(d) => (Box::new(d), None),
+            Err(_) if DEMO_BY_ITSELF => (Box::new(SimSource::new(SAMPLE_RATE, demo_signals(), true)), None),
             Err(_) => (Box::new(Closed), None),
         }
     }
@@ -241,19 +244,29 @@ impl Engine {
             .name("radio".into())
             .spawn(move || {
                 let mut open = Some(open);
+                // a dongle plugged in while the demo ran
+                let mut arrived: Option<Box<dyn IqSource>> = None;
                 let mut fails = 0u32;
                 loop {
                     let began = Instant::now();
                     let failed = catch_unwind(AssertUnwindSafe(|| {
-                        let (src, why) = match open.take() {
-                            Some(open) => open(),
-                            None => Self::open_source(),
+                        let plugged = arrived.is_some();
+                        let (src, why) = match (arrived.take(), open.take()) {
+                            (Some(dongle), _) => (dongle, None),
+                            (None, Some(open)) => open(),
+                            (None, None) => Self::open_source(),
                         };
-                        let first = if fails == 0 { Vec::new() } else { locked(&again).clone() };
+                        let first = if fails == 0 && !plugged { Vec::new() } else { locked(&again).clone() };
                         run(&sound, src, why, first, fails > 0, &rx, &on_row, &on_status)
                     }));
-                    if failed.is_ok() {
-                        return;
+                    match failed {
+                        Ok(None) => return,
+                        Ok(dongle) => {
+                            arrived = dongle;
+                            fails = 0;
+                            continue;
+                        }
+                        Err(_) => {}
                     }
                     fails = if began.elapsed() > STEADY { 1 } else { fails + 1 };
                     let wait = Duration::from_secs(1 << fails.min(5));
@@ -411,7 +424,15 @@ impl Turns {
     }
 }
 
+/// A debug build with the demo shows it by itself when no dongle answers; any other build keeps looking for one.
+const DEMO_BY_ITSELF: bool = cfg!(all(feature = "demo", debug_assertions));
+/// How often such a demo looks for a dongle.
+const DONGLE_LOOK: Duration = Duration::from_secs(2);
+/// The same while another program holds the one that is plugged in: each try prints librtlsdr's complaint.
+const DONGLE_HELD: Duration = Duration::from_secs(30);
+
 /// `first` is carried out before anything from `rx`; `restarted` says an earlier run failed.
+/// Returns a dongle that was plugged in while the demo ran, to start afresh with; `None` when told to stop.
 fn run(
     sound: &Option<Sound>,
     mut src: Box<dyn IqSource>,
@@ -421,9 +442,21 @@ fn run(
     rx: &Receiver<Command>,
     on_row: impl Fn(Row),
     on_status: impl Fn(Status),
-) {
+) -> Option<Box<dyn IqSource>> {
     let rate = src.sample_rate();
     let simulated = src.name() == "Simulated receiver";
+    // the demo's tower and calls replace what the voice decoders make of the simulator's bare carriers
+    let demo_on = cfg!(feature = "demo") && simulated;
+    #[cfg(feature = "demo")]
+    let demo = std::cell::RefCell::new(crate::demo::Demo::new());
+    #[cfg(feature = "demo")]
+    let on_status = |mut s: Status| {
+        if simulated {
+            demo.borrow_mut().fill(&mut s);
+        }
+        on_status(s)
+    };
+    let mut dongle_look_at = Instant::now() + DONGLE_LOOK;
     let mut device = match (&simulated_because, simulated) {
         (Some(why), _) => format!("Simulated receiver ({why})"),
         _ => src.name(),
@@ -514,7 +547,7 @@ fn run(
     loop {
         loop {
             match first.next().map_or_else(|| rx.try_recv(), Ok) {
-                Ok(Command::Stop) | Err(TryRecvError::Disconnected) => return,
+                Ok(Command::Stop) | Err(TryRecvError::Disconnected) => return None,
                 Ok(Command::Tune { center_hz, tuned_hz }) => {
                     // while the two aircraft jobs take turns, the turns say where the dongle sits
                     let center_hz = if turns.is_some() { center } else { center_hz };
@@ -645,6 +678,8 @@ fn run(
                     }
                 }
                 Ok(Command::Ft8Dials(dials)) => {
+                    #[cfg(feature = "demo")]
+                    demo.borrow_mut().dials(&dials);
                     if dials.is_empty() {
                         ft8 = None;
                     } else {
@@ -706,6 +741,8 @@ fn run(
                 }
                 Ok(Command::P25Picks { hold, skip }) => {
                     p25_picks = (hold, skip);
+                    #[cfg(feature = "demo")]
+                    demo.borrow_mut().picks(p25_picks.0, &p25_picks.1);
                     if let Some(c) = p25.as_mut().and_then(|p| p.set_picks(p25_picks.0, &p25_picks.1)) {
                         center = c;
                         if let Err(e) = src.set_center(center as u32) {
@@ -793,6 +830,14 @@ fn run(
             match done.and_then(|p| o.apply(p)) {
                 Ok(p) => player = Some(p),
                 Err(e) => error = Some(format!("playing {}: {e:#}", o.path.display())),
+            }
+        }
+
+        if DEMO_BY_ITSELF && simulated && std::env::var_os("SQUELCH_SIM").is_none() && Instant::now() > dongle_look_at {
+            dongle_look_at = Instant::now() + if RtlSdr::device_count() > 0 { DONGLE_HELD } else { DONGLE_LOOK };
+            // one that another program holds does not open, and the demo goes on
+            if let Ok(d) = RtlSdr::open(0, SAMPLE_RATE) {
+                return Some(Box::new(d));
             }
         }
 
@@ -980,7 +1025,9 @@ fn run(
             }
         }
 
-        if let Some(scan) = &mut repscan {
+        if demo_on && (repscan.is_some() || p25.is_some() || dmr.is_some()) {
+            pcm.clear();
+        } else if let Some(scan) = &mut repscan {
             let play = scan.process(&iq, center, &signals, squelch_db);
             let hz = match play {
                 Play::Dmr(hz) | Play::Fm(hz) => Some(hz),
@@ -1065,7 +1112,7 @@ fn run(
         if let Some(l) = &mut look {
             // a call in progress, or a plain channel someone is listening to, holds a look off
             let busy = match &p25 {
-                Some(p) => p.in_call() || p.scanning(),
+                Some(p) => !demo_on && (p.in_call() || p.scanning()),
                 None => squelch.is_open(),
             };
             if let Some(hz) = l.tick(iq.len() as i64, busy) {
@@ -1231,6 +1278,7 @@ fn send_status(
     on_status(Status {
         device: device.to_string(),
         simulated,
+        place: None,
         error: error.clone(),
         sample_rate: rate,
         center_hz: center,
@@ -1298,7 +1346,7 @@ pub fn demo_signals() -> Vec<SimSignal> {
         nfm(860.2125, 0.15, 900.0),
         nfm(866.5875, 0.1, 700.0),
         // a weather balloon, so the decoders have something to find
-        SimSignal { hz: 403.3e6, amp: 0.3, fm_dev: 3_000.0, am_depth: 0.0, tone_hz: crate::sonde::dfm::BAUD as f64, symbols: Some(crate::sonde::dfm::simulate(23_038_743, 39.7392, -104.9903, 10_000.0).into()) },
+        SimSignal { hz: 403.3e6, amp: 0.3, fm_dev: 3_000.0, am_depth: 0.0, tone_hz: crate::sonde::dfm::BAUD as f64, symbols: Some(crate::sonde::dfm::simulate(23_038_743, 32.85, -117.12, 10_000.0).into()) },
         // utility meters on 915 MHz, each with its own pace; the numbers are made up
         meter(912.05, 0.12, 55_501_234, Kind::Gas, 4_812, true, 7.0),
         meter(912.31, 0.10, 55_507_718, Kind::Gas, 11_960, true, 11.0),
@@ -1306,7 +1354,7 @@ pub fn demo_signals() -> Vec<SimSignal> {
         meter(913.22, 0.06, 55_509_031, Kind::Water, 733, true, 17.0),
         meter(913.48, 0.05, 55_506_675, Kind::Unknown, 52_290, true, 23.0),
         meter(911.72, 0.04, 55_504_419, Kind::Gas, 2_948, false, 13.0),
-        // ships off Cozumel: the one you are on loud on channel A, the rest in turn on B; they move for two
+        // ships off San Diego: the one you are on loud on channel A, the rest in turn on B; they move for two
         // minutes, then start over
         ais_own,
         ais_others,
@@ -1385,6 +1433,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "demo", ignore = "the demo's tower stands in for the search")]
     fn a_p25_band_with_no_control_channel_in_the_capture_is_scanned_hop_by_hop() {
         let signals = vec![SimSignal { hz: 853.9375e6, amp: 0.2, fm_dev: 3_000.0, am_depth: 0.0, tone_hz: 440.0, symbols: None }];
         let source = Box::new(SimSource::new(SAMPLE_RATE, signals, true));

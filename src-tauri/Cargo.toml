@@ -5,6 +5,9 @@ edition = "2021"
 description = "Squelch: an RTL-SDR receiver"
 license = "GPL-3.0-or-later"
 
+[features]
+demo = ["radio/demo"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

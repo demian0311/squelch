@@ -424,18 +424,18 @@ pub fn sim_signal(hz: f64, amp: f32, ships: &[SimShip], secs: f64) -> crate::dev
     crate::device::SimSignal { hz, amp, fm_dev: 2_400.0, am_depth: 0.0, tone_hz: phy::BAUD as f64, symbols: Some(levels) }
 }
 
-/// The simulator's ships, off Cozumel. MMSIs and callsigns are made up.
+/// The simulator's ships, off San Diego. MMSIs and callsigns are made up.
 pub fn sim_ships() -> (SimShip, Vec<SimShip>) {
     let ship = |mmsi, name, callsign, ship_type, length_m, beam_m, destination, status, lat, lon, speed, course| SimShip { mmsi, name, callsign, ship_type, length_m, beam_m, destination, status, lat, lon, speed, course, class_b: false, anonymous: false };
-    let own = ship(999_000_101, "Coral Tide", "ZZ0101", 60, 294, 38, "Cozumel", 0, 20.51, -86.97, 14.0, 200.0);
+    let own = ship(999_000_101, "Coral Tide", "ZZ0101", 60, 294, 38, "San Diego", 0, 32.62, -117.25, 14.0, 200.0);
     let mut others = vec![
-        ship(999_000_102, "Cozumel Express", "ZZ0102", 40, 41, 12, "Cozumel", 0, 20.56, -87.01, 22.0, 140.0),
-        ship(999_000_103, "Mayan Star", "ZZ0103", 60, 311, 41, "Cozumel", 5, 20.43, -86.97, 0.0, 0.0),
-        ship(999_000_104, "Atlantic Cedar", "ZZ0104", 70, 183, 28, "Houston", 0, 20.70, -86.62, 12.0, 10.0),
-        ship(999_000_105, "Gulf Pioneer", "ZZ0105", 80, 228, 32, "Freeport", 0, 20.22, -86.68, 11.0, 25.0),
-        ship(999_000_106, "Don Chepe", "ZZ0106", 30, 12, 4, "", 7, 20.62, -86.84, 4.0, 300.0),
-        ship(999_000_107, "", "", 0, 0, 0, "", 0, 20.36, -86.80, 9.0, 60.0),
-        ship(999_000_108, "Blue Heron", "ZZ0108", 36, 13, 4, "", 8, 20.33, -87.12, 6.0, 175.0),
+        ship(999_000_102, "Harbor Express", "ZZ0102", 40, 41, 12, "San Diego", 0, 32.708, -117.178, 12.0, 322.0),
+        ship(999_000_103, "Mayan Star", "ZZ0103", 60, 311, 41, "San Diego", 5, 32.7175, -117.1755, 0.0, 0.0),
+        ship(999_000_104, "Atlantic Cedar", "ZZ0104", 70, 183, 28, "Long Beach", 0, 32.55, -117.45, 12.0, 335.0),
+        ship(999_000_105, "Gulf Pioneer", "ZZ0105", 80, 228, 32, "San Diego", 0, 32.45, -117.35, 11.0, 25.0),
+        ship(999_000_106, "Don Chepe", "ZZ0106", 30, 12, 4, "", 7, 32.60, -117.30, 4.0, 300.0),
+        ship(999_000_107, "", "", 0, 0, 0, "", 0, 32.70, -117.40, 9.0, 330.0),
+        ship(999_000_108, "Blue Heron", "ZZ0108", 36, 13, 4, "", 8, 32.64, -117.21, 6.0, 185.0),
     ];
     others[5].anonymous = true;
     others[6].class_b = true;
@@ -522,7 +522,7 @@ mod tests {
         let by = |m: u32| info.ships.iter().find(|s| s.mmsi == m).unwrap_or_else(|| panic!("{m} not heard: {:?}", info.ships));
         let coral = by(999_000_101);
         assert_eq!((coral.name.as_deref(), coral.ship_type, coral.length_m, coral.channel), (Some("CORAL TIDE"), Some(60), Some(294), 'A'));
-        assert!((coral.lat.unwrap() - 20.51).abs() < 0.01 && coral.speed == Some(14.0), "{coral:?}");
+        assert!((coral.lat.unwrap() - 32.62).abs() < 0.01 && coral.speed == Some(14.0), "{coral:?}");
         assert_eq!(by(999_000_108).name.as_deref(), Some("BLUE HERON"));
         assert!(by(999_000_108).class_b);
         assert_eq!(by(999_000_107).name, None);

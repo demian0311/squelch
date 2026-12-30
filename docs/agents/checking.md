@@ -1,7 +1,7 @@
 # Building, running and checking the app
 
 - App: `./run.sh` (release build, rebuilt when a source file is newer than it; installs deps if missing, refuses while gqrx/SDR++ runs).
-  - `./run.sh sim` sets `SQUELCH_SIM=1` for the simulated receiver.
+  - `./run.sh sim` sets `SQUELCH_SIM=1` for the simulated receiver, with demo data on every screen (`demo.md`).
   - `./run.sh dev [sim]` is `pnpm tauri dev`: hot reload at several times the CPU, so judge no cost by it.
 - Release binary that serves the built page: `pnpm build && touch src-tauri/build.rs && cargo build --release -p squelch --features tauri/custom-protocol` (or `pnpm tauri build`). A plain `cargo build --release` loads the dev URL and shows a blank window.
 - UI tests / types: `pnpm test`, `pnpm check`. Vitest keeps transformed modules in `node_modules/.vitest-cache` keyed by content, so a module whose `import.meta.glob` should see files added later still reads the old list (2026-11-05: 0 guides): `rm -rf node_modules/.vitest-cache`.

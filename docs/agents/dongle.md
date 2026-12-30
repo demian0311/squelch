@@ -18,7 +18,7 @@
   - the UI applies it via `set_ppm` (librtlsdr `rtlsdr_set_freq_correction`, positive = crystal fast) unless set by hand in Settings: by hand is `crystal_ppm` in `settings.toml`, measured is `ppm.measured` in `state.json`.
 - The dongle streams via `rtlsdr_read_async` on its own thread into a `QUEUE`-buffer channel. Blocking `read_sync` dropped 15–25% of samples (found 2026-10-30: rows/s ~24 not 30, pilot phase random, RDS dead).
 - Only one program can hold the dongle; close gqrx/SDR++ first.
-- No dongle at start means no radio, not the simulator: `open_source` returns `Closed` and the engine's read-error path retries `RtlSdr::open` every 500 ms (status `device` "No dongle", error "no dongle answers; looking for it"); only `SQUELCH_SIM` gives the simulator.
+- No dongle at start means no radio, not the simulator: `open_source` returns `Closed` and the engine's read-error path retries `RtlSdr::open` every 500 ms (status `device` "No dongle", error "no dongle answers; looking for it"); only `SQUELCH_SIM` gives the simulator, or `./run.sh dev`, which shows the demo by itself (`demo.md`).
   - Before 2026-11-27 a dongle plugged in a second after start was never used.
   - Same day the NESDR v5 dropped off USB about every 1–3 min on both ports with the random wire off too ("Cannot enable. Maybe the USB cable is bad?"): hardware, cause not found.
 - eagle is a MacBookPro14,1; logind's lid action is hibernate (`/etc/systemd/logind.conf.d/30-lid.conf`), `/sys/power/disk` mode shutdown, `mem_sleep` deep.

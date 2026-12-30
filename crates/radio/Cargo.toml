@@ -5,6 +5,10 @@ edition = "2021"
 description = "Receiver engine: RTL-SDR access, spectrum, detection, demodulation, audio"
 license = "GPL-3.0-or-later"
 
+[features]
+# made-up data for every screen while no dongle is connected; `run.sh` turns it on, no shipped build does
+demo = []
+
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

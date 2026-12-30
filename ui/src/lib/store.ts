@@ -103,8 +103,13 @@ export function setState(key: string, value: unknown) {
   stateTimer ??= setTimeout(saveState, STATE_WAIT_MS);
 }
 
+let pretending = false;
+/** Demo mode: what the page learns from now on is made up, so state.json is left as it is until the page loads again. */
+export const pretend = () => void (pretending = true);
+
 function saveState(): Promise<unknown> {
   stateTimer = undefined;
+  if (pretending) return Promise.resolve();
   const keys = changed;
   changed = new Set();
   if (!served) return api.saveState(JSON.stringify(state)).catch((e) => console.error('state file', e));

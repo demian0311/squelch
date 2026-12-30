@@ -37,13 +37,14 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | CPU cost, animation, WebKitGTK, audio underruns, rows over the wire | `performance.md` |
 | The dongle, its crystal, eagle's hardware | `dongle.md` |
 | Probes, benches, offline decoders | `probes.md` |
+| Demo mode: made-up data for every screen with no dongle (`demo.rs`) | `demo.md` |
 | Driving or screenshotting the running app | `checking.md` |
 | macOS port and release | `macos.md` |
 | Issue board ids | `tracker.md` |
 
 ## Commands
-- Run: `./run.sh` (release build; refuses while gqrx/SDR++ runs), `./run.sh sim` (simulated receiver), `./run.sh dev [sim]` (hot reload, several times the CPU: judge no cost by it), `./run.sh [sim] serve [--port N]`.
-- Engine tests: `cargo test -p radio --release`. UI tests and types: `pnpm test`, `pnpm check`.
+- Run: `./run.sh` (release build; refuses while gqrx/SDR++ runs), `./run.sh sim` (simulated receiver, demo data on every screen), `./run.sh dev [sim]` (hot reload, the demo by itself with no dongle, several times the CPU: judge no cost by it), `./run.sh [sim] serve [--port N]`.
+- Engine tests: `cargo test -p radio --release`, and again with `--features demo`. UI tests and types: `pnpm test`, `pnpm check`.
 - Release binary: `pnpm build && touch src-tauri/build.rs && cargo build --release -p squelch --features tauri/custom-protocol`. A plain `cargo build --release` loads the dev URL and shows a blank window.
 - A test that misses a newly added globbed file: `rm -rf node_modules/.vitest-cache`.
 - `cargo build` while `pnpm tauri dev` rebuilds corrupts the link: stop dev, `cargo clean -p squelch`, rebuild.
@@ -55,6 +56,7 @@ Working safely:
 - Kill only a PID you started. Never `pkill` vite.
 - Every download goes through `net.rs`; a saved answer shows at once and a newer one is fetched behind it (`network.md`).
 - Never commit RepeaterBook data (`~/.config/squelch/repeaters.toml`) or bundle Priyom's schedule: fetched or imported at run time only.
+- A decoder that gets a screen also gets made-up data in `demo.rs`. Demo code stays behind the `demo` feature: no shipped build has it.
 - Record what was seen on the real dongle, in the simulator, or only in tests, with the date.
 
 Page cost (why: `performance.md`):
