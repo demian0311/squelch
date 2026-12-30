@@ -3,9 +3,11 @@
 - Issue "Ships: AIS on a map" (#81). Mockup: https://claude.ai/artifact/AQwoNMEMDdgqXbBmm1nRSE.
 - Owner, 2026-12-17: a Ships tab on the Marine band (`marine`), not a rail entry. Map left, ships right (`MapSplit`). Built for a Caribbean cruise, where there is no site but ships send GPS positions.
 - Owner, 2026-12-17: hull glyph turned to heading, coloured by family; a plain hull until the static report arrives (a triangle before 2026-12-22); 3 least sizes by length; a line to where the ship will be, taken away 2026-12-29 (#147).
-- Owner, 2026-12-17: rings around your own ship only; a ring's label shows only on hover. Miles since 2026-12-27 (`RINGS_MI`), nautical miles before.
+- Pointing at a ship draws a line from yours to it, its distance in miles on it (`far` on the map, `MapFar.svelte`, shared with Airplanes, notes in `aircraft.md`). With none pointed at, the picked ship has it. Only from your own ship, not from the saved location.
+- It replaced the dashed rings of 5, 10 and 20 miles round your ship (2026-12-17 to 2026-12-29, owner's pick, as on Airplanes).
+  - Seen 2026-12-29 on a test page in headless Chromium, made-up ships: light and dark, bow up, a picked ship, one under a mile off, an old position and no own ship (no line for either). Not seen in the app window or on the real dongle.
 - Owner, 2026-12-27 (issue "Ships: show distance in miles and km, not nautical miles" (#138)): miles and km together, speed in mph, no nm or knots on screen. `milesWord`, `kmWord`, `speedWord`. `Ship.speed` stays in knots.
-- Owner, 2026-12-27: "especially want to know when the ships are close to what i've marked as my ship". `closeShips`: within `CLOSE_MI` (the first ring) of "My ship"; not round a ship only guessed.
+- Owner, 2026-12-27: "especially want to know when the ships are close to what i've marked as my ship". `closeShips`: within `CLOSE_MI` of "My ship"; not round a ship only guessed.
 - Close ships are the first group in the list, with the distance bold, and their map names carry it. It is a steady state: no sound and no notice outside Ships.
 - Owner, 2026-12-27: a row says how near the ship will pass and when (`passOf`, `passWord`): both ships moved on from their last positions to now, then held at speed and course. Only for "My ship".
 - Told for a pass within `CLOSE_MI` and `PASS_MIN`, also for a ship not close yet; "Moving away" only for a close one. Under `PASS_LEAST_MI` it gives no figure; under `PASS_LEAST_KN` of relative speed it says nothing. Moored and old positions say nothing.
@@ -91,7 +93,7 @@
 - Seen 2026-12-29 in the simulator through `squelch serve` in headless Chromium, page clock moved on: at 5 min the moored ship was solid and the 7 moving ones faded; at 21 min all were faded. Not seen on the real dongle.
 - "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
 - A solid circle of that size is drawn round your own ship and the picked one only, once larger than the hull. No fill: it tinted the whole sea close in.
-- The rings are gone while your ship's position is old and it was moving (owner, 2026-12-25): they would measure from the wrong place. A moored ship keeps them.
+- The line to a ship is not drawn while your ship's position is old and it was moving (owner, 2026-12-25, said of the rings it replaced): it would measure from the wrong place. A moored ship keeps it.
 - The map's own framing widens in its steps so your ship's circle fits once its position is old (`roundKm`), north up or turned; a view the user zoomed stays.
 - Seen 2026-12-25 through `squelch serve` in headless Chromium, the owner's log of that day replayed, page clock moved on: guess, own ship, picked ship, light and dark. Not seen: WKWebView, a busy harbour.
 

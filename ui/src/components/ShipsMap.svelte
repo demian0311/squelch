@@ -1,8 +1,8 @@
 <script lang="ts">
   // AIS ships on a map in km around your ship (else your site, else the ships): shoreline, piers and roads close in
   // (`lib/harbour.ts`), the world coastline farther out, a hull per ship turned to its heading and at true size once
-  // that is larger than its symbol, a line to where it will be soon, rings at `RINGS_MI` around your ship that name
-  // themselves under the pointer. The map frames the ships by itself until the user zooms or drags.
+  // that is larger than its symbol, a line to where it will be soon, and one from
+  // your ship to the ship pointed at. The map frames the ships by itself until the user zooms or drags.
   // The compass turns it so your ship's bow is up (#107, #129): points are turned about your ship right after
   // `toKm`, so the view, labels and gestures know nothing of it; only the ground is turned as a group.
   // Issues "Ships near you" (#81) and "Ships in port are drawn on land and in one pile" (#98).
@@ -17,14 +17,16 @@
   import { ports } from '../lib/ports.svelte';
   import { fromKm, toKm, type Box, type Palette, type Site } from '../lib/terrain';
   import { compassLetters } from '../lib/radio';
+  import { kmBetween } from '../lib/repeaters';
   import * as store from '../lib/store';
-  import { frameAhead, frameShips, KM_PER_MI, kmWord, measureFrom, milesWord, placeAge, reanchored, RINGS_MI, shipFamily, shipName, shipUp, turned } from '../lib/ships';
+  import { frameAhead, frameShips, measureFrom, milesWord, placeAge, reanchored, shipFamily, shipName, shipUp, turned } from '../lib/ships';
   import { lightAt, MINUTE_MS, shipShadow } from '../lib/shadow';
   import { artOf, DECK, DECK_LONG, DECK_WIDE, hullFill, hullSize } from '../lib/shipart';
   import { isUnderWay, wakeOf, type Wakes } from '../lib/wake';
   import MapCredit from './MapCredit.svelte';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
+  import MapFar from './MapFar.svelte';
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
@@ -37,7 +39,7 @@
     wakes: Wakes;
     /** for the age of the positions; moves in steps */
     nowMs: number;
-    /** the ship you are on: the map centres on it and draws rings round it */
+    /** the ship you are on: the map centres on it, and a line goes from it to the ship pointed at */
     own: Ship | null;
     /** the ships close to yours, km: each name says how far off */
     close: ReadonlyMap<number, number>;
@@ -275,12 +277,13 @@
     }),
   );
 
-  // ---- rings round your ship; a ring names itself under the pointer. None once your ship can have left the place they are round ----
-  let ringAt = $state<number | null>(null);
-  let ringed = $derived(ownRound === 0);
-  $effect(() => {
-    // a ring taken away under the pointer gets no pointerleave
-    if (!ringed) ringAt = null;
+  // how far the ship pointed at is from yours, else the picked one, as its row says it. None once your ship can have left
+  // the place it is drawn at
+  let far = $derived.by(() => {
+    const d = hovered ?? dots.find((d) => d.s.mmsi === picked);
+    if (!d || !ownDot || d.s.mmsi === ownDot.s.mmsi || ownRound > 0) return null;
+    const km = kmBetween({ lat: ownDot.s.lat!, lon: ownDot.s.lon! }, { lat: d.s.lat!, lon: d.s.lon! });
+    return { from: ownDot, to: d, fromPx: reach(ownDot.s), toPx: reach(d.s), text: milesWord(km) };
   });
 
   const shore = new Shore(() => ({ lat, lon, view, halfW, kmPerPx, up }));
@@ -443,18 +446,6 @@
     {#if detailed}{@render rain()}{/if}
   </g>
   {#if placed.length && box?.height}<PlaceNames {lat} {lon} {view} {kmPerPx} {up} {taken} {shore} />{/if}
-  {#if ownDot && ringed}
-    {#each RINGS_MI as mi (mi)}
-      {@const r = mi * KM_PER_MI}
-      <g class="ring" class:on={ringAt === mi}>
-        <circle cx={ownDot.x} cy={ownDot.y} {r} class="line" />
-        <circle cx={ownDot.x} cy={ownDot.y} {r} class="hit" role="presentation" onpointerenter={() => (ringAt = mi)} onpointerleave={() => (ringAt = null)} />
-        {#if ringAt === mi}
-          <text x={ownDot.x + r * 0.71 + 3 * kmPerPx} y={ownDot.y - r * 0.71 - 3 * kmPerPx} font-size={LABEL_PX * kmPerPx}>{mi} mi · {kmWord(r)}</text>
-        {/if}
-      </g>
-    {/each}
-  {/if}
   {#each spreads as c (c.mmsi)}
     <circle cx={c.x} cy={c.y} r={c.r} class="spread" style="--hull:{c.mmsi === own?.mmsi ? 'var(--yellow)' : hullFill(c.fam)}" />
   {/each}
@@ -488,6 +479,7 @@
       <path d={path} transform="translate({d.x} {d.y}) rotate({facing(d.s) - up}) scale({grow})" class:unsure={isUnsure(d.s)} class:dim={picked !== null && d.s.mmsi !== picked && d.s.mmsi !== hoverId} />
     {/each}
   </g>
+  {#if far}<MapFar {...far} {view} {aspect} {kmPerPx} />{/if}
   {#each drawn as d (d.s.mmsi)}
     {@const s = d.s}
     {@const isPicked = s.mmsi === picked}
@@ -503,6 +495,7 @@
   {#if hovered && hovered.s.mmsi !== picked}
     <g class="pointed" class:own={hovered.s.mmsi === own?.mmsi}>{@render craft(hovered, true)}</g>
   {/if}
+  {#if far}<MapFar {...far} {view} {aspect} {kmPerPx} label />{/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} turned={isTurned} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => (user = zoomView(view, f, LIMITS))} compass={shipDir === null ? undefined : { up, on: isTurned, title: isTurned ? 'North up' : "Your ship's bow up", onTurn: turn }} fit={{ on: !user, title: 'Fit the ships: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -584,34 +577,6 @@
     color: var(--fg-bright);
     text-decoration: underline;
     pointer-events: auto;
-  }
-  .ring .line {
-    fill: none;
-    stroke: var(--fg-bright);
-    stroke-opacity: 0.45;
-    stroke-width: 1;
-    stroke-dasharray: 4 4;
-    vector-effect: non-scaling-stroke;
-  }
-  .ring.on .line {
-    stroke-opacity: 0.9;
-  }
-  /* wide and invisible: the ring is easy to point at */
-  .ring .hit {
-    fill: none;
-    stroke: transparent;
-    stroke-width: 14;
-    pointer-events: stroke;
-    vector-effect: non-scaling-stroke;
-  }
-  .ring text {
-    fill: var(--fg-bright);
-    paint-order: stroke;
-    stroke: var(--well);
-    stroke-width: 4;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
   }
   .going {
     pointer-events: none;

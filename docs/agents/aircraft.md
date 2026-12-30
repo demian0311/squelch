@@ -57,9 +57,9 @@
     - The line is `.rim` under the dark edge: bright when pointed at, yellow when picked, the same on Ships. Owner's pick 2026-12-29 over a circle, a glow, one flat colour and a lift (#152, mockup https://claude.ai/artifact/3KDBADY1T5noJweBYVEWbx).
     - The hovered craft is drawn a second time over every other (`craft` snippet, `.pointed`), and the pointer goes through the copy.
     - Seen 2026-12-29 through `squelch serve` (simulated receiver) in headless Chromium, both maps, planes put into the status by the script; light theme, and Airplanes in dark. Not seen: WKWebView, the real dongle.
-    - A line also runs from you to it, with the distance on it (`reach` on the map; owner, 2026-12-29). With none pointed at, the picked plane has it. The distance sits halfway along the part in view (`lineInView`, `lib/mapview.ts`), or under both when they are too close.
+    - A line also runs from you to it, with the distance on it (`far` on the map, `MapFar.svelte`, shared with Ships; owner, 2026-12-29). With none pointed at, the picked plane has it. The distance sits halfway along the part in view (`lineInView`, `lib/mapview.ts`), or under both when they are too close.
     - The names do not make way for that distance: they would jump at each hover. It lies over them.
-    - The dashed distance rings round you are gone from this map (owner, 2026-12-29: "don't buy us anything"). Marine keeps its own.
+    - The dashed distance rings round you are gone from this map (owner, 2026-12-29: "don't buy us anything"). Marine's went the same day.
     - Seen 2026-12-29 on a test page in headless Chromium, five made-up planes, light and dark: from the ship and from the dot, a plane 4 km off, one off the map, no location (no line). Not seen in the app window or on the real dongle.
     - The hovered plane is not moved to the end of `drawn`: a node moved under the pointer is left and entered again.
     - From the map, a row out of sight scrolls into view, but not while a plane's or an airport's card is open.

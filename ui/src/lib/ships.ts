@@ -317,10 +317,8 @@ export function shipRows(ships: Ship[], own: Ship | null, site: Point | null, no
   return rows.sort((a, b) => (a.km === null ? 1 : 0) - (b.km === null ? 1 : 0) || (a.km !== null && b.km !== null ? a.km - b.km : 0) || byName(a, b));
 }
 
-/** Nearer to your ship than this is close, miles: the first ring. */
+/** Nearer to your ship than this is close, miles. */
 export const CLOSE_MI = 5;
-/** Rings round your ship, miles. */
-export const RINGS_MI = [CLOSE_MI, 10, 20];
 /**
  * The ships close to yours now, by MMSI, with how far off they are in km. One at anchor or moored is no news, nor is one
  * lying still while you do. None from an old position, yours or theirs: it can be miles from there.

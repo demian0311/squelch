@@ -33,7 +33,7 @@ The radio hears the ships directly, with no internet. It listens on two channels
 - A plain white ship has not sent its kind yet. A passenger ship under 100 m is drawn as a ferry.
 - Every ship of a kind has the same drawing. A cargo ship shows containers even if it carries sand.
 - The line ahead of a ship ends where it will be in 10 minutes, or in 2 minutes when you are zoomed in close.
-- The dashed rings are 5, 10 and 20 miles from your own ship. Point at a ring to read its distance.
+- Point at a ship to see a line to it from your own ship, with the distance on it.
 - Once you mark your ship, others within 5 miles are listed first, and their names on the map say how far off they are.
 - A ship on its way past yours says how near it will pass and when, if both keep their speed and course.
 - On other screens, a notice under the top bar names a ship that passes within the next 10 minutes. On another band Squelch hears no ships, so it counts down only the passes it had already found.

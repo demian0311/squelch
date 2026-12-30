@@ -4,9 +4,10 @@
   // scroll, drag or the buttons make the view the user's until the fit button hands it back.
   import { untrack } from 'svelte';
   import { MAP_STEPS_KM, type MapPlane } from '../lib/adsb';
-  import { mapGestures, clampView, lineInView, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
+  import { mapGestures, clampView, viewHolding, zoomView, type MapLimits, type MapView } from '../lib/mapview';
   import MapGround from './MapGround.svelte';
   import { FLOOR_HALF_KM } from '../lib/seafloor';
+  import MapFar from './MapFar.svelte';
   import MapHere from './MapHere.svelte';
   import MapRain from './MapRain.svelte';
   import MapZoom from './MapZoom.svelte';
@@ -188,24 +189,12 @@
     const [x, y] = toKm({ lat, lon }, site.lon, site.lat);
     return { x, y };
   });
-  // ---- how far off the plane pointed at is, else the picked one: a line from you, its distance halfway along what shows ----
-  const FAR_H_PX = LABEL_PX + 7;
-  const FAR_PAD_PX = 7;
-  let reach = $derived.by(() => {
+  // how far off the plane pointed at is, else the picked one, as its row says it
+  let far = $derived.by(() => {
     const p = hovered ?? (selected ? planes.find((q) => q.icao === selected) : null);
     if (!p || !you || !site) return null;
-    const seen = lineInView(you, p, view, aspect);
-    if (!seen) return null;
     const [plon, plat] = fromKm({ lat, lon }, p.x, p.y);
-    // as its row says it
-    const text = `${Math.round(kmBetween(site, { lat: plat, lon: plon }))} km`;
-    const wide = text.length * CHAR_PX + 2 * FAR_PAD_PX;
-    const [a, b] = seen;
-    let [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-    // no room between the two: under both
-    const ends = reachPx(p) + (hull?.reachPx ?? SITE_PX);
-    if (Math.hypot(b.x - a.x, b.y - a.y) < (wide + ends) * kmPerPx) y = Math.max(a.y, b.y) + (Math.max(reachPx(p), hull?.reachPx ?? SITE_PX) + FAR_H_PX) * kmPerPx;
-    return { from: you, to: p, x, y, text, wide };
+    return { from: you, to: p, fromPx: hull?.reachPx ?? SITE_PX, toPx: reachPx(p), text: `${Math.round(kmBetween(site, { lat: plat, lon: plon }))} km` };
   });
   const SHIP_ID = '#ship';
   let hull = $derived.by(() => {
@@ -368,10 +357,7 @@
       {#if l}<text x={l.x} y={l.y} font-size={LABEL_PX * 0.9 * kmPerPx}>{a.label}</text>{/if}
     </g>
   {/each}
-  {#if reach}
-    <path d="M{reach.from.x} {reach.from.y}L{reach.to.x} {reach.to.y}" class="reach under" />
-    <path d="M{reach.from.x} {reach.from.y}L{reach.to.x} {reach.to.y}" class="reach" />
-  {/if}
+  {#if far}<MapFar {...far} {view} {aspect} {kmPerPx} />{/if}
   {#if hull}
     {@const l = labels.get(SHIP_ID)}
     <g class="ship">
@@ -411,12 +397,7 @@
   {#if hovered && hovered.icao !== selected}
     <g transform="translate({hovered.x} {hovered.y})" class="pointed" class:alarm={hovered.alarm}>{@render craft(hovered, true)}</g>
   {/if}
-  {#if reach}
-    <g transform="translate({reach.x} {reach.y}) scale({kmPerPx})" class="far">
-      <rect x={-reach.wide / 2} y={-FAR_H_PX / 2} width={reach.wide} height={FAR_H_PX} rx={FAR_H_PX / 2} />
-      <text y={LABEL_PX * 0.36} font-size={LABEL_PX} text-anchor="middle">{reach.text}</text>
-    </g>
-  {/if}
+  {#if far}<MapFar {...far} {view} {aspect} {kmPerPx} label />{/if}
 </svg>
 <MapHere bind:this={hereAt} centre={{ lat, lon }} {view} {kmPerPx} {box} />
 <MapZoom weather={{ close: rainClose }} {halfKm} limits={LIMITS} onZoom={(f) => setView(zoomView(view, f, LIMITS))} fit={{ on: !user, title: 'Fit every plane: the map follows them again', onFit: () => (user = null) }} bind:width={zoomPx.width} bind:height={zoomPx.height} />
@@ -503,28 +484,6 @@
     stroke-opacity: 0.45;
     stroke-width: 1.2;
     stroke-dasharray: 5 4;
-  }
-  .reach {
-    fill: none;
-    stroke: var(--fg-bright);
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
-  }
-  .reach.under {
-    stroke: var(--well);
-    stroke-width: 4;
-    stroke-opacity: 0.6;
-  }
-  .far {
-    pointer-events: none;
-  }
-  .far rect {
-    fill: var(--well);
-  }
-  .far text {
-    fill: var(--fg-bright);
-    font-weight: 700;
   }
   .site {
     fill: var(--yellow);
