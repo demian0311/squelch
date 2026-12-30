@@ -25,6 +25,6 @@ describe('aprs', () => {
     expect([[], ['N0RLY'], ['']].map((via) => viaWord(at('A', { via })))).toEqual(['straight from it', 'through N0RLY', 'through a relay']);
     expect(aprsPage(at('FIELD DAY', { by: 'N0HOME' }))).toBe('https://aprs.fi/info/a/N0HOME');
     expect(facts(at('A', { comment: 'hi' }))).toEqual([['Says', 'hi'], ['Heard', 'straight from it · 1 time']]);
-    expect([aprsSay(0, true), aprsSay(1, true), aprsSay(3, false)]).toEqual(['Listening for stations', '1 station heard', 'The APRS channel is out of view']);
+    expect([aprsSay(0, true), aprsSay(1, true), aprsSay(3, false)]).toEqual(['Listening for stations', '1 station heard', '']);
   });
 });

@@ -101,8 +101,8 @@ export function aprsGroups(list: AprsStation[], site: Point | null): AprsGroup[]
   return ['On the move', 'Weather', 'Staying put', 'Relays', 'No position yet'].map((title) => ({ title, rows: rows.filter((r) => group(r) === title) })).filter((g) => g.rows.length);
 }
 
-/** What is going on, for the top bar. */
+/** What is going on, for the top bar; nothing while the channel is not received. */
 export function aprsSay(count: number, listening: boolean): string {
-  if (!listening) return 'The APRS channel is out of view';
+  if (!listening) return '';
   return count ? `${count} station${count === 1 ? '' : 's'} heard` : 'Listening for stations';
 }

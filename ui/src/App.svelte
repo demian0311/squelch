@@ -1370,7 +1370,7 @@
   let aprsOn = $derived(band?.id === '2m' && (aprsScreen || seeRadio));
   let aprsHeard = $derived(status?.aprs?.heard ?? 0);
   let aprsCount = $derived(status?.aprs?.stations.length ?? 0);
-  let aprsListening = $derived(status?.aprs?.listening ?? true);
+  let aprsListening = $derived(status?.aprs?.listening ?? false);
   let aprsList = $derived.by(() => {
     aprsHeard;
     aprsCount;
@@ -1682,8 +1682,8 @@
     rds && rdsNow(rds) ? rdsNow(rds)! : listening ? listening.sub : listeningMark ? 'Quiet right now' : 'Between stations · → finds the next',
   );
   let now = $derived(looking ? { title: 'Looking around', sub: railBand?.name ?? '' } : headline(nowName, nowSub));
-  // Only "Listening for…" and a count the screen's own list also shows: hidden rather than given a second row. A line that says what is wrong is not spare.
-  let nowSpare = $derived(!looking && !playTitle && (airWatching || metersScreen || shipsScreen || (aprsScreen && aprsListening)));
+  // Only "Listening for…" and a count the screen's own list also shows: hidden rather than given a second row.
+  let nowSpare = $derived(!looking && !playTitle && (airWatching || metersScreen || shipsScreen || aprsScreen));
   // the sub-line's glyph says the state before the words do
   let nowGlyph = $derived(
     looking ? 'search' :
