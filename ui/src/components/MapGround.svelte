@@ -25,8 +25,8 @@
     hills?: boolean;
     /** the map draws land finer than this coastline, with `picture` on it: here neither hills nor shallow water */
     finer?: boolean;
-    /** the hills to draw on that finer land, not cut to this coastline; km from 0, 0 */
-    picture?: { url: string; x: number; y: number; w: number; h: number } | null;
+    /** the id of the hills to `<use>` on that finer land, in km from 0, 0; not cut to this coastline */
+    picture?: string | null;
     /** drawn over the land and its hills, under the shoreline */
     children?: Snippet;
   }
@@ -99,9 +99,11 @@
       lookAhead();
       return stop;
     }
-    if (!uncut && !untrack(() => fills)) {
-      const rough = roughNow(untrack(() => box), level, p);
-      if (rough) shown = { url: rough.url, frame: rough.frame, uncut };
+    if (!untrack(() => fills)) {
+      // what `readyWider` made is cut, which finer land takes too until its own is here
+      const cut = uncut ? hillsNow(frame, p) : null;
+      const made = cut ? { url: cut, frame } : roughNow(untrack(() => box), level, p);
+      if (made) shown = { url: made.url, frame: made.frame, uncut: false };
     }
     t = setTimeout(async () => {
       const put = (url: string) => {
@@ -143,8 +145,9 @@
   });
   let seaAt = $derived(seaColours && sea && placeOf({ lat, lon }, sea.frame));
 
-  // a view wider than the widest picture still gets the one made for it
-  let visible = $derived(palette && shown && (fills || placeKey(shown.frame) === placeKey(want.frame)) ? shown : null);
+  // A view wider than the widest picture still gets the one made for it. Finer land takes a cut picture until its own is
+  // here; an uncut one would lie over the sea of this coastline.
+  let visible = $derived(palette && shown && (finer || !shown.uncut) && (holds(shown.frame, box) || placeKey(shown.frame) === placeKey(want.frame)) ? shown : null);
   $effect(() => {
     hills = !!visible;
   });
@@ -153,9 +156,9 @@
   // An image given a new URL is empty for a frame or two, and bare land flashed there (#158). So each picture has an
   // element of its own, and the one before stays until the next has loaded.
   let before = $state.raw<typeof shown>(null);
-  let drawn = $derived(!visible || loaded.includes(visible.url) ? visible : before?.uncut === visible.uncut ? before : null);
+  let drawn = $derived(!visible || loaded.includes(visible.url) ? visible : before);
   $effect(() => {
-    before = drawn;
+    if (drawn) before = drawn;
   });
   let mounted = $derived([...new Map([drawn, visible, ...ahead].filter((p) => !!p).map((p) => [p.url, p])).values()]);
   // one taken off the page loads again when it comes back
@@ -164,9 +167,11 @@
     const still = untrack(() => loaded).filter((u) => urls.includes(u));
     if (still.length < untrack(() => loaded).length) loaded = still;
   });
-  let at = $derived(drawn && placeOf({ lat, lon }, drawn.frame));
+  const uid = $props.id();
+  /** no two pictures of one place are the same length, and a URL is too long for an id */
+  const idOf = (p: Picture) => `${uid}-${placeKey(p.frame)}-${p.url.length}`.replace(/[^\w-]/g, '_');
   $effect(() => {
-    picture = finer && drawn && at ? { url: drawn.url, ...at } : null;
+    picture = finer && drawn ? idOf(drawn) : null;
   });
 </script>
 
@@ -179,19 +184,22 @@
 {/if}
 {#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
 {#each mounted as p (p.url)}
-  {@const on = p.url === drawn?.url && !finer && !drawn.uncut}
+  {@const on = p.url === drawn?.url && !finer}
   {@const a = placeOf({ lat, lon }, p.frame)}
-  <image
-    href={p.url}
-    x={a.x}
-    y={a.y}
-    width={a.w}
-    height={a.h}
-    preserveAspectRatio="none"
-    visibility={on ? 'visible' : 'hidden'}
-    onload={() => (loaded = [...loaded, p.url])}
-    onerror={() => (loaded = [...loaded, p.url])}
-  />
+  <!-- hidden by the group, so a `<use>` of the image shows -->
+  <g visibility={on ? 'visible' : 'hidden'}>
+    <image
+      id={idOf(p)}
+      href={p.url}
+      x={a.x}
+      y={a.y}
+      width={a.w}
+      height={a.h}
+      preserveAspectRatio="none"
+      onload={() => (loaded = [...loaded, p.url])}
+      onerror={() => (loaded = [...loaded, p.url])}
+    />
+  </g>
 {/each}
 {@render children?.()}
 {#if landPath}<path d={landPath} transform={landAt} class="shore" class:rough />{/if}
