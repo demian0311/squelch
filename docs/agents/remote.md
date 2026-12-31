@@ -71,4 +71,5 @@
     - Update: pull, build (`ssh anchor "bash -lic '…'"`, else `pnpm` is not found and the old binary restarts), `systemctl --user restart squelch-serve`. A P25 call on it not yet heard. An actual reboot not yet seen.
     - Updated 2026-12-30 to e942979: service active, the app on globe reconnected by itself, rows and sound flowed over Tailscale (byte counts on anchor; not heard by ear). `serve::API` was 2 on both sides although the old build lacked about 25 calls, so the app gave no warning.
     - Updated 2026-12-17 to 1b3a7fe (Meters tab): service active after the restart, and its served page holds `set_meters` (curl of the boot script).
+    - Updated again 2026-12-30 to 208c43f, the first build that lists its calls: service active, the app on globe back by itself, bytes flowing.
   - Not built: a "Share this radio" switch in the desktop app.
