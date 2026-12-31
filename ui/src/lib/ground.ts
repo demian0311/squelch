@@ -212,6 +212,10 @@ async function draw(f: Frame, p: Palette, zoom: number, land: Land, uncut: boole
   g.putImageData(new ImageData(shade(heights, w, h, 1 / perKm, p), w, h), 0, 0);
   // cut to the coast here, once: a clip path would cost on every redraw of the map
   if (!uncut) {
+    // the land's own colour under the hills: two see-through pictures would let the bare land show while one fades (#158)
+    g.globalCompositeOperation = 'destination-over';
+    g.fillStyle = p.heights[0][1];
+    g.fillRect(0, 0, w, h);
     g.setTransform(perKm, 0, 0, perKm, w / 2, h / 2);
     g.globalCompositeOperation = 'destination-in';
     g.fill(coast, 'evenodd');

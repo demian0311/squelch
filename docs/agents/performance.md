@@ -13,7 +13,7 @@
 - WebKitGTK on eagle (2-core i5-7360U, 2× scale) repaints and lays out on its main thread.
   - No endless animation at all: even an `opacity` keyframe on the compositor keeps the whole window compositing at 60/s (measured 2026-10-31, release build); a state is shown by a steady style.
   - One exception, the owner's call 2026-11-01: the Repeaters map's on-air circles (`.blip i`), which run only while a repeater in view is on air or within `HOLD_MS` of it; their cost on eagle is unmeasured.
-  - One-shot transitions only on `transform`/`opacity` of HTML elements (never SVG children, `box-shadow`, `width`); no `animate:flip` on a list rebuilt per status (it forces one page layout per row).
+  - One-shot transitions only on `transform`/`opacity` of HTML elements (never SVG children, `box-shadow`, `width`; one exception, the hills' 180 ms fade between zoom levels, `ui.md`); no `animate:flip` on a list rebuilt per status (it forces one page layout per row).
   - Measured 2026-10-31 through `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9333` (Timeline and ScriptProfiler over its WebSocket).
 - Spectrum rows and status: the page pulls them with the `feed` command (`src-tauri/src/feed.rs`, decoded by `lib/feed.ts`), one request at a time;
   - the backend keeps the newest `MAX_ROWS` rows and the latest status, and a pull waits up to `BATCH_WAIT` for `BATCH_ROWS` rows (a status returns at once): 2026-10-31 this cut script evaluations from 34/s to 14/s and the page main thread from ~20% to ~16%.

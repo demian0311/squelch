@@ -3,7 +3,7 @@
 
 export const TILE = 256;
 // bump when the shading changes, so saved maps are drawn again
-const SHADE_VERSION = 6;
+const SHADE_VERSION = 7;
 const EARTH_KM = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
 

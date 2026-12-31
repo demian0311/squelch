@@ -3,7 +3,7 @@
   // 10 m), colours by height and shaded hills over it (#93).
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
-  import { untrack, type Snippet } from 'svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
   import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills, readyWider, roughNow, type Picture } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
@@ -38,6 +38,8 @@
   const RETRY_MS = 60_000;
   /** the view has stood still this long with its hills: the wider ones are made ready */
   const AHEAD_MS = 800;
+  /** one level's hills fade into the next's */
+  const FADE_MS = 180;
 
   let land = $state.raw<Land | null>(world.land);
   $effect(() => {
@@ -160,7 +162,51 @@
   $effect(() => {
     if (drawn) before = drawn;
   });
-  let mounted = $derived([...new Map([drawn, visible, ...ahead].filter((p) => !!p).map((p) => [p.url, p])).values()]);
+  // The closer picture of the two lies on top and fades, out as the map zooms out, in as it zooms in: the wider one
+  // under it covers the view, and cut pictures are opaque, so no bare land shows through.
+  let fade = $state.raw<{ old: Picture; isOldOnTop: boolean; t: number } | null>(null);
+  let last: typeof shown = null;
+  /** when the map had no picture; a zoom out has none for a moment before it finds the wider one */
+  let bareSince: number | null = null;
+  const MOMENT_MS = 50;
+  let ticking = 0;
+  $effect.pre(() => {
+    const now = drawn;
+    untrack(() => {
+      if (!now) {
+        bareSince ??= performance.now();
+        return;
+      }
+      const old = bareSince !== null && performance.now() - bareSince > MOMENT_MS ? null : last;
+      bareSince = null;
+      last = now;
+      if (now.url === old?.url) return;
+      cancelAnimationFrame(ticking);
+      fade = null;
+      if (!old || finer || now.uncut || old.uncut || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const isOldOnTop = old.frame.halfHKm < now.frame.halfHKm;
+      if (!isOldOnTop && !holds(old.frame, box)) return;
+      fade = { old, isOldOnTop, t: 0 };
+      let from: number | null = null;
+      const step = (ms: number) => {
+        from ??= ms;
+        const t = (ms - from) / FADE_MS;
+        fade = t < 1 ? { old, isOldOnTop, t } : null;
+        if (fade) ticking = requestAnimationFrame(step);
+      };
+      ticking = requestAnimationFrame(step);
+    });
+  });
+  onDestroy(() => cancelAnimationFrame(ticking));
+  function opacityOf(url: string) {
+    if (!fade) return 1;
+    if (url === fade.old.url) return fade.isOldOnTop ? 1 - fade.t : 1;
+    return fade.isOldOnTop ? 1 : fade.t;
+  }
+  // widest first, so none moves in the page while it shows
+  let mounted = $derived(
+    [...new Map([fade?.old, drawn, visible, ...ahead].filter((p) => !!p).map((p) => [p.url, p])).values()].sort((a, b) => b.frame.halfHKm - a.frame.halfHKm),
+  );
   // one taken off the page loads again when it comes back
   $effect(() => {
     const urls = mounted.map((p) => p.url);
@@ -184,7 +230,7 @@
 {/if}
 {#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
 {#each mounted as p (p.url)}
-  {@const on = p.url === drawn?.url && !finer}
+  {@const on = !finer && (p.url === drawn?.url || p.url === fade?.old.url)}
   {@const a = placeOf({ lat, lon }, p.frame)}
   <!-- hidden by the group, so a `<use>` of the image shows -->
   <g visibility={on ? 'visible' : 'hidden'}>
@@ -196,6 +242,7 @@
       width={a.w}
       height={a.h}
       preserveAspectRatio="none"
+      opacity={opacityOf(p.url)}
       onload={() => (loaded = [...loaded, p.url])}
       onerror={() => (loaded = [...loaded, p.url])}
     />
