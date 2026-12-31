@@ -46,9 +46,13 @@
     - It does not feed `talkGuess`.
   - Seen 2026-12-27 through `squelch serve` with the simulator in headless Chromium: the real download, and CFG144 and N263SF placed by hand. Not seen with a live plane or in the app window.
   - Tabs Overhead now / Messages / Earlier are icons (plane, msg, clock; the word is the tooltip).
-  - Every plane row carries one glyph line (height, speed; open also the climb rate, green up / orange down, a heading arrow that turns + `compassLetters`, message count) and a chevron (down when open, click again closes).
+  - Every row in the four tabs is two lines that never wrap, cut with "…" and whole in the tooltip, as on Ships (`ships.md`, Rows; owner, 2026-12-30: "so both lists match"). A plane's: name and distance, then height and speed, the same open or closed, and a chevron (down when open, click again closes).
+  - The card's first line has the climb rate (green up / orange down) and a heading arrow that turns + `compassLetters`. The message count is in the card's foot line only.
+  - A plane with no distance says why in its place: "no location", "radar only", or "earlier" for one from before you listened; the tooltip has the full words.
+  - "Heard, the last just now" under a minute (`hearingSay`): seconds ticked on screen.
+  - Seen 2026-12-30 in the simulator through `squelch serve` in headless Chromium, light, the panel at its narrowest: Overhead, an open card, Channels, Messages. Not seen: the three no-distance words, Earlier with flights, the app window, live planes.
   - Climb and descent (#134, option 1 of https://claude.ai/artifact/8vKwMrSLxycDpYKgBPAcLN): `climbOf` in `adsb.ts`, level under `LEVEL_FPM`, null on the ground or with no rate sent.
-    - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and nothing else in a closed row says it; the open row adds the rate or "level". Owner, 2026-12-29: the climb, descend and level icons before the height repeated the tilt. Level and no rate look the same closed. Seen 2026-12-29 in the simulator in headless Chromium, light, a level row open; not with live planes.
+    - List: the drawing tilts 12° (a real climb, 3 to 8°, does not show at that size) and nothing else in a closed row says it; the open card adds the rate or "level". Owner, 2026-12-29: the climb, descend and level icons before the height repeated the tilt. Level and no rate look the same closed. Seen 2026-12-29 in the simulator in headless Chromium, light, a level row open; not with live planes.
     - Map: the drawing is tipped nose up or nose down in perspective (`tip` in `planeart.ts`, `TIP`, `EYE`), its shadow too. Owner, 2026-12-29: the arrows after names, there from 2026-12-26, cluttered the map; picked option 1 of https://claude.ai/artifact/DF5MPpsL9Dq9K5remsESec.
     - Map: clear on airliners, faint on small planes. Light on the high end was tried in the mockup and washed out airline colours. The Aircraft panel's plain arrow is not tipped.
     - Map: seen 2026-12-29 as the map component alone in headless Chromium, seven kinds with made-up planes, light and dark. Not seen with live planes, nor its shadows.

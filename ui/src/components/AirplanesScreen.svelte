@@ -242,7 +242,6 @@
     await tick();
     map_el?.show(icao);
   }
-  const msgCount = (a: Aircraft) => messages.filter((m) => isFrom(m, a)).length;
 
   // ── messages, each leading to its plane ─────────
   let query = $state('');
@@ -451,7 +450,7 @@
           {#if pickedAirport}
             <div class="aircard">
               <button class="row picked" onclick={() => pickAirport(pickedAirport!.ident)}>
-                <b>{pickedAirport.name}</b>
+                <b title={pickedAirport.name}>{pickedAirport.name}</b>
                 <span class="r fig">{pickedAirport.iata || pickedAirport.ident}</span>
                 <span class="chev"><Icon name="chevronDown" size={16} /></span>
                 <small class="line">{pickedAirport.city}{nearAirport.length ? ` · ${nearAirport.length} ${nearAirport.length === 1 ? 'plane' : 'planes'} within ${unit.far(NEAR_AIRPORT_KM)}` : ''}</small>
@@ -470,25 +469,28 @@
               {@const climb = climbOf(r.a)}
               <button class="row drawn" class:picked={r.a.icao === pickId} class:hl={r.a.icao === hoverId || lit?.has(r.a.icao)} class:faint={lit && !lit.has(r.a.icao)} class:alarm={isAlarm(r.a)} data-icao={r.a.icao} onpointerenter={() => (hoverId = r.a.icao)} onpointerleave={() => (hoverId = null)} onclick={() => pickInList(r.a.icao)}>
                 <span class="art" class:noseup={climb === 'climb'} class:nosedown={climb === 'descend'}><PlaneArt look={looks.get(r.a.icao)!} /></span>
-                <b>{planeName(r.a)}</b>
-                {#if r.km !== null}<span class="r fig">{unit.far(r.km)}</span>{/if}
+                <b title={planeName(r.a)}>{planeName(r.a)}</b>
+                <!-- one slot: how far, else why that is not known now -->
+                {#if carriedIds.has(r.a.icao)}<span class="r" title="Heard before you listened; the planes are paused">earlier</span>
+                {:else if r.a.lat === null}<span class="r" title={noPlaceSay(r.a)}>{r.a.broadcasting ? 'no location' : 'radar only'}</span>
+                {:else if r.km !== null}<span class="r far">{unit.far(r.km)}</span>{/if}
                 <span class="chev"><Icon name={r.a.icao === pickId ? 'chevronDown' : 'chevronRight'} size={16} /></span>
-                <!-- closed: height at the left, speed at the right; open: the whole line -->
-                <small class="line" class:brief={!open}>
+                <!-- height at the left, speed at the right, open or closed; the card has the rest -->
+                <small class="line">
                   {#if r.a.on_ground}<span><Icon name="level" size={13} />on the ground</span>
-                  {:else if r.a.alt_ft !== null}
-                    <span>{fmtAlt(r.a.alt_ft)}</span>
-                    {#if open && climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : unit.climbRate(r.a.vrate_fpm!)}</span>{/if}
-                  {/if}
+                  {:else if r.a.alt_ft !== null}<span>{fmtAlt(r.a.alt_ft)}</span>{/if}
                   {#if r.a.speed_kt !== null}<span class="speed"><Icon name="gauge" size={13} />{unit.speedWhole(r.a.speed_kt)}</span>{/if}
-                  {#if open && r.a.heading_deg !== null}<span title={compassWord(r.a.heading_deg)}><i class="arrow" style:transform={`rotate(${Math.round(r.a.heading_deg)}deg)`}><Icon name="arrowUp" size={13} /></i>{compassLetters(r.a.heading_deg)}</span>{/if}
-                  {#if open && msgCount(r.a)}<span><Icon name="msg" size={13} />{msgCount(r.a)}</span>{/if}
-                  {#if carriedIds.has(r.a.icao)}<span class="note">from before you listened</span>{:else if r.a.lat === null}<span class="note">{noPlaceSay(r.a)}</span>{/if}
                 </small>
               </button>
             {#if r.a.icao === pickId}
               {@const a = r.a}
               <div class="card plane">
+              {#if climb || a.heading_deg !== null}
+                <div class="line">
+                  {#if climb}<span class:up={climb === 'climb'} class:down={climb === 'descend'}>{climb === 'level' ? 'level' : unit.climbRate(a.vrate_fpm!)}</span>{/if}
+                  {#if a.heading_deg !== null}<span title={compassWord(a.heading_deg)}><i class="arrow" style:transform={`rotate(${Math.round(a.heading_deg)}deg)`}><Icon name="arrowUp" size={13} /></i>{compassLetters(a.heading_deg)}</span>{/if}
+                </div>
+              {/if}
               <div class="about">
                 {#if info?.photo ?? photo?.photo}<img src={info?.photo ?? photo?.photo} alt="" />{/if}
                 <div class="what">
@@ -559,13 +561,13 @@
               {#if last}
                 <button class="row" onclick={() => { const f = last!.f; goTab('earlier'); pickFlight(f); }} title="Show its path">
                   <b>Last plane heard</b><span class="r fig">{heardAgo(clock - last.f.last_ms)}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
-                  <small class="dim">{lastLine}</small>
+                  <small class="dim" title={lastLine}>{lastLine}</small>
                 </button>
               {/if}
               {#if radioOn && !listening}
                 {#each towers as n (n.a.ident)}
                   <button class="row" onclick={() => mapAirport(n.a.ident)} title="The radio does one thing at a time: it stops looking for planes until you stop listening">
-                    <b>{n.a.name}</b><span class="r fig">{n.a.iata || n.a.ident}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
+                    <b title={n.a.name}>{n.a.name}</b><span class="r fig">{n.a.iata || n.a.ident}</span><span class="chev"><Icon name="chevronRight" size={16} /></span>
                     <small class="dim">{unit.far(n.km)} · hear its tower, planes pause</small>
                   </button>
                 {/each}
@@ -578,7 +580,7 @@
             {@const rs = channelRows(n.a, capture, signals, callLog)}
             {@const calls = rs.reduce((t, r) => t + r.calls, 0)}
             <button class="row" class:picked={placeOpen === n.a.ident} onclick={() => (placeOpen = placeOpen === n.a.ident ? null : n.a.ident)}>
-              <b><i class="lamp" class:on={rs.some((r) => r.busy)}></i>{n.a.name}</b>
+              <b title={n.a.name}><i class="lamp" class:on={rs.some((r) => r.busy)}></i>{n.a.name}</b>
               <span class="r fig">{n.a.iata || (n.a.size === 'C' ? '' : n.a.ident)}</span>
               <span class="chev"><Icon name={placeOpen === n.a.ident ? 'chevronDown' : 'chevronRight'} size={16} /></span>
               <small class="dim">{unit.far(n.km)} · {rs.length} {rs.length === 1 ? 'channel' : 'channels'}{calls ? ` · ${calls} ${calls === 1 ? 'call' : 'calls'} heard` : ''}</small>
@@ -591,7 +593,7 @@
             <b><i class="lamp" class:on={channelRows(EVERY_AIRFIELD, capture, signals, {}).some((r) => r.busy)}></i>Every airfield</b>
             <span class="r"></span>
             <span class="chev"><Icon name={everyOpen ? 'chevronDown' : 'chevronRight'} size={16} /></span>
-            <small class="dim">Channels every airfield shares: guard, plane to plane, unicom</small>
+            <small class="dim" title="Channels every airfield shares: guard, plane to plane, unicom">Guard, plane to plane, unicom</small>
           </button>
           {#if everyOpen}
             <div class="fold">
@@ -617,7 +619,7 @@
             <button class="row" onclick={() => pickRow(m, i)}>
               <b>{messageSender(m)}</b>
               <span class="r fig">{acarsTime(m.at_ms).slice(0, 5)}</span>
-              <small class="dim">{messageTitle(m, knownAirports)}{onMap ? ' · on the map' : ''}</small>
+              <small class="dim" title={messageTitle(m, knownAirports)}>{messageTitle(m, knownAirports)}{onMap ? ' · on the map' : ''}</small>
               {#if openMessage === i}{@render reading(m)}{/if}
             </button>
           {:else}
@@ -631,7 +633,7 @@
               <button class="row" class:picked={flight?.icao === f.icao && flight.first_ms === f.first_ms} onclick={() => pickFlight(f)}>
                 <b>{friendlyCallsign(flightName(f))}</b>
                 <span class="r fig">{acarsTime(f.first_ms).slice(0, 5)}</span>
-                <small class="dim">{flightLine(f)}</small>
+                <small class="dim" title={flightLine(f)}>{flightLine(f)}</small>
               </button>
             {/each}
           {:else}
@@ -1021,8 +1023,22 @@
   .row.alarm b {
     color: var(--red);
   }
+  /* two lines a row that never wrap, as on Ships (#157) */
   .row b {
-    font-weight: 500;
+    font-weight: 700;
+    color: var(--fg-bright);
+  }
+  .row b,
+  .row > small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .far {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--fg);
   }
   .row .chev {
     display: grid;
@@ -1035,10 +1051,9 @@
   }
   .line {
     display: flex;
-    flex-wrap: wrap;
-    gap: 3px 13px;
+    gap: 13px;
     align-items: center;
-    margin-top: 3px;
+    margin-top: 1px;
     font-family: var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--fg-dim);
@@ -1057,17 +1072,8 @@
   .line .arrow {
     display: inline-grid;
   }
-  .line .note {
-    font-family: inherit;
-    font-style: italic;
-  }
-  .line.brief .speed {
-    order: 1;
+  .line .speed {
     margin-left: auto;
-  }
-  /* after the speed, so a note too long for the line drops under both */
-  .line.brief .note {
-    order: 2;
   }
   .foot {
     display: flex;

@@ -272,7 +272,7 @@ describe('what the channel strip says', () => {
   it('owns up to silence and counts calls', () => {
     expect(hearingSay({ talking: false, calls: 0, lastAt: null }, 1000)).toBe('Quiet so far');
     expect(hearingSay({ talking: true, calls: 2, lastAt: 900 }, 1000)).toBe('Someone is talking now');
-    expect(hearingSay({ talking: false, calls: 1, lastAt: 1_000 }, 11_000)).toBe('1 call heard, the last 10 s ago');
+    expect(hearingSay({ talking: false, calls: 1, lastAt: 1_000 }, 11_000)).toBe('1 call heard, the last just now');
     expect(hearingSay({ talking: false, calls: 3, lastAt: 0 }, 200_000)).toBe('3 calls heard, the last 3 min ago');
   });
 });

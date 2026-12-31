@@ -231,8 +231,9 @@ export interface Hearing {
 export function hearingSay(h: Hearing, nowMs: number): string {
   if (h.talking) return 'Someone is talking now';
   if (!h.calls || h.lastAt === null) return 'Quiet so far';
-  const s = Math.max(0, Math.round((nowMs - h.lastAt) / 1000));
-  const ago = s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`;
+  // no seconds: they would tick on screen
+  const min = Math.round((nowMs - h.lastAt) / 60_000);
+  const ago = min < 1 ? 'just now' : `${min} min ago`;
   return `${h.calls} ${h.calls === 1 ? 'call' : 'calls'} heard, the last ${ago}`;
 }
 
