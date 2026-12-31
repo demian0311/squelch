@@ -180,9 +180,12 @@ export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'sta
 /** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi". */
 export const placeAgeWord = (a: PlaceAge): string => (a.old && a.driftKm > 0 ? `${a.ago}, ${unit.within(a.driftKm)}` : a.ago);
 
+/** "Last seen 10:57 PM", for a ship whose position is old: a time of day does not tick. */
+export const lastSeen = (s: Pick<Ship, 'pos_ms'>): string => `Last seen ${new Date(s.pos_ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+
 /** Said for a ship that has sent no position yet, until one that reports every 3 minutes would have. */
 export const placeDue = (s: Pick<Ship, 'lat' | 'first_ms' | 'away_ms'>, nowMs: number): string =>
-  s.lat === null && nowMs - s.first_ms - (s.away_ms ?? 0) <= OWN_RECENT_SLOW_MS ? 'position comes within 3 minutes' : '';
+  s.lat === null && nowMs - s.first_ms - (s.away_ms ?? 0) <= OWN_RECENT_SLOW_MS ? 'Position comes within 3 minutes' : '';
 
 /** A place in the log older than this says nothing about where the ship is. */
 export const LAST_PLACED_MS = 24 * 3600_000;
@@ -234,10 +237,29 @@ export const flagOf = (mmsi: number): string | null => (mmsi >= 200_000_000 && m
 export const withListed = (ships: Ship[], listed: Record<string, string>): Ship[] =>
   ships.map((s) => (s.name?.trim() || !listed[s.mmsi] ? s : { ...s, listed: listed[s.mmsi] }));
 
+/** Short forms with a vowel in them; one without (MSC, CGM, NYK) is told by that. */
+const KEEP_CAPS = new Set(['CMA', 'USS', 'USNS', 'USCG', 'USCGC', 'USAV', 'USA', 'US', 'NOAA', 'OOCL', 'HMAS', 'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII', 'XIII', 'XIV', 'XVI']);
+/** No vowel, yet words. */
+const NOT_SHORT = new Set(['ST', 'MR', 'MRS', 'DR', 'JR', 'SR', 'MT']);
+const SMALL_WORDS = new Set(['of', 'the', 'and', 'on', 'in', 'at', 'de', 'la', 'del', 'du', 'da', 'von', 'van', 'der', 'den']);
+/** "HARMONY OF THE SEAS" as "Harmony of the Seas". AIS has capital letters only; a name with small letters in it stays as it is. */
+export function niceName(name: string): string {
+  if (/[a-z]/.test(name)) return name;
+  const word = (w: string) =>
+    KEEP_CAPS.has(w) || /\d/.test(w) || (!/[AEIOUY]/.test(w) && !NOT_SHORT.has(w))
+      ? w
+      : w[0] + w.slice(1).toLowerCase().replace(/^(')(\p{L})(?=\p{L})/u, (_, q: string, c: string) => (/[DLO]/.test(w[0]) ? q + c.toUpperCase() : q + c)).replace(/^c(\p{L})(?=\p{L}{2})/u, (m, c: string) => (w[0] === 'M' ? `c${c.toUpperCase()}` : m));
+  return name
+    .split(/\s+/)
+    .map((w, i) => (i && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w.replace(/[\p{L}\d']+/gu, word)))
+    .join(' ');
+}
+
 /** The name it sent, else the one on its licence, else what the MMSI tells: "US ship". */
 export function shipName(s: Pick<Ship, 'name' | 'mmsi' | 'listed'>): string {
   const flag = flagOf(s.mmsi);
-  return s.name?.trim() || s.listed || (flag ? `${flag} ship` : `MMSI ${s.mmsi}`);
+  const sent = s.name?.trim() || s.listed;
+  return sent ? niceName(sent) : flag ? `${flag} ship` : `MMSI ${s.mmsi}`;
 }
 
 /** Where to read more about a ship in the browser. */

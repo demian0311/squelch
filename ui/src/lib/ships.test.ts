@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ship } from './api';
 import { toKm } from './terrain';
-import { aboardNow, TRUST_MS, ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
+import { niceName, lastSeen, aboardNow, TRUST_MS, ANSWER_MS, reanchored, refusedNow, flagOf, frameAhead, frameShips, SHIP_LOW, shipUp, turned, infoFacts, shipLinks, withListed, isStation, kindWord, rowGroups, tapeWord, PLACE_MS, placeAge, placeAgeWord, placeDue, toPlace, shipPlace, mineKept, withMine, MEASURE_MS } from './ships';
 import { kmBetween } from './repeaters';
 import { ahead, bearing, closeShips, CLOSE_TITLE, comingBy, noticeOf, noticeWord, passOf, passWord, passWords, FAMILIES, FAMILY_COLOUR, FAMILY_WORD, guessOwn, MINE_GONE_MS, mineStands, ownShip, measureFrom, NO_SHIPS, SHIPS_CENTRE_HZ, shipsSay, shipFamily, shipName, shipRows, sizeStep, statusWord } from './ships';
 
@@ -286,9 +286,20 @@ describe('words', () => {
     expect(statusWord(null)).toBeNull();
   });
   it('names a ship', () => {
-    expect(shipName({ name: 'CORAL TIDE', mmsi: 1 })).toBe('CORAL TIDE');
+    expect(shipName({ name: 'CORAL TIDE', mmsi: 1 })).toBe('Coral Tide');
     expect(shipName({ name: null, mmsi: 999000107 })).toBe('MMSI 999000107');
     expect(shipName({ name: '  ', mmsi: 5 })).toBe('MMSI 5');
+  });
+});
+
+describe('niceName', () => {
+  it('puts a name sent in capitals into words, and leaves short forms and numerals', () => {
+    const names = {
+      'HARMONY OF THE SEAS': 'Harmony of the Seas', 'MSC SEASIDE': 'MSC Seaside', 'SAINT ELMO II': 'Saint Elmo II', 'CMA CGM MARCO POLO': 'CMA CGM Marco Polo',
+      'USNS COMFORT': 'USNS Comfort', "O'HARA": "O'Hara", "MOTHER'S PRIDE": "Mother's Pride", "I'LL BE BACK": "I'll Be Back", 'ST. JOHN': 'St. John', 'THE PEARL': 'The Pearl',
+      'M/V ALL-IN': 'M/V All-In', 'ALLISON MCALLISTER': 'Allison McAllister', 'PILOT BOAT 3A': 'Pilot Boat 3A', 'Harbor Express': 'Harbor Express', 'ÉTOILE  DU NORD': 'Étoile du Nord',
+    };
+    for (const [sent, shown] of Object.entries(names)) expect(niceName(sent)).toBe(shown);
   });
 });
 
@@ -457,7 +468,7 @@ describe('what public sources add', () => {
   it('names a ship from its licence only until it sends a name', () => {
     const [a, b, c] = [ship({ mmsi: 367_000_001, name: null }), ship({ mmsi: 367_000_002, name: 'SENT' }), ship({ mmsi: 367_000_003, name: null })];
     const out = withListed([a, b, c], { '367000001': 'LICENSED', '367000002': 'OTHER' });
-    expect(out.map(shipName)).toEqual(['LICENSED', 'SENT', 'US ship']);
+    expect(out.map(shipName)).toEqual(['Licensed', 'Sent', 'US ship']);
     expect(out[1]).toBe(b);
     expect(out[2]).toBe(c);
   });
@@ -482,10 +493,10 @@ describe('aboardNow', () => {
     expect(last.trusted).toBe(true);
     expect(last.at.lon).toBeGreaterThan(-71);
     const old = aboardNow(ship, 1000 + 45 * 60_000)!;
-    expect(old).toMatchObject({ trusted: false, at: last.at, label: 'EVER SO · 45 min ago' });
+    expect(old).toMatchObject({ trusted: false, at: last.at, label: 'Ever So · 45 min ago' });
   });
   it('is only named while fresh, and gone once too old or with no place', () => {
-    expect(aboardNow(ship, 2000)!.label).toBe('EVER SO');
+    expect(aboardNow(ship, 2000)!.label).toBe('Ever So');
     expect(aboardNow(ship, 1000 + PLACE_MS + 1)).toBeNull();
     expect(aboardNow({ ...ship, lat: null }, 2000)).toBeNull();
     expect(aboardNow(null, 2000)).toBeNull();
@@ -536,6 +547,9 @@ describe('placeAge', () => {
     expect(placeAge(at, at.pos_ms + 10 * 60_000)!.driftKm).toBeCloseTo(3 * 1.852, 6);
     expect(say({}, 10)).toBe('10 min ago, within 3.5 mi');
     expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 13 mi');
+  });
+  it('says when it was last seen as a time of day', () => {
+    expect(lastSeen({ pos_ms: new Date(2026, 11, 29, 22, 57).getTime() })).toMatch(/^Last seen (10|22):57/);
   });
   it('gives a ship that stood still, or sent no speed, no distance', () => {
     expect(say({ speed: 0.2 }, 10)).toBe('10 min ago');

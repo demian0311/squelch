@@ -109,6 +109,8 @@
     courseUp = !courseUp;
     store.setState('ships.courseUp', courseUp);
   }
+  /** What is at the top of the map now, degrees from north. */
+  export const upNow = () => up;
   /** a place in km on the map as it is turned now */
   function spot(lon2: number, lat2: number) {
     const [x, y] = toKm({ lat, lon }, lon2, lat2);

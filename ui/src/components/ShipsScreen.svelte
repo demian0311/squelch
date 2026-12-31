@@ -8,7 +8,7 @@
   import type { Ship, ShipDay, ShipInfo, ShipSeen } from '../lib/api';
   import { compassLetters } from '../lib/radio';
   import { shortAgo } from '../lib/repscreen';
-  import { closeShips, flagOf, infoFacts, isStation, kindWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
+  import { closeShips, flagOf, infoFacts, isStation, kindWord, passWords, MIN_MOVING_KN, ownShip, LAST_PLACED_MS, lastSeen, placeAge, placeAgeWord, placeDue, toPlace, refusedNow, rowGroups, shipFamily, shipLinks, shipName, shipRows, statusWord, tapeWord, withListed, type Refused, type Tape } from '../lib/ships';
   import { goingWord } from '../lib/going';
   import type { Wakes } from '../lib/wake';
   import { artOf, hullFill, SIDE, SIDE_BOX } from '../lib/shipart';
@@ -184,22 +184,29 @@
 
   // ── words ─────────────────────────────
   const fix = (n: number | null, digits = 0) => (n === null ? '' : n.toFixed(digits));
-  /** What a row says under the name: what it is, then what it does. */
-  function doing(s: Ship): string {
-    const moving = (s.speed ?? 0) >= MIN_MOVING_KN;
-    const dir = s.course ?? s.heading;
-    const status = statusWord(s.status);
-    const words = [
-      kindWord(s.ship_type) ?? (s.name?.trim() || !flagOf(s.mmsi) ? null : `MMSI ${s.mmsi}`),
-      s.length_m ? unit.size(s.length_m) : null,
-      moving ? `${unit.speed(s.speed!)}${dir === null ? '' : ` ${compassLetters(dir)}`}` : null,
-      // "Under way" adds nothing to a speed, and is wrong for a ship that stands still
-      status && s.status !== 0 ? status : !moving && s.speed !== null ? 'Stopped' : null,
-      s.destination ? `to ${s.destination}` : null,
-    ];
-    // a fishing boat that is fishing says so once
-    return [...new Set(words.filter((w) => !!w))].join(' · ');
+  /** What it is, in a row's second line. The rest is in its card. */
+  function whatWords(s: Ship): string {
+    const named = !!(s.name?.trim() || s.listed);
+    const kind = kindWord(s.ship_type) ?? (named || !flagOf(s.mmsi) ? null : `MMSI ${s.mmsi}`);
+    return [kind, s.length_m ? unit.size(s.length_m) : null, named ? null : kind ? 'no name yet' : 'No name yet', !s.name?.trim() && s.listed ? 'FCC licence' : null].filter(Boolean).join(' · ');
   }
+  /** What it does, at the right of that line: its speed, else why it has none. */
+  function doingWord(s: Ship, course = false): string {
+    if ((s.speed ?? 0) < MIN_MOVING_KN) return (s.status !== 0 && statusWord(s.status)) || (s.speed === null ? '' : 'Stopped');
+    const dir = s.course ?? s.heading;
+    return unit.speed(s.speed!) + (course && dir !== null ? ` ${compassLetters(dir)}` : '');
+  }
+  /** What matters more than what a ship is, and takes the second line: its place is old, it passes close, or no place yet. */
+  function urgent(s: Ship): { word: string; more: string; kind: 'old' | 'pass' | 'due' } | null {
+    const a = placeAge(s, clockMs);
+    if (a?.old) return { word: lastSeen(s), more: a.driftKm > 0 ? unit.within(a.driftKm) : '', kind: 'old' };
+    const pass = passes.get(s.mmsi);
+    if (pass) return { word: pass, more: '', kind: 'pass' };
+    const due = placeDue(s, clockMs);
+    return due ? { word: due, more: '', kind: 'due' } : null;
+  }
+  /** The arrow beside a distance points the way it does on the map, which can be turned. */
+  let mapUp = $derived(map_el?.upNow() ?? 0);
   /** The facts that are words; the others are numbers, in the number face. */
   const WORDS = new Set(['Kind', 'Going to', 'Status', 'Type', 'Owner', 'Run by', 'In service']);
   const degWord = (d: number | null) => (d === null ? null : `${Math.round(d)}°`);
@@ -231,31 +238,43 @@
   }
 </script>
 
-{#snippet glyph(s: Pick<Ship, 'ship_type' | 'length_m'>, yours = false)}
+{#snippet glyph(s: Pick<Ship, 'ship_type' | 'length_m'>, yours = false, outline = false)}
   {@const f = shipFamily(s.ship_type)}
-  <svg class="glyph" viewBox={SIDE_BOX} aria-hidden="true">
+  <svg class="glyph" class:outline viewBox={SIDE_BOX} aria-hidden="true">
     {#each SIDE[artOf(f, s.length_m)] as p, i (i)}
-      {#if p.line}<path d={p.d} fill="none" stroke={p.fill} stroke-width={p.line} />
-      {:else}<path d={p.d} style="fill:{p.fill === 'hull' ? (yours ? 'var(--yellow)' : hullFill(f)) : p.fill}" />{/if}
+      {#if p.line}<path d={p.d} fill="none" style="stroke:{outline ? 'var(--fg-dim)' : p.fill}" stroke-width={p.line} />
+      {:else}<path d={p.d} style={outline ? '' : `fill:${p.fill === 'hull' ? (yours ? 'var(--yellow)' : hullFill(f)) : p.fill}`} />{/if}
     {/each}
   </svg>
 {/snippet}
 
-{#snippet placed(s: Ship)}
-  {@const a = placeAge(s, clockMs)}
-  {#if a}<span class="placed" class:old={a.old} title="When it last sent its GPS position{a.old && a.driftKm > 0 ? ', and how far it can have gone since at that speed' : ''}"><Icon name="pin" size={12} />{placeAgeWord(a)}</span>{:else if placeDue(s, clockMs)}<span class="placed"><Icon name="pin" size={12} />{placeDue(s, clockMs)}</span>{/if}
+{#snippet second(s: Ship, yours = false)}
+  {@const u = urgent(s)}
+  {#if u}
+    <small class="say {u.kind}" title={u.kind === 'old' ? 'When it last sent its position, and how far it can have gone since at that speed' : undefined}><span>{u.word}</span>{#if u.more}<span class="end">{u.more}</span>{/if}</small>
+  {:else}
+    {@const what = whatWords(s)}
+    <small class="say"><span title={what}>{what}</span><span class="end">{doingWord(s, yours)}</span></small>
+  {/if}
 {/snippet}
 
-{#snippet row(s: Ship, right: string, yours = false)}
-  <button class="row" class:yours class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
-    {@render glyph(s, yours)}
-    <b>{shipName(s)}{#if !s.name?.trim()}<span class="later" title={s.listed ? 'The name on its FCC licence; the ship has not sent one yet' : undefined}>&nbsp;· {s.listed ? 'FCC licence' : 'no name yet'}</span>{/if}</b>
-    <span class="r" class:fig={!yours} class:close={close.has(s.mmsi)}>{right}</span>
-    {#if passes.has(s.mmsi)}<small class="pass"><Icon name="arc" size={13} />{passes.get(s.mmsi)}</small>{/if}
-    <small class="line">
-      <span>{doing(s)}</span>
-      {@render placed(s)}
-    </small>
+{#snippet row(s: Ship, km: number | null, toward: number | null)}
+  <button class="row" class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
+    {@render glyph(s, false, placeAge(s, clockMs)?.unsure)}
+    <b title={shipName(s)}>{shipName(s)}</b>
+    {#if km !== null && toward !== null}
+      <span class="r" class:close={close.has(s.mmsi)} title="{compassLetters(toward)} of {own ? 'your ship' : 'you'}">{unit.far(km)}<svg class="way" viewBox="0 0 10 10" aria-hidden="true" style="transform:rotate({toward - mapUp}deg)"><path d="M5 0L9 9.5L5 7.2L1 9.5Z" fill="currentColor" /></svg></span>
+    {/if}
+    {@render second(s)}
+  </button>
+{/snippet}
+
+{#snippet yourShip(s: Ship)}
+  <button class="row yours" class:picked={s.mmsi === pickedMmsi} class:hl={s.mmsi === hoverId} data-mmsi={s.mmsi} onpointerenter={() => (hoverId = s.mmsi)} onpointerleave={() => (hoverId = null)} onclick={() => pick(s.mmsi)}>
+    <span class="sea">{@render glyph(s, true, placeAge(s, clockMs)?.unsure)}</span>
+    <b title={shipName(s)}>{shipName(s)}</b>
+    <span class="tag">Your ship</span>
+    {@render second(s, true)}
   </button>
 {/snippet}
 
@@ -321,12 +340,12 @@
     <div class="scroll" bind:this={list_el}>
       {#if tab === 'near'}
         {#if own && settled}
-          {@render row(own, 'Your ship', true)}
+          {@render yourShip(own)}
           {#if picked && picked.mmsi === own.mmsi}{@render card(picked)}{/if}
         {:else if own}
           <div class="own guess" class:hl={own.mmsi === hoverId} data-mmsi={own.mmsi} role="group" onpointerenter={() => (hoverId = own!.mmsi)} onpointerleave={() => (hoverId = null)}>
             <Icon name="anchor" size={16} />
-            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}<br />{@render placed(own)}</span>
+            <span>You may be on <button class="name" onclick={() => pick(own.mmsi)}>{shipName(own)}</button>{#if !own.name?.trim() && !own.listed}<span class="later">&nbsp;· name comes within 6 minutes</span>{/if}{#if placeAge(own, clockMs)?.old}<br /><small class="later">{lastSeen(own)}</small>{/if}</span>
             <div class="answers">
               <button class="no yes" onclick={() => mark(own.mmsi)}>My ship</button>
               <button class="no" onclick={() => onNotMine(own.mmsi, true)}>Not my ship</button>
@@ -351,7 +370,7 @@
           <h3 class="sect">{g.title}</h3>
           {#each g.rows as r (r.ship.mmsi)}
             {@const s = r.ship}
-            {@render row(s, r.km === null ? '' : `${unit.far(r.km)} ${compassLetters(r.bearing!)}`)}
+            {@render row(s, r.km, r.bearing)}
             {#if s.mmsi === pickedMmsi}{@render card(s)}{/if}
           {/each}
         {:else}
@@ -369,9 +388,9 @@
           {#each d.ships as s (s.mmsi)}
             <div class="row seen">
               {@render glyph(s)}
-              <b>{shipName({ ...s, listed: listed[s.mmsi] })}</b>
-              <span class="r fig">{clock(s.first_ms)}</span>
-              <small class="line"><span>{seenLine(s)}</span></small>
+              <b title={shipName({ ...s, listed: listed[s.mmsi] })}>{shipName({ ...s, listed: listed[s.mmsi] })}</b>
+              <span class="r">{clock(s.first_ms)}</span>
+              <small class="say"><span title={seenLine(s)}>{seenLine(s)}</span></small>
             </div>
           {/each}
         {:else}
@@ -397,7 +416,7 @@
     position: absolute;
     inset: 0;
     z-index: 20;
-    container-type: inline-size;
+    container: ships / inline-size;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -534,9 +553,6 @@
     border-color: var(--yellow);
     color: var(--yellow);
   }
-  .row.yours b {
-    color: var(--yellow);
-  }
   .quiet {
     margin: 0;
     padding: 8px 14px;
@@ -545,8 +561,8 @@
   }
   .row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0 10px;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 1px 10px;
     align-items: center;
     width: calc(100% - 8px);
     margin: 0 4px 2px;
@@ -578,59 +594,113 @@
     border-radius: var(--r) var(--r) 0 0;
   }
   .row b {
-    font-weight: 500;
-    overflow-wrap: anywhere;
-  }
-  .row .later {
-    font-weight: 400;
-  }
-  .row .r {
-    text-align: right;
-    font-size: 12.5px;
-    color: var(--fg-dim);
-  }
-  .row .r.close {
-    font-size: 14px;
     font-weight: 700;
     color: var(--fg-bright);
   }
-  .row .pass {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 3px;
-    font-size: 13px;
+  .row b,
+  .say span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .r {
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .row .r.close {
+    font-weight: 800;
     color: var(--fg-bright);
   }
-  .row > small {
+  .way {
+    width: 10px;
+    height: 10px;
+    margin-left: 5px;
+  }
+  /* the second line, one line at any width: what the ship is, and at the end what it does */
+  .say {
     grid-column: 2 / -1;
-  }
-  .line {
     display: flex;
-    flex-wrap: wrap;
-    gap: 3px 13px;
-    margin-top: 3px;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
     font-size: 12.5px;
     color: var(--fg-dim);
   }
-  .placed,
-  .own .placed {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-dim);
+  .say .end {
+    flex: none;
   }
-  .placed.old,
-  .own .placed.old {
+  .say.old {
     color: var(--orange);
   }
+  .say.pass {
+    font-weight: 700;
+    color: var(--fg-bright);
+  }
   .glyph {
-    width: 34px;
-    height: 19px;
+    grid-row: 1 / 3;
+    width: 46px;
+    height: 26px;
+  }
+  /* it may have left the place it is drawn at */
+  .glyph.outline path {
+    fill: none;
+    stroke: var(--fg-dim);
+    stroke-width: 1.6;
+  }
+  /* your ship, on the water */
+  .row.yours {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 12px 10px;
+    overflow: hidden;
+    background: var(--raise);
+  }
+  .yours .sea {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    height: 92px;
+    margin: 0 -12px 7px;
+    border-bottom: 3px solid color-mix(in srgb, var(--accent) 60%, var(--panel));
+    background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  }
+  .yours .glyph {
+    width: 150px;
+    height: 84px;
+    margin-bottom: -3px;
+  }
+  .yours b {
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .yours .tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--yellow);
+  }
+  .yours .say {
+    grid-column: 1 / -1;
+  }
+  /* the list under the map (`STACK_UNDER`) is short: your ship is a row like the others */
+  @container ships (max-width: 999px) {
+    .row.yours {
+      grid-template-columns: 46px minmax(0, 1fr) auto;
+      padding: 8px 10px;
+    }
+    .yours .sea {
+      display: contents;
+    }
+    .yours .glyph {
+      width: 46px;
+      height: 26px;
+      margin: 0;
+    }
+    .yours b {
+      font-size: 14px;
+    }
+    .yours .say {
+      grid-column: 2 / -1;
+    }
   }
   .refused {
     display: flex;
