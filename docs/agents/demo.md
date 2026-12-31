@@ -10,10 +10,12 @@
 - Decoded from simulated radio signals, not from `demo.rs`: meters, APRS and the balloon (its position is written over so it moves).
 - P25, DMR and repeater scan receivers do not run in the demo (`demo_on` in `engine.rs`), so those screens are silent, and nothing on the waterfall matches the planes, FT8, Morse or repeater calls.
 - Place: downtown San Diego (`PLACE`), sent as `Status.place`, which also makes the top bar's chip "Demo · San Diego" (without the feature it says "Simulated receiver"). The page uses it for `location` and leaves `savedLocation` alone; Settings shows the saved one, "I'm here" is off.
+- The page opens on Airplanes (`DEMO_BAND`), each band on its first view, and no band is hidden for the saved antenna (`savedAntenna`; Settings shows it). On FM, with bands hidden and a remembered Radio tab, the owner saw "not much demo stuff" (2026-12-31).
 - `store.pretend()` stops writes to `state.json` from the first demo status until the page loads again. `settings.toml` is still written when a setting is changed by hand.
 - Nobody real: addresses from ICAO's temporary block (`FIRST_ADDRESS`), call signs ending in a Q code, made-up talkgroups and radio ids. Repeaters and FM stations come from the real public lists for San Diego. Airline flight numbers are invented but may exist, so a route look-up can answer.
 - Test both ways: `cargo test -p radio --release` and the same with `--features demo`. The P25 scan test is ignored in the second.
 - Seen 2026-12-29 through `squelch serve` with `SQUELCH_SIM=1` in headless Chromium, dark, 1280x800, scratch HOME with location 80023: FM, Airplanes, Marine, EMS, 20 m FT8 and Morse, 2 m and 70 cm repeaters, meters, Near you, Settings. No `state.json` was written, `settings.toml` unchanged.
 - Seen the same day: a debug build with no `SQUELCH_SIM`, the dongle held by the owner's app, showed the demo by itself.
 - Seen the same day in light theme: Airplanes with its Messages tab, the APRS map.
-- Not seen: a dongle plugged in while the demo runs, the app window, the balloon.
+- Seen 2026-12-31 in the macOS app window with a copy of the owner's settings: opens on Airplanes, all bands listed.
+- Not seen: a dongle plugged in while the demo runs, the balloon.

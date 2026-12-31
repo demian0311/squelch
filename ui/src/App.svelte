@@ -179,7 +179,10 @@
   let bookmarkPlan = $derived(oneAirplanes(showDeadAir ? plan : withoutDeadAir(plan)));
   let railPlan = $derived(oneEms(bookmarkPlan));
   // bands the connected antenna can't hear: dimmed, folded at the end of the rail, or hidden (`unheard`)
-  let antenna = $state<api.Antenna>(store.getSettings().antenna ?? 'both');
+  let savedAntenna = $state<api.Antenna>(store.getSettings().antenna ?? 'both');
+  // demo mode puts everything round a harbour of its own, and hears every band; what is saved is left alone
+  let demoPlace = $derived(status?.place?.at ?? null);
+  let antenna = $derived<api.Antenna>(demoPlace ? 'both' : savedAntenna);
   let unheard = $state<api.Unheard>(store.getSettings().unheard ?? 'fold');
   const UNHEARD: [api.Unheard, string, string][] = [
     ['fold', 'Fold at the end', 'One closed group at the foot of the band list'],
@@ -207,7 +210,7 @@
     store.setSetting('colours', c === 'auto' ? null : c);
   }
   function setAntenna(a: api.Antenna) {
-    antenna = a;
+    savedAntenna = a;
     store.setSetting('antenna', a === 'both' ? null : a);
   }
   function toggleDeadAir() {
@@ -583,14 +586,19 @@
   // one setting for everything that depends on where you are: station passes, nearby repeaters
 
   let savedLocation = $state(store.getSettings().location ?? '');
-  // demo mode puts everything round a harbour of its own; the saved location is left alone
-  let demoPlace = $derived(status?.place?.at ?? null);
   let location = $derived(demoPlace ?? savedLocation);
   function startDemo() {
     store.pretend();
     whereabouts = null;
     shipAboard = null;
+    // each band opens on its own first view, where the demo's data is, not where it was last left
+    viewBy = {};
+    for (const k in lastHz) delete lastHz[k];
+    // the first status may come after the page opened on FM, which has the least to show
+    if (openedOnFm && bandId === 'fm') pickBand(plan.bands.find((b) => b.id === DEMO_BAND) ?? plan.bands[0]);
   }
+  const DEMO_BAND = 'air';
+  let openedOnFm = false;
   $effect(() => {
     if (demoPlace) untrack(loadIss);
   });
@@ -2008,7 +2016,7 @@
     const s = f.settings;
     squelch = s.squelch ?? DEFAULT_SQUELCH;
     showDeadAir = s.show_dead_air ?? false;
-    antenna = s.antenna ?? 'both';
+    savedAntenna = s.antenna ?? 'both';
     unheard = s.unheard ?? 'fold';
     colours = s.colours ?? 'auto';
     unit.units.now = unit.readUnits(s.units);
@@ -2559,8 +2567,11 @@
         },
       );
       // a radio somebody already tuned stays where it is
-      const fm = plan.bands.find((x) => x.id === 'fm') ?? plan.bands[0];
-      if (fm && !joined) pickBand(fm);
+      const first = plan.bands.find((x) => x.id === (demoPlace ? DEMO_BAND : 'fm')) ?? plan.bands[0];
+      if (first && !joined) {
+        pickBand(first);
+        openedOnFm = first.id === 'fm';
+      }
       joined = true;
       loadIss();
       unsubs.push(api.onIss(loadIss));
@@ -3228,7 +3239,7 @@
                 {/if}
                 <label class="setrow" title="A whip is the stick that came with the dongle. It hears 24 MHz and up; a long wire hears below that.">
                   <span class="what">Antenna<small>What is plugged in</small></span>
-                  <select value={antenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
+                  <select value={savedAntenna} onchange={(e) => setAntenna(e.currentTarget.value as api.Antenna)}>
                     <option value="both">Both, or not sure</option>
                     <option value="vhf">Whip (24 MHz and up)</option>
                     <option value="hf">Long wire (below 24 MHz)</option>
@@ -3299,7 +3310,7 @@
                   <span class="what">Show quiet bands<small>Railroad, MURS, military aircraft and others that rarely speak</small></span>
                   <input class="switch" type="checkbox" role="switch" checked={showDeadAir} onchange={toggleDeadAir} />
                 </label>
-                {#if antenna !== 'both'}
+                {#if savedAntenna !== 'both'}
                   <label class="setrow" title={UNHEARD.find(([v]) => v === unheard)?.[2]}>
                     <span class="what">Bands this antenna can't hear</span>
                     <select value={unheard} onchange={(e) => setUnheard(e.currentTarget.value as api.Unheard)}>
