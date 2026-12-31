@@ -219,7 +219,69 @@ const BALLOON_WIND: f64 = 14.0;
 const SHIP_NM: f64 = 4.0;
 const FERRY_NM: f64 = 0.7;
 
+/// What a made-up signal looks like on the waterfall.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Look {
+    /// One steady tone, a bin wide.
+    Tone,
+    /// Voice on one sideband: ragged, and it follows the syllables.
+    Voice,
+    /// A carrier with voice on it, FM or AM.
+    Carrier,
+}
+
+/// A signal on the air now, painted into the spectrum rows.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    /// The middle of it.
+    hz: f64,
+    width: f64,
+    snr: f32,
+    look: Look,
+}
+
+/// Where hams talk on one sideband: from, to, how many stations, and whether on the lower one.
+const VOICES: [(f64, f64, usize, bool); 6] = [(3.80e6, 4.00e6, 7, true), (7.13e6, 7.30e6, 7, true), (14.155e6, 14.345e6, 8, false), (28.31e6, 28.50e6, 6, false), (50.11e6, 50.21e6, 3, false), (144.19e6, 144.21e6, 1, false)];
+/// Where they send Morse: from, to, how many.
+const KEYS: [(f64, f64, usize); 6] = [(3.51e6, 3.56e6, 4), (7.01e6, 7.045e6, 5), (10.103e6, 10.128e6, 4), (14.01e6, 14.06e6, 6), (28.02e6, 28.06e6, 4), (144.05e6, 144.09e6, 2)];
+/// FM and AM channels with somebody on now and then.
+const CHANNELS: [f64; 27] = [
+    27.025e6, 27.065e6, 27.185e6, 27.205e6, 29.600e6, // CB and 10 m FM
+    118.7e6, 119.6e6, 121.9e6, 123.05e6, // airfields
+    156.45e6, 156.65e6, 156.8e6, 157.1e6, // marine
+    160.815e6, 161.1e6, 151.88e6, 154.6e6, // railroad and shops
+    145.05e6, 146.55e6, 147.54e6, 223.5e6, 224.9e6, 446.0e6, // hams
+    462.5625e6, 462.6125e6, 462.675e6, 467.5625e6, // family radios
+];
+/// Repeater outputs used until the Repeaters screen has said which are near.
+const OUTPUTS: [f64; 8] = [145.12e6, 146.64e6, 146.88e6, 147.15e6, 147.21e6, 447.32e6, 448.8e6, 449.5e6];
+/// One dit of the Morse on the waterfall. Its pattern is made up; the words are in `MORSE`.
+const DIT_SECS: f64 = 0.067;
+/// A signal gone this long still keeps the speaker quiet: the squelch closes a little after it.
+const TAIL_SECS: f64 = 1.5;
+/// Bins of the spectrum are wider than a tone, and each row a little different.
+const RAGGED_DB: f32 = 5.0;
+
+/// Whether station `id` is sending at `t`: overs of 5 to 14 s, with pauses of 3 to 15.
+fn sending(id: i64, t: f64) -> bool {
+    let every = 12.0 + pick(id, 14) as f64;
+    let n = ((t + pick(id + 31, 25) as f64) / every).floor();
+    t + pick(id + 31, 25) as f64 - n * every < 5.0 + pick(id * 977 + n as i64, 5) as f64 + (every - 12.0) * 0.3
+}
+
+/// `n` places between two frequencies, evenly spread but not on a grid.
+fn spread(lo: f64, hi: f64, n: usize) -> impl Iterator<Item = (i64, f64)> {
+    let step = (hi - lo) / n as f64;
+    (0..n).map(move |i| {
+        let id = (lo / 1e3) as i64 * 100 + i as i64;
+        (id, lo + step * (i as f64 + 0.15 + pick(id, 70) as f64 / 100.0))
+    })
+}
+
 pub struct Demo {
+    /// Repeater outputs near, once the Repeaters screen has told, and rows painted so far.
+    outputs: Vec<f64>,
+    rows: i64,
     began: Instant,
     /// Unix ms when it began.
     began_ms: u64,
@@ -234,7 +296,7 @@ pub struct Demo {
 impl Demo {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Demo { began: Instant::now(), began_ms: ais::now_ms(), hold: None, skip: Vec::new(), dials: Vec::new(), tower_at: None, morse_at: None }
+        Demo { outputs: OUTPUTS.to_vec(), rows: 0, began: Instant::now(), began_ms: ais::now_ms(), hold: None, skip: Vec::new(), dials: Vec::new(), tower_at: None, morse_at: None }
     }
 
     /// The talkgroup held and those skipped (`Command::P25Picks`).
@@ -277,6 +339,7 @@ impl Demo {
             *d = two_slots(t);
         }
         if let Some(r) = &mut s.repeaters {
+            self.outputs = r.channels.iter().map(|c| c.hz).collect();
             repeaters(r, &mut s.signals, t);
         }
         if let Some(f) = &mut s.ft8 {
@@ -379,31 +442,125 @@ impl Demo {
             f.slots += (now_ms / len - self.began_ms as i64 / len).max(1) as u64;
             f.last_slot_ms = f.last_slot_ms.max(Some(last * len));
             for slot in first..=last {
-                for k in 0..5 {
-                    // two dials of one band must not carry the same words at the same moment
-                    let seed = d.hz as i64 * 1_000_003 + slot * 8 + k;
-                    let at = pick(seed, HAMS.len());
-                    let (from, grid) = HAMS[at];
-                    let to = HAMS[(at + 1 + pick(seed + 77, HAMS.len() - 1)) % HAMS.len()].0;
-                    f.messages.push(ft8::Message {
-                        mode: d.mode,
-                        slot_ms: slot * len,
-                        dial_hz: d.hz,
-                        // a lane each, so no two sit on one tone
-                        hz: 350.0 + 480.0 * k as f32 + pick(seed + 11, 400) as f32,
-                        dt: 0.4 + pick(seed + 22, 4) as f32 / 10.0,
-                        score: 12.0 + pick(seed + 33, 30) as f32,
-                        text: match pick(seed + 44, 5) {
-                            0 | 1 => format!("CQ {from} {grid}"),
-                            2 => format!("{to} {from} {grid}"),
-                            3 => format!("{to} {from} -{:02}", 3 + pick(seed + 55, 18)),
-                            _ => format!("{to} {from} RR73"),
-                        },
-                    });
+                f.messages.extend(sent(d, slot));
+            }
+        }
+    }
+
+    /// Everything on the air at `t` inside a capture.
+    fn on_air(&self, center: f64, rate: f64, t: f64) -> Vec<Spot> {
+        let mut out = Vec::new();
+        let mut add = |hz: f64, width: f64, snr: f32, look: Look| {
+            if (hz - center).abs() < rate * 0.48 {
+                out.push(Spot { hz, width, snr, look });
+            }
+        };
+        let now_ms = self.began_ms as i64 + (t * 1000.0) as i64;
+        for d in &self.dials {
+            let len = d.mode.slot_ms();
+            // a transmission starts half a second into its slot and ends before the slot does
+            let into = (now_ms % len) as f64 / 1000.0;
+            if (0.5..len as f64 / 1000.0 * 0.85).contains(&into) {
+                for m in sent(d, now_ms / len) {
+                    add(d.hz + m.hz as f64, 50.0, 8.0 + m.score * 0.5, Look::Tone);
+                }
+            }
+        }
+        for (lo, hi, n, lower) in VOICES {
+            for (id, dial) in spread(lo, hi, n) {
+                if sending(id, t) {
+                    add(dial + if lower { -1_500.0 } else { 1_500.0 }, 2_400.0, 16.0 + pick(id + 5, 22) as f32, Look::Voice);
+                }
+            }
+        }
+        let keyed = |id: i64| pick(id * 7_919 + (t / DIT_SECS) as i64, 5) < 3;
+        for (lo, hi, n) in KEYS {
+            for (id, hz) in spread(lo, hi, n) {
+                if sending(id, t) && keyed(id) {
+                    add(hz, 50.0, 14.0 + pick(id + 5, 20) as f32, Look::Tone);
+                }
+            }
+        }
+        // the station whose Morse the panel reads
+        if let Some((tuned, _)) = self.morse_at.filter(|_| keyed(1)) {
+            add(tuned + 700.0, 50.0, 30.0, Look::Tone);
+        }
+        for hz in CHANNELS {
+            let id = (hz / 100.0) as i64;
+            if sending(id, t) {
+                add(hz, 9_000.0, 18.0 + pick(id + 5, 20) as f32, Look::Carrier);
+            }
+        }
+        let near: Vec<f64> = self.outputs.iter().copied().filter(|hz| (hz - center).abs() < rate * 0.45).collect();
+        if let Some((hz, snr)) = repeater_call(near.len(), t + 60.0).map(|(i, snr)| (near[i], snr)) {
+            add(hz, 11_000.0, snr, Look::Carrier);
+        }
+        out
+    }
+
+    /// Draws them into spectrum rows (dB per bin), before anything looks for signals in them.
+    pub fn paint(&mut self, rows: &mut [Vec<f32>], center: f64, rate: f64, floor_db: f32) {
+        let spots = self.on_air(center, rate, self.began.elapsed().as_secs_f64());
+        for row in rows {
+            self.rows += 1;
+            let bin = rate / row.len() as f64;
+            for s in &spots {
+                let mid = ((s.hz - center + rate / 2.0) / bin).round() as i64;
+                let half = (s.width / 2.0 / bin).round() as i64;
+                // a syllable lasts about five rows; between them a voice on one sideband is gone
+                let loud = if s.look == Look::Voice { pick(mid * 31 + self.rows / 5, 100) as f32 / 100.0 } else { 1.0 };
+                for i in -half..=half {
+                    let Some(v) = usize::try_from(mid + i).ok().and_then(|k| row.get_mut(k)) else { continue };
+                    let ragged = pick((mid + i) * 104_729 + self.rows, 100) as f32 / 100.0 * RAGGED_DB;
+                    // a carrier is strongest in its middle
+                    let slope = if s.look == Look::Carrier { 14.0 * i.abs() as f32 / (half + 1) as f32 } else { 0.0 };
+                    *v = v.max(floor_db + s.snr * loud - ragged - slope);
                 }
             }
         }
     }
+
+    /// A painted signal is on this frequency, or was a moment ago. It has no sound, so what the receiver makes of the
+    /// bare noise there must not reach the speaker.
+    pub fn silent(&self, tuned: f64, rate: f64) -> bool {
+        let t = self.began.elapsed().as_secs_f64();
+        [t, t - TAIL_SECS / 2.0, t - TAIL_SECS].into_iter().any(|t| t >= 0.0 && self.on_air(tuned, rate, t).iter().any(|s| (s.hz - tuned).abs() < SILENT_HZ))
+    }
+}
+
+/// How near the tuned frequency a painted signal opens the squelch.
+const SILENT_HZ: f64 = 10_000.0;
+
+/// What is sent to one dial in one slot; its messages can be read once the slot is over.
+fn sent(d: &ft8::Dial, slot: i64) -> impl Iterator<Item = ft8::Message> + '_ {
+    (0..5).map(move |k| {
+        // two dials of one band must not carry the same words at the same moment
+        let seed = d.hz as i64 * 1_000_003 + slot * 8 + k;
+        let at = pick(seed, HAMS.len());
+        let (from, grid) = HAMS[at];
+        let to = HAMS[(at + 1 + pick(seed + 77, HAMS.len() - 1)) % HAMS.len()].0;
+        ft8::Message {
+            mode: d.mode,
+            slot_ms: slot * d.mode.slot_ms(),
+            dial_hz: d.hz,
+            // a lane each, so no two sit on one tone
+            hz: 350.0 + 480.0 * k as f32 + pick(seed + 11, 400) as f32,
+            dt: 0.4 + pick(seed + 22, 4) as f32 / 10.0,
+            score: 12.0 + pick(seed + 33, 30) as f32,
+            text: match pick(seed + 44, 5) {
+                0 | 1 => format!("CQ {from} {grid}"),
+                2 => format!("{to} {from} {grid}"),
+                3 => format!("{to} {from} -{:02}", 3 + pick(seed + 55, 18)),
+                _ => format!("{to} {from} RR73"),
+            },
+        }
+    })
+}
+
+/// Which of `n` repeaters carries a call at `now` on their clock, and how strong it is.
+fn repeater_call(n: usize, now: f64) -> Option<(usize, f32)> {
+    let (call, on) = REPEATER_CALLS.at(now);
+    (on && n > 0).then(|| (pick(call, n), 18.0 + pick(call, 18) as f32))
 }
 
 /// The simulator's ships, all of them named from the start, sailing out and back. Their radio signal repeats every two
@@ -528,7 +685,8 @@ fn repeaters(r: &mut crate::repscan::Info, signals: &mut Vec<Detected>, t: f64) 
             r.playing = Some(c.hz);
         }
         signals.retain(|s| (s.hz - c.hz).abs() > 10_000.0);
-        signals.push(Detected { hz: c.hz, width_hz: 11_000.0, snr_db: 18.0 + pick(n, 18) as f32, hd: None });
+        let snr_db = repeater_call(near.len(), now).map_or(0.0, |x| x.1);
+        signals.push(Detected { hz: c.hz, width_hz: 11_000.0, snr_db, hd: None });
     }
     signals.sort_by(|a, b| a.hz.total_cmp(&b.hz));
 }
@@ -710,6 +868,34 @@ mod tests {
                 assert!(moved <= a.speed.unwrap() as f64 * 10.5 / 3600.0, "{a:?} moved {moved} nm");
             }
             was = now;
+        }
+    }
+
+    #[test]
+    fn painted_signals_come_and_go_and_stay_in_the_capture() {
+        let mut d = Demo::new();
+        d.dials(&[ft8::Dial { hz: 14_074_000.0, mode: ft8::Protocol::Ft8 }]);
+        for center in [3.75e6, 7.15e6, 14.175e6, 146.0e6] {
+            let counts: Vec<usize> = (0..300).map(|t| d.on_air(center, 2.4e6, t as f64).len()).collect();
+            assert!(counts.iter().max() > counts.iter().min(), "nothing changes at {center}: {counts:?}");
+            assert!(counts.iter().filter(|&&n| n > 0).count() > 200, "mostly empty at {center}");
+        }
+        assert!(d.on_air(60e6, 2.4e6, 10.0).is_empty());
+        let mut rows = vec![vec![-60.0f32; 2048]; 40];
+        d.paint(&mut rows, 14.175e6, 2.4e6, -60.0);
+        assert!(rows.iter().flatten().all(|v| (-60.0..0.0).contains(v)));
+        assert!(rows[0].iter().filter(|v| **v > -52.0).count() < 200, "the band is full");
+    }
+
+    #[test]
+    fn the_repeater_that_plays_is_the_one_on_the_waterfall() {
+        let mut d = Demo::new();
+        d.outputs = vec![146.64e6, 146.88e6, 147.15e6];
+        for t in 0..60 {
+            let mut r = crate::repscan::Info { now_secs: 0.0, playing: None, hold: None, channels: d.outputs.iter().map(|&hz| crate::repscan::RepeaterState { hz, dmr: None, on_air: false, heard: true, last_on_secs: None }).collect() };
+            repeaters(&mut r, &mut vec![], t as f64);
+            let painted: Vec<f64> = d.on_air(146.9e6, 2.4e6, t as f64).iter().filter(|s| s.width == 11_000.0).map(|s| s.hz).collect();
+            assert_eq!(painted, r.playing.into_iter().collect::<Vec<_>>());
         }
     }
 

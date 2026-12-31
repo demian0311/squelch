@@ -8,7 +8,11 @@
 - `Demo::fill` writes over the `Status` just before it is sent, only for decoders that are on (`Some`). A new decoder's screen needs its own part there.
 - Everything is worked out from the clock, so a value asked for twice is the same. New data must keep ids, times and words fixed per item, or the page lists it twice.
 - Decoded from simulated radio signals, not from `demo.rs`: meters, APRS and the balloon (its position is written over so it moves).
-- P25, DMR and repeater scan receivers do not run in the demo (`demo_on` in `engine.rs`), so those screens are silent, and nothing on the waterfall matches the planes, FT8, Morse or repeater calls.
+- P25, DMR and repeater scan receivers do not run in the demo (`demo_on` in `engine.rs`), so those screens are silent.
+- `Demo::paint` draws signals into the spectrum rows (dB per bin) before the detector reads them, so cards, boards and the squelch see them. It costs almost nothing beside a signal made in `SimSource`.
+  - `on_air` says what is sent when: FT8 and FT4 in their slots at the tones the list then shows, the repeater that the Repeaters screen plays, the Morse the panel reads, and made-up voices, Morse and channels (`VOICES`, `KEYS`, `CHANNELS`, `OUTPUTS`).
+  - They have no sound: while one is on the tuned frequency (`silent`) the speaker gets nothing, else the demodulated noise would hiss through the open squelch.
+  - The look across the EMS bands (`BandLook`) and planes, aircraft messages and P25 voice channels are not painted.
 - Place: downtown San Diego (`PLACE`), sent as `Status.place`, which also makes the top bar's chip "Demo · San Diego" (without the feature it says "Simulated receiver"). The page uses it for `location` and leaves `savedLocation` alone; Settings shows the saved one, "I'm here" is off.
 - The page opens on Airplanes (`DEMO_BAND`), each band on its first view, and no band is hidden for the saved antenna (`savedAntenna`; Settings shows it). On FM, with bands hidden and a remembered Radio tab, the owner saw "not much demo stuff" (2026-12-31).
 - `store.pretend()` stops writes to `state.json` from the first demo status until the page loads again. `settings.toml` is still written when a setting is changed by hand.
@@ -18,4 +22,5 @@
 - Seen the same day: a debug build with no `SQUELCH_SIM`, the dongle held by the owner's app, showed the demo by itself.
 - Seen the same day in light theme: Airplanes with its Messages tab, the APRS map.
 - Seen 2026-12-31 in the macOS app window with a copy of the owner's settings: opens on Airplanes, all bands listed.
+- Seen 2026-12-31 through `squelch serve` in headless Chromium, light: 20 m, 40 m, 2 m Radio tab and CB with painted signals. The silence was not listened to.
 - Not seen: a dongle plugged in while the demo runs, the balloon.

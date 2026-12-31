@@ -918,6 +918,10 @@ fn run(
             prof.report();
             continue;
         }
+        #[cfg(feature = "demo")]
+        if simulated {
+            demo.borrow_mut().paint(&mut rows, center, rate as f64, floor.db);
+        }
         for row in rows.drain(..) {
             let settled = floor.update(&row);
             let lo = floor.db - BELOW_FLOOR_DB;
@@ -1098,6 +1102,10 @@ fn run(
                 pcm.clear();
             }
             prof.lap("hd fill");
+        }
+        #[cfg(feature = "demo")]
+        if simulated && demo.borrow().silent(tuned, rate as f64) {
+            pcm.clear();
         }
         // a recording playing takes the live sound's place at the speaker; paused or ended it keeps its
         // place and the live sound comes back. The recorder always gets the live sound.
