@@ -180,8 +180,8 @@ export function placeAge(s: Pick<Ship, 'lat' | 'lon' | 'pos_ms' | 'speed' | 'sta
 /** "20 s ago", and once that is old how far off it can be: "4 min ago, within 1.5 mi". */
 export const placeAgeWord = (a: PlaceAge): string => (a.old && a.driftKm > 0 ? `${a.ago}, ${unit.within(a.driftKm)}` : a.ago);
 
-/** "Last seen 10:57 PM", for a ship whose position is old: a time of day does not tick. */
-export const lastSeen = (s: Pick<Ship, 'pos_ms'>): string => `Last seen ${new Date(s.pos_ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+/** "Seen 10:57 PM", for a ship whose position is old: a time of day does not tick. */
+export const lastSeen = (s: Pick<Ship, 'pos_ms'>): string => `Seen ${new Date(s.pos_ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 
 /** Said for a ship that has sent no position yet, until one that reports every 3 minutes would have. */
 export const placeDue = (s: Pick<Ship, 'lat' | 'first_ms' | 'away_ms'>, nowMs: number): string =>

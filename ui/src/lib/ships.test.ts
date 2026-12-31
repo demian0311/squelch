@@ -549,7 +549,7 @@ describe('placeAge', () => {
     expect(say({ speed: 60 }, 11)).toBe('11 min ago, within 13 mi');
   });
   it('says when it was last seen as a time of day', () => {
-    expect(lastSeen({ pos_ms: new Date(2026, 11, 29, 22, 57).getTime() })).toMatch(/^Last seen (10|22):57/);
+    expect(lastSeen({ pos_ms: new Date(2026, 11, 29, 22, 57).getTime() })).toMatch(/^Seen (10|22):57/);
   });
   it('gives a ship that stood still, or sent no speed, no distance', () => {
     expect(say({ speed: 0.2 }, 10)).toBe('10 min ago');

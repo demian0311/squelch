@@ -92,12 +92,12 @@
 - The arrow beside a distance points the way to the ship as the map is turned now (`upNow` in `ShipsMap.svelte`); the letters are in its tooltip.
 - "My ship" has a large picture on the water (`yourShip`). With the list under the map (`STACK_UNDER` in `MapSplit.svelte`, repeated in the `ships` container query) it is a plain row: the picture filled the whole list.
 - `niceName`: AIS has capitals only, so a name is put into words everywhere `shipName` is used. Short forms stay: `KEEP_CAPS`, any word with no vowel, any with a digit. A short form with a vowel that is not listed comes out as a word: add it there.
-- Seen 2026-12-30 in the simulator through `squelch serve` in headless Chromium: panel at 338 px and under the map, light and dark, an open card, page clock moved on 5 min. Not seen: the app window, the real dongle, the narrowest panel, the Earlier tab with ships in it.
+- Seen 2026-12-30 in the simulator through `squelch serve` in headless Chromium: panel at 338 px and under the map, light and dark, an open card, page clock moved on 5 min. The narrowest panel too, with every ship old: "Last seen" was cut there, so it reads "Seen". Not seen: the app window, the real dongle, the Earlier tab with ships in it.
 
 ## Age of a position (2026-12-25)
 - Owner, 2026-12-25: show when the last position came and how sure the place on the map is. `placeAge` in `lib/ships.ts`.
 - A ship stays drawn at the last position it sent, never moved on by guess. Its age is always in its card; in its row and the "You may be on" box only once old (owner, 2026-12-29: "X s ago is lame").
-- Old means silent longer than `ownSilenceMs`: the map label gets the age, and the row's second line reads "Last seen 10:57 PM" and "within n mi" in orange (`lastSeen`). The row's picture is an outline when the map's hull is faded (`unsure`).
+- Old means silent longer than `ownSilenceMs`: the map label gets the age, and the row's second line reads "Seen 10:57 PM" and "within n mi" in orange (`lastSeen`). The row's picture is an outline when the map's hull is faded (`unsure`).
 - The hull fades when `unsure`: at once when old for a moving ship, after `MEASURE_MS` for one that stood still. Owner, 2026-12-29: their moored ship faded after one missed report, "that seems weird" (moored ship fade, #150).
 - Seen 2026-12-29 in the simulator through `squelch serve` in headless Chromium, page clock moved on: at 5 min the moored ship was solid and the 7 moving ones faded; at 21 min all were faded. Not seen on the real dongle.
 - "Within" is the last speed times the age (`driftKm`). A ship that stood still or sent no speed gets the age only.
