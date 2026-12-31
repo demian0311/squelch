@@ -64,6 +64,8 @@ struct Hello {
     id: String,
     name: String,
     api: u32,
+    /// What it can be asked for (`calls::names`); a radio from before 2026-12-30 does not say.
+    calls: Vec<String>,
     paired: bool,
     device: Option<String>,
     on: bool,
@@ -85,6 +87,8 @@ pub struct Row {
     listening: usize,
     /// The page here and the radio there speak the same language.
     fits: bool,
+    /// It lacks something this app asks for, so some screens stay empty.
+    older: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -289,9 +293,16 @@ impl Radios {
     }
 }
 
+impl Hello {
+    fn older(&self) -> bool {
+        serve::calls::names().iter().any(|n| !self.calls.iter().any(|c| c == n))
+    }
+}
+
 fn row(id: &str, name: &str, addr: &str, known: bool, said: Option<Hello>) -> Row {
     let answers = said.is_some();
     let h = said.unwrap_or_default();
+    let older = answers && h.older();
     Row {
         id: id.into(),
         name: if h.name.is_empty() { name.into() } else { h.name },
@@ -303,6 +314,7 @@ fn row(id: &str, name: &str, addr: &str, known: bool, said: Option<Hello>) -> Ro
         on: h.on,
         listening: h.listening,
         fits: !answers || h.api == serve::API,
+        older,
     }
 }
 
@@ -322,6 +334,17 @@ pub async fn radios(radios: State<'_, Arc<Radios>>) -> Result<Found, String> {
     apart(move || {
         let rows = r.rows()?;
         Ok(Found { here: radio::device::RtlSdr::plugged_in(), current: r.with(|b| b.current.clone())?, rows })
+    })
+    .await
+}
+
+/// Whether the radio in use lacks something this app asks for. Asked each time the page joins, so an update there shows.
+#[tauri::command]
+pub async fn radio_older(radios: State<'_, Arc<Radios>>, id: String) -> Result<bool, String> {
+    let r = radios.inner().clone();
+    apart(move || {
+        let k = r.with(|b| b.get(&id).cloned())?.context("not a radio this computer knows")?;
+        Ok(r.hello(&k.addr, &k.cookie)?.older())
     })
     .await
 }
@@ -440,6 +463,18 @@ mod tests {
         for bad in ["", "a b", "anchor/x", "a\r\nHost: b"] {
             assert!(address(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_radio_that_lacks_a_call_is_older() {
+        let all: Vec<String> = serve::calls::names().iter().map(|n| n.to_string()).collect();
+        let older = |calls: &[String]| row("1", "a", "a:1", true, Some(Hello { api: serve::API, calls: calls.to_vec(), ..Default::default() })).older;
+        assert!(!older(&all));
+        assert!(!older(&[all.clone(), vec!["from_the_future".into()]].concat()));
+        assert!(older(&all[1..]));
+        // one from before radios said what they answer
+        assert!(older(&[]));
+        assert!(!row("1", "a", "a:1", true, None).older);
     }
 
     #[test]

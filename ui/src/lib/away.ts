@@ -40,6 +40,8 @@ export interface RadioRow {
   on: boolean;
   listening: number;
   fits: boolean;
+  /** It lacks something this app asks for. */
+  older: boolean;
 }
 export interface FoundRadios {
   /** This computer's own dongle. */
@@ -51,6 +53,8 @@ export interface FoundRadios {
 export const findRadios = () => invoke<FoundRadios>('radios');
 export const radioAt = (typed: string) => invoke<RadioRow>('radio_at', { typed });
 export const pairRadio = (addr: string, code: string) => invoke<RadioRow>('pair_radio', { addr, code });
+/** The radio in use lacks something this app asks for. */
+export const radioOlder = () => invoke<boolean>('radio_older', { id: at?.id ?? '' });
 export const forgetRadio = (id: string) => invoke<void>('forget_radio', { id });
 export const keepRecording = (file: string) => invoke<string>('keep_recording', { id: at?.id ?? '', file });
 
@@ -67,7 +71,7 @@ export function radioSay(r: RadioRow): string {
   if (!r.fits) return 'Runs another version of Squelch. Update the older one.';
   const who = r.listening ? `${r.listening} listening` : '';
   const what = r.on ? (r.device ?? 'Starting') : 'Resting until somebody listens';
-  return who ? `${what} · ${who}` : what;
+  return [what, who, r.older ? 'older Squelch, update it there' : ''].filter(Boolean).join(' · ');
 }
 
 /** A radio typed by address joins the ones found; the list's own line is newer. */

@@ -8,7 +8,7 @@ use radio::engine::Command;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use tauri::async_runtime::block_on;
 
 /// What pages tell each other beyond the radio's own settings.
@@ -52,6 +52,18 @@ fn get<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
 
 fn out(v: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
+}
+
+/// Every call this version answers, read from `dispatch` below so that a new one is never left out. The app compares a
+/// radio's list with its own to tell that the radio is older (`remote.rs`).
+pub fn names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let source = include_str!("calls.rs");
+        let arms = source.split_once("Ok(Some(match name {\n").map_or("", |(_, rest)| rest);
+        let arms = arms.split_once("_ => return Ok(None)").map_or("", |(arms, _)| arms);
+        arms.lines().filter_map(|l| l.trim_start().strip_prefix('"')?.split_once("\" =>").map(|(name, _)| name)).collect()
+    })
 }
 
 /// `None` when there is no such call.
@@ -213,6 +225,17 @@ fn dispatch(radio: &Radio, viewer: &str, by: &str, name: &str, a: &Value) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_every_call_it_answers() {
+        let names = names();
+        for n in ["tune", "set_ft8", "share", "setup", "save_ground"] {
+            assert!(names.contains(&n), "{n}");
+        }
+        let arms = include_str!("calls.rs").lines().filter(|l| l.starts_with("        \"") && l.contains("=>")).count();
+        assert_eq!(names.len(), arms);
+        assert!(names.iter().all(|n| n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')), "{names:?}");
+    }
 
     #[test]
     fn two_pages_saving_different_things_keep_both() {

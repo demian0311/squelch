@@ -3,7 +3,7 @@
 // of its own (sound.ts).
 // Volume, pause, recordings played back, links and the layout stay here; everything else is the radio's.
 import { invoke } from '@tauri-apps/api/core';
-import { ask, away, inApp } from './away';
+import { ask, away, inApp, radioOlder } from './away';
 import { decodeFeed, guarded, type FeedRow } from './feed';
 import type { Mode, Playing, Status } from './api';
 import { Speaker, type SoundNow } from './sound';
@@ -47,6 +47,8 @@ export interface Link {
   behind: number;
   /** The link is late enough that the sound may break. */
   weak: boolean;
+  /** The radio lacks something this app asks for, so some screens stay empty. */
+  older: boolean;
   notice: string | null;
 }
 
@@ -206,7 +208,7 @@ const KEEPALIVE_MAX = 60_000;
 
 const speaker = inApp ? new ShellSpeaker() : new Speaker((as, signal) => ask(`/sound?v=${me}&as=${as}`, { method: 'POST', headers: HEADERS, signal }), tellLink);
 let playing = true;
-let link: Link = { viewer: me, radio: null, lostAt: null, needsClick: false, behind: 0, weak: false, notice: null };
+let link: Link = { viewer: me, radio: null, lostAt: null, needsClick: false, behind: 0, weak: false, older: false, notice: null };
 let onLinkChange: (l: Link) => void = () => {};
 const events = new Map<string, Set<(payload: never) => void>>();
 let onShared: (s: Shared, whole: boolean) => void = () => {};
@@ -365,6 +367,8 @@ function adopt(s: Shared) {
 
 /** Takes up the radio's state as another page left it, then lets this page's own wants through. */
 async function join() {
+  // in a browser the page is the radio's own
+  if (inApp) radioOlder().then((older) => tellLink({ older }), () => {});
   const s = (await post('shared', {})) as Shared;
   // without a tune it is a radio nobody has used yet, and this page says where it goes
   commands.movedTo(s.tune?.tuned, s.mode);

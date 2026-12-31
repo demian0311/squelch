@@ -2767,11 +2767,12 @@
         {#if link?.needsClick && lost === null}<button class="chip warn" onclick={wakeSound}><Icon name="speaker" size={13} />Click for sound</button>{/if}
         {#if link?.notice}<button class="chip err" onclick={dismissNotice} title="Dismiss">{link.notice}</button>{/if}
         {#if link?.radio && lost === null}
-          {@const say = link.weak ? `${link.radio.name} · weak link, ${link.behind.toFixed(1)} s behind` : (tunedSay ?? `${link.radio.name} · ${link.radio.listeners.length} listening`)}
+          {@const say = link.weak ? `${link.radio.name} · weak link, ${link.behind.toFixed(1)} s behind` : (tunedSay ?? (link.older ? `${link.radio.name} · older Squelch` : `${link.radio.name} · ${link.radio.listeners.length} listening`))}
           {@const behind = link.weak ? ['The network is slow or drops out, so the sound is held back to keep it whole.'] : link.behind ? [`The sound is ${link.behind.toFixed(1)} s behind the radio.`] : []}
-          {@const who = ['Everyone here hears the same thing; whoever tunes last wins.', ...behind, ...link.radio.listeners].join('\n')}
+          {@const old = link.older ? [`${link.radio.name} runs an older Squelch, so some screens stay empty. Update it there.`] : []}
+          {@const who = [...old, 'Everyone here hears the same thing; whoever tunes last wins.', ...behind, ...link.radio.listeners].join('\n')}
           {#if inApp}
-            <button class="chip" class:warn={link.weak} onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
+            <button class="chip" class:warn={link.weak || link.older} onclick={showRadios} title={`${who}\n\nClick to use another radio.`}><Icon name="users" size={13} />{say}</button>
           {:else}
             <span class="chip" class:warn={link.weak} title={who}><Icon name="users" size={13} />{say}</span>
           {/if}

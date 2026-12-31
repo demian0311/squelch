@@ -31,6 +31,10 @@
   - `served` = in a browser, or in the app with `away()` set; `inApp` alone decides window things (fullscreen, download link against `keep_recording`, which copies the file here).
   - `main.ts` asks `radio_now` before `boot.ts` is imported, because `link.ts` reads `away()` as it loads; picking a radio writes `radios.json` (state dir, 0600, holds the cookies; never in `state.json`) and reloads the page.
   - `OWN` in `link.ts`: commands that stay local in the app (theme, links, notifications, map tiles). `LAYOUT` keys go to this computer's `state.json`, all else to the radio's. This computer's own schedule does not run while it uses another radio.
+  - An older radio still works, with a warning: `/hello` lists its calls (`calls::names`, read from the source of `dispatch`), and `older` means it lacks one this app has. No number to raise by hand.
+    - Shown as "older Squelch" in the top bar chip and the radio list; asked again at every join (`radio_older`), so an update there clears it without a restart. A radio from before 2026-12-30 sends no list and counts as older.
+    - It sees missing calls only: a decoder improved on the radio's side, or a changed answer, does not show. `serve::API` stays for what cannot work at all.
+    - Seen 2026-12-30 on macOS, simulator: the warning on an old build, gone after that radio was replaced by the new build under the open window.
   - `radios` greets every known and announced radio at once; a known one at a new address is followed by its `id`.
     - The list is in Settings → Radio, over `main` when this computer has had no dongle for `NO_DONGLE_MS`, and alone at start while the last radio does not answer (it loads by itself once it does).
   - Verified 2026-12-16 on macOS, two copies with their own `HOME`, the radio simulated: found by mDNS, wrong code, right code, waterfall, lost, start without it, its return, rail layout kept here, recording copied here, back to this computer.

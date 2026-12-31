@@ -1,7 +1,7 @@
 //! `squelch serve`: this computer's radio, used from other computers' browsers. No window, no desktop.
 
 mod boot;
-mod calls;
+pub mod calls;
 mod control;
 pub mod http;
 mod pair;
@@ -145,7 +145,7 @@ impl Server {
             (true, "/hello") => {
                 let r = self.radio.report();
                 let hello = json!({
-                    "id": self.door().id, "name": self.radio.name, "api": API, "paired": self.who(req).is_some(),
+                    "id": self.door().id, "name": self.radio.name, "api": API, "calls": calls::names(), "paired": self.who(req).is_some(),
                     "device": r["device"], "on": r["on"], "listening": r["listeners"].as_array().map_or(0, Vec::len),
                 });
                 return Ok(Response::json(&hello));
