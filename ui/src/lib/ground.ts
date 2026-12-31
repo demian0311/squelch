@@ -29,8 +29,17 @@ const HEIGHT_PX = 800;
 const CELL = 0.25;
 /** tiles asked for at one time: a browser opens 6 connections to a served radio, and the feed needs one (seen starved at 8) */
 const AT_ONCE = 3;
+/** a first, rough picture is made from tiles this many zooms out: about 8 in place of 60 */
+const ROUGH_OUT = 2;
 /** an uncut picture has hills this far past the coastline, km: the real shore can be that far out */
 const PAST_COAST_KM = 3;
+
+/** The view is all inside the picture. */
+export function holds({ site, halfWKm, halfHKm }: Frame, b: Box): boolean {
+  const [x0, y0] = toKm(site, b.west, b.north);
+  const [x1, y1] = toKm(site, b.east, b.south);
+  return x0 >= -halfWKm && x1 <= halfWKm && y0 >= -halfHKm && y1 <= halfHKm;
+}
 
 /** The picture that holds the view: the closest level that can, on the grid. */
 export function hillsFor(b: Box, levels = LEVELS): { frame: Frame; level: Level } {
@@ -45,9 +54,7 @@ export function hillsFor(b: Box, levels = LEVELS): { frame: Frame; level: Level 
     const [dLon] = fromKm({ lat, lon: 0 }, halfWKm * 2 * CELL, 0);
     const site = { lat, lon: Math.round(mid[0] / dLon) * dLon };
     last = { frame: { site, halfWKm, halfHKm }, level };
-    const [x0, y0] = toKm(site, b.west, b.north);
-    const [x1, y1] = toKm(site, b.east, b.south);
-    if (x0 >= -halfWKm && x1 <= halfWKm && y0 >= -halfHKm && y1 <= halfHKm) break;
+    if (holds(last.frame, b)) break;
   }
   return last;
 }
@@ -97,7 +104,7 @@ export interface Hills {
   whole: boolean;
 }
 
-async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land, uncut: boolean): Promise<Hills> {
+async function draw(f: Frame, p: Palette, zoom: number, land: Land, uncut: boolean, stale: () => boolean, atOnce = AT_ONCE, first?: Promise<unknown>): Promise<Hills> {
   const perKm = HEIGHT_PX / (2 * f.halfHKm);
   const h = HEIGHT_PX;
   const w = HEIGHT_PX * WIDE;
@@ -141,6 +148,8 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land, uncut: bo
   let missed = 0;
   const fetchSome = async () => {
     for (let k = queue.pop(); k !== undefined; k = queue.pop()) {
+      // the map has moved on: leave the network to the view it shows now
+      if (stale()) return;
       // no network: do not try the rest
       if (!came && missed >= AT_ONCE) return;
       const [tx, ty] = [k % cols, Math.floor(k / cols)];
@@ -155,8 +164,13 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land, uncut: bo
       came++;
     }
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, fetchSome));
-  if (!came) return { url: null, whole: false };
+  if (first) {
+    // one at a time beside the rough picture, all of them once it is done; saved tiles need no more than the one
+    const one = fetchSome();
+    const rest = Promise.race([first, one]);
+    await Promise.all([one, ...Array.from({ length: AT_ONCE - 1 }, () => rest.then(fetchSome))]);
+  } else await Promise.all(Array.from({ length: atOnce }, fetchSome));
+  if (!came || stale()) return { url: null, whole: false };
   const px = mosaic.getImageData(0, 0, mw, mh).data;
   // the sea floor is flat here, else a coast would be shaded as a cliff
   const at = (x: number, y: number) => {
@@ -189,15 +203,23 @@ async function draw(f: Frame, p: Palette, { zoom }: Level, land: Land, uncut: bo
 }
 
 /** The frame's hills from memory, the disk, or drawn and saved. One with a tile missing is not kept, so it is tried again.
- * `uncut`: past the coastline too, for a map that draws finer water over them. */
-export async function loadHills(f: Frame, p: Palette, level: Level, land: Land, uncut = false): Promise<Hills> {
+ * `uncut`: past the coastline too, for a map that draws finer water over them. `stale`: nobody waits for them any more.
+ * `rough` gets a quick picture of the whole frame, if all its tiles come before the hills do. */
+export async function loadHills(f: Frame, p: Palette, level: Level, land: Land, uncut = false, stale = () => false, rough?: (url: string) => void): Promise<Hills> {
   const key = keyOf(f, p, uncut);
   const kept = memory.get(key) ?? (await api.ground(key).catch(() => null));
   if (kept) {
     keepNewest(memory, key, kept, HILLS);
     return { url: kept, whole: true };
   }
-  const drawn = await draw(f, p, level, land, uncut);
+  let done = false;
+  const over = () => done || stale();
+  const first = rough && draw(f, p, level.zoom - ROUGH_OUT, land, uncut, over, AT_ONCE - 1).then(({ url, whole }) => {
+    if (url && whole && !over()) rough(url);
+  });
+  const drawn = await draw(f, p, level.zoom, land, uncut, stale, AT_ONCE, first);
+  // a rough picture that comes later than this is not wanted, unless this one has holes
+  done = drawn.whole;
   if (drawn.url && drawn.whole) {
     keepNewest(memory, key, drawn.url, HILLS);
     api.saveGround(key, drawn.url).catch(() => {});

@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { coloursAt, HILL_LEVELS, hillsFor, LEVELS } from './ground';
-import { toKm, viewBox, type Box, type Frame, type Palette } from './terrain';
+import { coloursAt, HILL_LEVELS, hillsFor, holds, LEVELS } from './ground';
+import { viewBox, type Palette } from './terrain';
 
-const holds = (s: { lat: number; lon: number }, v: { x: number; y: number; halfKm: number }, halfW: number) => {
+const held = (s: { lat: number; lon: number }, v: { x: number; y: number; halfKm: number }, halfW: number) => {
   const b = viewBox(s, v, halfW);
-  return [LEVELS, HILL_LEVELS].every((levels) => inside(b, hillsFor(b, levels).frame));
-};
-const inside = (b: Box, frame: Frame) => {
-  const [x0, y0] = toKm(frame.site, b.west, b.north);
-  const [x1, y1] = toKm(frame.site, b.east, b.south);
-  return x0 >= -frame.halfWKm && x1 <= frame.halfWKm && y0 >= -frame.halfHKm && y1 <= frame.halfHKm;
+  return [LEVELS, HILL_LEVELS].every((levels) => holds(hillsFor(b, levels).frame, b));
 };
 
 describe('hillsFor', () => {
   it('holds the view wherever it is, up to the widest map', () => {
     for (const lat of [-33, 0, 20.3, 40, 60])
-      for (let lon = -179; lon < 180; lon += 7.3) for (const halfKm of [2, 60, 180, 380, 780]) expect(holds({ lat, lon }, { x: 0, y: 0, halfKm }, halfKm * 1.4)).toBe(true);
+      for (let lon = -179; lon < 180; lon += 7.3) for (const halfKm of [2, 60, 180, 380, 780]) expect(held({ lat, lon }, { x: 0, y: 0, halfKm }, halfKm * 1.4)).toBe(true);
   });
   it('takes the closest level for a small view and wider ones as it grows', () => {
     const zoom = (halfKm: number) => hillsFor(viewBox({ lat: 40, lon: -105 }, { x: 0, y: 0, halfKm }, halfKm)).level.zoom;
     expect([20, 180, 390, 790].map(zoom)).toEqual(LEVELS.map((l) => l.zoom));
+  });
+  it('knows a closer picture does not fill a view zoomed out from it', () => {
+    const b = (halfKm: number) => viewBox({ lat: 40, lon: -105 }, { x: 0, y: 0, halfKm }, halfKm * 1.23);
+    const near = hillsFor(b(200)).frame;
+    expect([holds(near, b(200)), holds(near, b(520)), holds(hillsFor(b(520)).frame, b(200))]).toEqual([true, false, true]);
   });
   it('goes closer for the hills, and leaves rain and the sea floor as they were', () => {
     const b = (halfKm: number) => viewBox({ lat: 18.4, lon: -66.1 }, { x: 0, y: 0, halfKm }, halfKm * 1.45);

@@ -4,7 +4,7 @@
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
   import { untrack, type Snippet } from 'svelte';
-  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, loadHills } from '../lib/ground';
+  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
   import { type Land, loadLand, world } from '../lib/world';
@@ -47,9 +47,10 @@
   const FULL_KM = 150;
   let near = $derived(Math.min(1, Math.sqrt(FULL_KM / ((box.north - box.south) * 111))));
 
+  const placeKey = ({ site, halfHKm }: Frame) => `${halfHKm} ${site.lat} ${site.lon}`;
   let want = $derived(hillsFor(box, HILL_LEVELS));
   // the box is new on every status; its picture seldom is
-  let place = $derived(`${want.level.zoom} ${want.frame.site.lat} ${want.frame.site.lon}`);
+  let place = $derived(placeKey(want.frame));
   let landPath = $derived.by(() => {
     place;
     return land ? coastFor(untrack(() => want).frame, land) : '';
@@ -62,6 +63,8 @@
     return `translate(${x} ${y}) scale(${wide / toKm(site, site.lon + 1, site.lat)[0]} 1)`;
   });
   let shown = $state.raw<{ url: string; frame: Frame; uncut: boolean } | null>(null);
+  /** The picture on the map fills the view. One that does not ends in a straight edge across the land, so it is not drawn. */
+  let fills = $derived(!!shown && shown.uncut === finer && holds(shown.frame, box));
   let tries = $state(0);
   $effect(() => {
     place;
@@ -78,9 +81,14 @@
     }
     let stale = false;
     let t = setTimeout(async () => {
-      const { url, whole } = await loadHills(frame, p, level, l, uncut);
+      const put = (url: string) => {
+        if (!stale) shown = { url, frame, uncut };
+      };
+      const { url, whole } = await loadHills(frame, p, level, l, uncut, () => stale, fills ? undefined : put);
       if (stale) return;
-      if (url || whole) shown = url ? { url, frame, uncut } : null;
+      // one with tiles missing has holes: only where there is no whole one
+      if (url && (whole || !fills)) put(url);
+      else if (whole) shown = null;
       if (!whole) t = setTimeout(() => tries++, RETRY_MS);
     }, SETTLE_MS);
     return () => {
@@ -114,7 +122,8 @@
   });
   let seaAt = $derived(seaColours && sea && placeOf({ lat, lon }, sea.frame));
 
-  let visible = $derived(palette ? shown : null);
+  // a view wider than the widest picture still gets the one made for it
+  let visible = $derived(palette && shown && (fills || placeKey(shown.frame) === placeKey(want.frame)) ? shown : null);
   $effect(() => {
     hills = !!visible;
   });
