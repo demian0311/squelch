@@ -1,12 +1,34 @@
 #!/usr/bin/env bash
 # Start Squelch: release build, rebuilt when a source file has changed.
-# `./run.sh sim` uses the simulated receiver instead of the dongle, with made-up data on every screen (demo mode).
-# `./run.sh [sim] serve [options]` serves this computer's radio to browsers instead of opening a window.
-# `./run.sh dev [sim]` runs the hot-reloading development build; with no dongle it shows the demo by itself. It costs several times the CPU, so judge nothing by it.
+# `./run.sh --help` lists the ways to start it.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-[ -d node_modules ] || pnpm install
+usage() {
+  command cat <<'EOF'
+./run.sh               start Squelch with the dongle
+./run.sh sim           demo mode: made-up planes, ships and calls, no dongle needed
+
+./run.sh dev           for changing the code: edits show at once, uses far more CPU
+                       (shows the demo by itself when it cannot open a dongle)
+./run.sh dev sim       the same, always the demo
+
+./run.sh serve         use this computer's radio from a browser elsewhere
+./run.sh sim serve     the same, with the demo
+./run.sh serve --help  its options: port, pairing code, start with the computer
+
+./run.sh --help        this list
+
+Rebuilds by itself when the code has changed. The first build takes minutes.
+In demo mode the top bar says "Demo" and the place.
+EOF
+}
+for a in "$@"; do
+  case "$a" in
+    serve) break ;; # it has its own --help
+    -h | --help | help) usage; exit ;;
+  esac
+done
 
 dev=
 if [ "${1:-}" = dev ]; then
@@ -22,6 +44,12 @@ elif pgrep -x 'gqrx|sdrpp|SDR\+\+' >/dev/null; then
   exit 1
 fi
 
+case "${1:-}" in
+  '' | serve | -*) ;;
+  *) echo "Unknown: $1" >&2; usage >&2; exit 2 ;;
+esac
+
+[ -d node_modules ] || pnpm install
 [ -z "$dev" ] || exec pnpm tauri dev --features demo
 
 bin=target/release/squelch
