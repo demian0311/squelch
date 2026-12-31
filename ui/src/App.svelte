@@ -584,7 +584,7 @@
 
   let savedLocation = $state(store.getSettings().location ?? '');
   // demo mode puts everything round a harbour of its own; the saved location is left alone
-  let demoPlace = $derived(status?.place ?? null);
+  let demoPlace = $derived(status?.place?.at ?? null);
   let location = $derived(demoPlace ?? savedLocation);
   function startDemo() {
     store.pretend();
@@ -2778,7 +2778,8 @@
           {/if}
         {/if}
         {#if link?.radio && lost !== null}<span class="chip warn"><Icon name="search" size={13} />{link.radio.name} · looking for it</span>{/if}
-        {#if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
+        {#if status?.place}<span class="chip warn" title="No dongle: everything shown is made up.">Demo · {status.place.name}</span>
+        {:else if status?.simulated}<span class="chip warn" title={status.device}>Simulated receiver</span>{/if}
         {#if (status?.error && !noDongle) || bandsError || fileError}<button class="chip err" onclick={() => openYours('settings', true)} title={status?.error ?? bandsError ?? fileError ?? ''}>Problem · details</button>{/if}
         {#if rec?.error}<span class="chip err copy" title={rec.error}>Not recording: {rec.error}</span>{/if}
       </div>

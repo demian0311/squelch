@@ -111,11 +111,18 @@ pub struct Row {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct Place {
+    /// "lat, lon"
+    pub at: String,
+    pub name: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Status {
     pub device: String,
     pub simulated: bool,
-    /// Demo mode: where its made-up data is set, "lat, lon"; the page shows that place instead of the saved location.
-    pub place: Option<String>,
+    /// Demo mode: where its made-up data is set; the page shows that place instead of the saved location.
+    pub place: Option<Place>,
     pub error: Option<String>,
     pub sample_rate: u32,
     pub center_hz: f64,

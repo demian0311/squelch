@@ -10,12 +10,13 @@
 use crate::adsb::Aircraft;
 use crate::demod::Mode;
 use crate::detect::Detected;
-use crate::engine::Status;
+use crate::engine::{Place, Status};
 use crate::{acars, ais, cw, dmr, ft8, p25, rds};
 use std::time::Instant;
 
 /// The harbour everything is set round: downtown San Diego. The simulator's ships, balloon and hams are placed by it too.
 pub const PLACE: (f64, f64) = (32.7157, -117.1611);
+const PLACE_NAME: &str = "San Diego";
 const NM_PER_DEG: f64 = 60.0;
 /// ICAO's block for temporary addresses: no aircraft has one for good, so no lookup finds somebody's.
 const FIRST_ADDRESS: u32 = 0xF0_0000;
@@ -251,7 +252,7 @@ impl Demo {
 
     fn fill_at(&mut self, s: &mut Status, t: f64) {
         let now_ms = self.began_ms + (t * 1000.0) as u64;
-        s.place = Some(format!("{}, {}", PLACE.0, PLACE.1));
+        s.place = Some(Place { at: format!("{}, {}", PLACE.0, PLACE.1), name: PLACE_NAME });
         if let Some(a) = &mut s.adsb {
             a.aircraft = FLIGHTS.iter().enumerate().map(|(i, f)| f.aircraft(i, t)).collect();
             a.frames_per_sec = 3.0 * a.aircraft.len() as f32;

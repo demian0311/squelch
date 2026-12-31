@@ -9,7 +9,7 @@
 - Everything is worked out from the clock, so a value asked for twice is the same. New data must keep ids, times and words fixed per item, or the page lists it twice.
 - Decoded from simulated radio signals, not from `demo.rs`: meters, APRS and the balloon (its position is written over so it moves).
 - P25, DMR and repeater scan receivers do not run in the demo (`demo_on` in `engine.rs`), so those screens are silent, and nothing on the waterfall matches the planes, FT8, Morse or repeater calls.
-- Place: downtown San Diego (`PLACE`), sent as `Status.place`. The page uses it for `location` and leaves `savedLocation` alone; Settings shows the saved one, "I'm here" is off.
+- Place: downtown San Diego (`PLACE`), sent as `Status.place`, which also makes the top bar's chip "Demo · San Diego" (without the feature it says "Simulated receiver"). The page uses it for `location` and leaves `savedLocation` alone; Settings shows the saved one, "I'm here" is off.
 - `store.pretend()` stops writes to `state.json` from the first demo status until the page loads again. `settings.toml` is still written when a setting is changed by hand.
 - Nobody real: addresses from ICAO's temporary block (`FIRST_ADDRESS`), call signs ending in a Q code, made-up talkgroups and radio ids. Repeaters and FM stations come from the real public lists for San Diego. Airline flight numbers are invented but may exist, so a route look-up can answer.
 - Test both ways: `cargo test -p radio --release` and the same with `--features demo`. The P25 scan test is ignored in the second.
