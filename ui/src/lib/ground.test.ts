@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coloursAt, HILL_LEVELS, hillsFor, holds, LEVELS } from './ground';
+import { coloursAt, HILL_LEVELS, hillsFor, holds, LEVELS, widerThan } from './ground';
 import { viewBox, type Palette } from './terrain';
 
 const held = (s: { lat: number; lon: number }, v: { x: number; y: number; halfKm: number }, halfW: number) => {
@@ -20,6 +20,9 @@ describe('hillsFor', () => {
     const b = (halfKm: number) => viewBox({ lat: 40, lon: -105 }, { x: 0, y: 0, halfKm }, halfKm * 1.23);
     const near = hillsFor(b(200)).frame;
     expect([holds(near, b(200)), holds(near, b(520)), holds(hillsFor(b(520)).frame, b(200))]).toEqual([true, false, true]);
+  });
+  it('makes the next two levels out ready, and none past the widest', () => {
+    expect(HILL_LEVELS.map((l) => widerThan(l).map((w) => w.zoom))).toEqual([[11, 10], [10, 9], [9, 8], [8, 7], [7, 6], [6], []]);
   });
   it('goes closer for the hills, and leaves rain and the sea floor as they were', () => {
     const b = (halfKm: number) => viewBox({ lat: 18.4, lon: -66.1 }, { x: 0, y: 0, halfKm }, halfKm * 1.45);

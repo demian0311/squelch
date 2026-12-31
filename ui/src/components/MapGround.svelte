@@ -4,7 +4,7 @@
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
   import { untrack, type Snippet } from 'svelte';
-  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills } from '../lib/ground';
+  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills, readyWider, roughNow } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
   import { type Land, loadLand, world } from '../lib/world';
@@ -36,6 +36,8 @@
   const SETTLE_MS = 150;
   /** tiles that did not come are asked for again */
   const RETRY_MS = 60_000;
+  /** the view has stood still this long with its hills: the wider ones are made ready */
+  const AHEAD_MS = 800;
 
   let land = $state.raw<Land | null>(world.land);
   $effect(() => {
@@ -74,13 +76,25 @@
     if (!l || !palette) return;
     const { frame, level } = untrack(() => want);
     const p = coloursAt(palette, level);
+    const colours = palette;
+    let stale = false;
+    let t: ReturnType<typeof setTimeout>;
+    const ahead = () => (t = setTimeout(() => readyWider(untrack(() => box), level, colours, l, () => stale), AHEAD_MS));
+    const stop = () => {
+      stale = true;
+      clearTimeout(t);
+    };
     const now = hillsNow(frame, p, uncut);
     if (now) {
       shown = { url: now, frame, uncut };
-      return;
+      ahead();
+      return stop;
     }
-    let stale = false;
-    let t = setTimeout(async () => {
+    if (!uncut && !untrack(() => fills)) {
+      const rough = roughNow(untrack(() => box), level, p);
+      if (rough) shown = { url: rough.url, frame: rough.frame, uncut };
+    }
+    t = setTimeout(async () => {
       const put = (url: string) => {
         if (!stale) shown = { url, frame, uncut };
       };
@@ -89,12 +103,10 @@
       // one with tiles missing has holes: only where there is no whole one
       if (url && (whole || !fills)) put(url);
       else if (whole) shown = null;
-      if (!whole) t = setTimeout(() => tries++, RETRY_MS);
+      if (whole) ahead();
+      else t = setTimeout(() => tries++, RETRY_MS);
     }, SETTLE_MS);
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
+    return stop;
   });
 
   // the depths are in the app, so this needs no network and no wait for the view to stop

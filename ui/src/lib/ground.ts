@@ -31,6 +31,8 @@ const CELL = 0.25;
 const AT_ONCE = 3;
 /** a first, rough picture is made from tiles this many zooms out: about 8 in place of 60 */
 const ROUGH_OUT = 2;
+/** rough pictures are ready for this many levels wider than the one on the map */
+const AHEAD = 2;
 /** an uncut picture has hills this far past the coastline, km: the real shore can be that far out */
 const PAST_COAST_KM = 3;
 
@@ -87,6 +89,15 @@ export function hillsNow(f: Frame, p: Palette, uncut = false) {
   const url = memory.get(key);
   if (url) keepNewest(memory, key, url, HILLS);
   return url ?? null;
+}
+
+const roughs = new Map<string, { url: string; frame: Frame; colours: string }>();
+const ROUGHS = 6;
+const coloursOf = (p: Palette) => JSON.stringify([p.shadow, p.light, p.heights]);
+/** A rough picture made ahead (`readyWider`) that fills the view, as wide as the one it waits for. Cut to the coastline. */
+export function roughNow(b: Box, { halfHKm }: Level, p: Palette) {
+  const colours = coloursOf(p);
+  return [...roughs.values()].find((r) => r.frame.halfHKm === halfHKm && r.colours === colours && holds(r.frame, b)) ?? null;
 }
 
 const loadImage = (src: string) =>
@@ -225,4 +236,27 @@ export async function loadHills(f: Frame, p: Palette, level: Level, land: Land, 
     api.saveGround(key, drawn.url).catch(() => {});
   }
   return drawn;
+}
+
+/** The levels a zoom out from this one comes to next. */
+export const widerThan = (level: Level) => HILL_LEVELS.filter((l) => l.halfHKm > level.halfHKm).slice(0, AHEAD);
+
+/** Makes a zoom out from the view find a picture: the saved hills of the next levels, else rough ones. Call it when the
+ * view has its own hills. One at a time, and what does not come is left to `loadHills`. */
+export async function readyWider(b: Box, level: Level, palette: Palette, land: Land, stale: () => boolean) {
+  for (const next of widerThan(level)) {
+    const { frame } = hillsFor(b, [next]);
+    const p = coloursAt(palette, next);
+    const key = keyOf(frame, p, false);
+    if (memory.has(key) || roughNow(b, next, p)) continue;
+    const kept = await api.ground(key).catch(() => null);
+    if (stale()) return;
+    if (kept) {
+      keepNewest(memory, key, kept, HILLS);
+      continue;
+    }
+    const { url, whole } = await draw(frame, p, next.zoom - ROUGH_OUT, land, false, stale);
+    if (stale()) return;
+    if (url && whole) keepNewest(roughs, key, { url, frame, colours: coloursOf(p) }, ROUGHS);
+  }
 }
