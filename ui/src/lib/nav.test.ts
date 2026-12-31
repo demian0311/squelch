@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import toml from '../../../crates/radio/src/default_bands.toml?raw';
-import { bandBlurb, headline, railGroups, splitUnheard } from './nav';
+import { bandBlurb, headline, railGroups, splitUnheard, settingsSection } from './nav';
 import type { Band, BandPlan } from './api';
 
 const b = (id: string, group: string, low: number, sub?: string): Band => ({ id, group, name: id, icon: 'wave', mode: 'usb', low_mhz: low, high_mhz: low + 1, start_mhz: low, bookmarks: [], sub });
@@ -41,5 +41,13 @@ describe('band list', () => {
     expect(ids(splitUnheard(g, cant, 'show', null))).toEqual([[['80m', '2m'], ['40m', '20m']], []]);
     expect(ids(splitUnheard(g, cant, 'fold', null))).toEqual([[['2m']], ['80m', '40m', '20m']]);
     expect(ids(splitUnheard(g, cant, 'hide', '20m'))).toEqual([[['2m'], ['20m']], ['80m', '40m']]);
+  });
+});
+
+describe('settingsSection', () => {
+  it('keeps a remembered section and falls back to Radio', () => {
+    expect(settingsSection('display')).toBe('display');
+    expect(settingsSection('gone')).toBe('radio');
+    expect(settingsSection(null)).toBe('radio');
   });
 });

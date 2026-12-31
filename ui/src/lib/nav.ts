@@ -89,3 +89,15 @@ export function headline(name: string | null | undefined, state: string): { titl
 
 /** A band's own view, beside the radio: what its first tab is called. */
 export type BandScreen = { name: string; icon: string };
+
+export type SettingsSection = 'radio' | 'location' | 'display' | 'keys' | 'files';
+/** The sections of Settings, with their names and icons; a new setting goes in one of them. */
+export const SETTINGS_SECTIONS: [SettingsSection, string, string][] = [
+  ['radio', 'Radio', 'tower'],
+  ['location', 'Location', 'pin'],
+  ['display', 'Display', 'sun'],
+  ['keys', 'Keys', 'key'],
+  ['files', 'Files', 'note'],
+];
+/** The section remembered in state.json, or the first when the file holds something else. */
+export const settingsSection = (v: unknown): SettingsSection => SETTINGS_SECTIONS.find(([id]) => id === v)?.[0] ?? 'radio';

@@ -1,4 +1,4 @@
-// The units every screen speaks, chosen in Settings → Look. The engine and all sums stay in their own units (km, knots,
+// The units every screen speaks, chosen in Settings → Display. The engine and all sums stay in their own units (km, knots,
 // feet); only these functions turn a number into words. They read `units.now`, so a page that prints one follows the choice.
 export type Units = 'miles' | 'kilometres' | 'nautical';
 export const UNITS: [Units, string, string][] = [

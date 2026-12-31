@@ -34,7 +34,7 @@
   import { BAND_PLANS } from './lib/bandplan';
   import EmsStrip from './components/EmsStrip.svelte';
   import { addLine, emsRanges, isEms, oneEms, railId, type LookLine } from './lib/ems';
-  import { bandBlurb, headline, railGroups } from './lib/nav';
+  import { bandBlurb, headline, railGroups, SETTINGS_SECTIONS, settingsSection, type SettingsSection } from './lib/nav';
   import StationList from './components/StationList.svelte';
   import NowPlaying from './components/NowPlaying.svelte';
   import { AM_GRID, AM_SLACK_HZ, STRIP_BANDS, SW_GRID, amName, amStationAt, amStripStations, amId, amPoints, amRim, AM_LIMITS, AM_WIDEST_KM, noteCarriers, withAmNames, dialRows, localName, localStations, stationPoints, STATION_LIMITS, STATION_WIDEST_KM, localType, noteHeard, stripTicks, withHeard, type Heard } from './lib/stations';
@@ -769,7 +769,7 @@
   let locationInput = $state<HTMLInputElement | undefined>();
   /** The map title's pin: Settings, with the location ready to type over. */
   async function changeLocation() {
-    openYours('settings', true);
+    openSettings('location');
     await tick();
     locationInput?.focus({ preventScroll: true });
     locationInput?.select();
@@ -925,7 +925,7 @@
   let radiosEl = $state<HTMLElement>();
   /** Settings, at the list of radios. */
   async function showRadios() {
-    openYours('settings', true);
+    openSettings('radio');
     await tick();
     radiosEl?.scrollIntoView({ block: 'center' });
   }
@@ -1750,6 +1750,15 @@
     guideOpen = false;
     leaveRecordings();
   }
+  let section = $state(settingsSection(store.getState('settings.section', 'radio')));
+  function pickSection(s: SettingsSection) {
+    section = s;
+    store.setState('settings.section', s);
+  }
+  function openSettings(s: SettingsSection) {
+    pickSection(s);
+    openYours('settings', true);
+  }
   /** Opens one of your screens; a second click on the open one goes back to the band. */
   function openYours(y: Yours, stay = false) {
     const was = yours === y;
@@ -1852,7 +1861,7 @@
     });
   });
 
-  /** A band the antenna can hear, or undefined: its card is left out, as Settings → Band list does by default. */
+  /** A band the antenna can hear, or undefined: its card is left out, as Settings → Display does by default. */
   const homeBand = (id: string) => plan.bands.find((b) => b.id === id && !antennaMissing(b, antenna));
   const bandCard = (b: Band, o: Partial<HomeCard> = {}): HomeCard => ({ id: b.id, icon: b.icon, short: bandShort(b) || undefined, hue: hues[b.group] ?? hue, name: b.name, when: '', tip: `Opens ${b.name}`, go: () => pickBand(b), ...o });
   function homeTune(b: Band, hz: number, m: Mode) {
@@ -2632,7 +2641,7 @@
 
 <div class="app" class:lost={lost !== null} style:--accent={hue} style:--hue={hue} style:--ramp={ramp}>
   {#if !full}
-    <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} {unheard} />
+    <BandRail plan={railPlan} current={railId(railPlan, bandId)} {yours} onYours={(y) => openYours(y)} onUnheard={() => openSettings('display')} recordingCount={recordingsList.length} bookmarkCount={saved.filter((m) => bookmarkPlan.bands.some((b) => b.id === m.band.id)).length} {outside} open={railOpen} onPick={pickBand} onToggle={toggleRail} {hues} marks={railMarks} problem={!!(status?.error || bandsError || fileError)} needs={(b) => antennaMissing(b, antenna)} {unheard} />
   {/if}
 
   <div class="right">
@@ -2682,7 +2691,7 @@
             <span class="unit fig">MHz</span>
             <button class="keep" class:on={tunedMark} aria-pressed={!!tunedMark} disabled={!tunedMark && !bandAt(plan, tuned)} onclick={toggleBookmark} aria-label={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency'} title={tunedMark ? 'Remove this bookmark' : 'Bookmark this frequency (b lists them all)'}><Icon name="bookmark" size={14} filled={!!tunedMark} /></button>
             {#if outside}<span class="under warn">outside {band?.name}</span>
-            {:else if antennaNeed}<button class="under warn" onclick={() => openYours('settings', true)} title="Settings → Antenna">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
+            {:else if antennaNeed}<button class="under warn" onclick={() => openSettings('radio')} title="Settings → Radio">needs {antennaNeed === 'hf' ? 'an HF antenna' : 'a VHF/UHF antenna'}</button>{/if}
           {/if}
         </div>
         <button class="play" class:on={barPlay ? !barPlay.paused : playing && !airWatching} disabled={airWatching && !barPlay} onclick={togglePlay} aria-label={barPlay ? (barPlay.paused ? 'Play' : 'Pause') : airListen && playing ? 'Stop listening' : playing ? 'Pause' : 'Play'} title={barPlay ? `${barPlay.paused ? 'Play' : 'Pause'} the recording (space)` : airWatching ? 'Pick a plane on the map and press Listen on its card' : airListen && playing ? 'Stop listening: the map comes back (space)' : `${playing ? 'Pause' : 'Play'} (space)`}>
@@ -3201,23 +3210,15 @@
               {#if scheduleError}<p class="err copy">{scheduleError}</p>{/if}
             </div>
           {/if}
-          <div class="setgrid">
-            <div class="setcol">
-              <div class="setcard">
-                <h2><Icon name="pin" size={14} />Location</h2>
-                <label class="setrow">
-                  <span class="what">Where you are
-                    {#if skyAt}<small>{exact ? 'Using' : 'Space station times use'} {whereabouts?.from === 'ship' ? 'your ship' : 'the planes heard'} now: {skyKey}</small>
-                    {:else if home?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
-                    {:else if !home?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
-                    {:else}<small>ZIP code, state, lat, lon, or right-click a map</small>{/if}
-                  </span>
-                  <input bind:this={locationInput} value={savedLocation} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. Or right-click a map and press I'm here. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
-                </label>
-                <OwnRepeaters />
-              </div>
-              <div class="setcard">
-                <h2><Icon name="tower" size={14} />Radio and antenna</h2>
+          <div class="setcard sections">
+            <nav class="setnav" aria-label="Settings sections">
+              {#each SETTINGS_SECTIONS as [id, name, icon] (id)}
+                <button class:on={section === id} aria-current={section === id ? 'page' : undefined} onclick={() => pickSection(id)}><Icon name={icon} size={16} />{name}</button>
+              {/each}
+            </nav>
+            <div class="setpane">
+              <h2>{SETTINGS_SECTIONS.find(([id]) => id === section)?.[1]}</h2>
+              {#if section === 'radio'}
                 {#if inApp}
                   <div class="setlist" bind:this={radiosEl}><RadioList device={served ? null : (status?.device ?? 'Starting…')} /></div>
                 {:else}
@@ -3256,26 +3257,19 @@
                         : 'A few seconds on a strong FM station measures it'}</small></span>
                   <span class="unit"><input type="number" value={ppmByHand ? ppm : ''} placeholder={`${ppm} (measured)`} onchange={(e) => setPpmByHand(e.currentTarget.value)} aria-label="Tuning accuracy, ppm" />ppm</span>
                 </label>
-              </div>
-            </div>
-            <div class="setcol">
-              <div class="setcard">
-                <h2><Icon name="search" size={14} />Band list</h2>
-                <label class="setrow" title="Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.">
-                  <span class="what">Show quiet bands<small>Railroad, MURS, military aircraft and others that rarely speak</small></span>
-                  <input class="switch" type="checkbox" role="switch" checked={showDeadAir} onchange={toggleDeadAir} />
+              {:else if section === 'location'}
+                <label class="setrow">
+                  <span class="what">Where you are
+                    {#if skyAt}<small>{exact ? 'Using' : 'Space station times use'} {whereabouts?.from === 'ship' ? 'your ship' : 'the planes heard'} now: {skyKey}</small>
+                    {:else if home?.bad_location}<small class="err">Not a US ZIP code, state or “lat, lon”.</small>
+                    {:else if !home?.site}<small class="unlock">Needed for Repeaters, the FT8 map, space station times and distances to planes.</small>
+                    {:else}<small>ZIP code, state, lat, lon, or right-click a map</small>{/if}
+                  </span>
+                  <input bind:this={locationInput} value={savedLocation} placeholder="80302 or Colorado" title="A ZIP code, a state, or lat, lon such as 39.74, -104.99. Or right-click a map and press I'm here. It draws the maps, finds repeaters and stations near you, and times the space station." class:bad={home?.bad_location} onchange={(e) => setLocation(e.currentTarget.value)} aria-label="Where you are" />
                 </label>
-                {#if antenna !== 'both'}
-                  <label class="setrow" title={UNHEARD.find(([v]) => v === unheard)?.[2]}>
-                    <span class="what">Bands this antenna can't hear</span>
-                    <select value={unheard} onchange={(e) => setUnheard(e.currentTarget.value as api.Unheard)}>
-                      {#each UNHEARD as [value, name] (value)}<option {value}>{name}</option>{/each}
-                    </select>
-                  </label>
-                {/if}
-              </div>
-              <div class="setcard">
-                <h2><Icon name="sun" size={14} />Look</h2>
+                <OwnRepeaters />
+                <OfflineReady place={location} site={home?.site ?? null} />
+              {:else if section === 'display'}
                 {#if fromOmarchy(themeFile)}
                   <div class="setrow">
                     <span class="what">Colours<small>Following Omarchy{theme.name ? `: ${theme.name}` : ''}</small></span>
@@ -3299,40 +3293,44 @@
                     {/each}
                   </div>
                 </div>
-              </div>
-              <div class="setcard">
-                <h2><Icon name="ship" size={14} />Without internet</h2>
-                <OfflineReady place={location} site={home?.site ?? null} />
-              </div>
-            </div>
-            <div class="setcard wide">
-              <h2><Icon name="key" size={14} />Keys</h2>
-              <dl class="keys">
-                <div><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>the first nine bands</dd></div>
-                <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd></div>
-                <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd></div>
-                <div><dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd></div>
-                <div><dt><kbd>space</kbd></dt><dd>listen or pause</dd></div>
-                <div><dt><kbd>t</kbd></dt><dd>type a frequency</dd></div>
-                <div><dt><kbd>v</kbd></dt><dd>the band's next view</dd></div>
-                <div><dt><kbd>f</kbd></dt><dd>panel takes the screen</dd></div>
-                <div><dt><kbd>h</kbd></dt><dd>near you</dd></div>
-                <div><dt><kbd>b</kbd></dt><dd>bookmarks</dd></div>
-                <div><dt><kbd>r</kbd></dt><dd>recordings</dd></div>
-                <div><dt><kbd>?</kbd></dt><dd>about this band</dd></div>
-                <div><dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd></div>
-                <div><dt><kbd>s</kbd></dt><dd>settings</dd></div>
-                <div><dt><kbd>F11</kbd></dt><dd>full screen</dd></div>
-                <div><dt><kbd>Esc</kbd></dt><dd>back one step</dd></div>
-              </dl>
-            </div>
-            <div class="setcard wide">
-              <h2><Icon name="note" size={14} />Files you can edit</h2>
-              <dl class="files">
-                {#if settingsPath}<dt>Settings</dt><dd class="copy" title={settingsPath}>{homePath(settingsPath)}</dd>{/if}
-                <dt>Bands</dt><dd class="copy" title={bandsPath ?? ''}>{bandsPath ? homePath(bandsPath) : 'built-in list'}</dd>
-                {#if schedulePath}<dt>Times to tune in</dt><dd class="copy" title={schedulePath}>{homePath(schedulePath)}</dd>{/if}
-              </dl>
+                <label class="setrow" title="Data and tracking, MURS, railroad, military aircraft and ham bands other than 2 m and 70 cm: bands that rarely carry anything a newcomer can hear.">
+                  <span class="what">Show quiet bands<small>Railroad, MURS, military aircraft and others that rarely speak</small></span>
+                  <input class="switch" type="checkbox" role="switch" checked={showDeadAir} onchange={toggleDeadAir} />
+                </label>
+                {#if antenna !== 'both'}
+                  <label class="setrow" title={UNHEARD.find(([v]) => v === unheard)?.[2]}>
+                    <span class="what">Bands this antenna can't hear</span>
+                    <select value={unheard} onchange={(e) => setUnheard(e.currentTarget.value as api.Unheard)}>
+                      {#each UNHEARD as [value, name] (value)}<option {value}>{name}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
+              {:else if section === 'keys'}
+                <dl class="keys">
+                  <div><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>the first nine bands</dd></div>
+                  <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>next signal</dd></div>
+                  <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>move the view</dd></div>
+                  <div><dt><kbd>-</kbd><kbd>+</kbd></dt><dd>zoom</dd></div>
+                  <div><dt><kbd>space</kbd></dt><dd>listen or pause</dd></div>
+                  <div><dt><kbd>t</kbd></dt><dd>type a frequency</dd></div>
+                  <div><dt><kbd>v</kbd></dt><dd>the band's next view</dd></div>
+                  <div><dt><kbd>f</kbd></dt><dd>panel takes the screen</dd></div>
+                  <div><dt><kbd>h</kbd></dt><dd>near you</dd></div>
+                  <div><dt><kbd>b</kbd></dt><dd>bookmarks</dd></div>
+                  <div><dt><kbd>r</kbd></dt><dd>recordings</dd></div>
+                  <div><dt><kbd>?</kbd></dt><dd>about this band</dd></div>
+                  <div><dt><kbd>p</kbd></dt><dd>show or hide the band plan</dd></div>
+                  <div><dt><kbd>s</kbd></dt><dd>settings</dd></div>
+                  <div><dt><kbd>F11</kbd></dt><dd>full screen</dd></div>
+                  <div><dt><kbd>Esc</kbd></dt><dd>back one step</dd></div>
+                </dl>
+              {:else if section === 'files'}
+                <dl class="files">
+                  {#if settingsPath}<dt>Settings</dt><dd class="copy" title={settingsPath}>{homePath(settingsPath)}</dd>{/if}
+                  <dt>Bands</dt><dd class="copy" title={bandsPath ?? ''}>{bandsPath ? homePath(bandsPath) : 'built-in list'}</dd>
+                  {#if schedulePath}<dt>Times to tune in</dt><dd class="copy" title={schedulePath}>{homePath(schedulePath)}</dd>{/if}
+                </dl>
+              {/if}
             </div>
           </div>
         </section>
@@ -3756,24 +3754,88 @@
     height: 24px;
     border-radius: 50%;
   }
-  /* two columns, one when the window is narrow; both end together */
-  .setgrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-    gap: 12px;
-    max-width: 1600px;
+  /* a list of sections, and the one chosen in a single column; under 640 px the list is a row above it */
+  .setscreen {
+    container-type: inline-size;
   }
-  .setcol {
+  .setcard.sections {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    padding: 0;
+    overflow: hidden;
+  }
+  .setnav {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 2px;
+    padding: 12px 10px;
+    background: color-mix(in srgb, var(--raise) 55%, var(--panel));
+  }
+  .setnav button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r);
+    background: transparent;
+    color: var(--fg-dim);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .setnav button:hover {
+    background: var(--raise);
+    color: var(--fg);
+  }
+  .setnav button.on {
+    background: var(--sel);
+    color: var(--fg-bright);
+  }
+  /* what you look up, apart from what you set */
+  .setnav button:nth-child(4) {
+    position: relative;
+    margin-top: 17px;
+  }
+  .setnav button:nth-child(4)::before {
+    content: '';
+    position: absolute;
+    inset: -9px 12px auto;
+    border-top: 1px solid var(--muted);
+  }
+  /* `SavedList` draws its own row */
+  .setpane :global(.setrow + .row) {
+    border-top: 1px solid var(--raise);
+  }
+  .setpane {
     min-width: 0;
+    width: 100%;
+    max-width: 716px;
+    padding: 18px 28px;
   }
-  .setcol > :last-child {
-    flex: 1;
-  }
-  .setcard.wide {
-    grid-column: 1 / -1;
+  @container (max-width: 640px) {
+    .setcard.sections {
+      grid-template: auto 1fr / minmax(0, 1fr);
+    }
+    .setnav {
+      flex-flow: row wrap;
+      padding: 8px;
+    }
+    .setnav button {
+      gap: 6px;
+      padding: 0 8px;
+      font-size: 13px;
+    }
+    .setnav button:nth-child(4) {
+      margin-top: 0;
+    }
+    .setnav button:nth-child(4)::before {
+      display: none;
+    }
+    .setpane {
+      padding: 14px 16px;
+    }
   }
   .setcard {
     padding: 12px 16px;

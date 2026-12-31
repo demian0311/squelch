@@ -21,16 +21,18 @@
     /** Which of your own screens is open, if any. */
     yours: Yours | null;
     onYours: (y: Yours) => void;
+    /** Opens Settings where those bands are folded, shown or hidden. */
+    onUnheard: () => void;
     bookmarkCount: number;
     recordingCount: number;
     /** Something needs a look in Settings. */
     problem?: boolean;
     /** Per band: the antenna it needs that isn't connected. */
     needs?: (b: Band) => 'hf' | 'vhf' | null;
-    /** What to do with those bands (Settings → Band list). */
+    /** What to do with those bands (Settings → Display). */
     unheard?: Unheard;
   }
-  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, yours, onYours, bookmarkCount, recordingCount, problem = false, needs = () => null, unheard = 'fold' }: Props = $props();
+  let { plan, current, outside = false, open, onPick, onToggle, hues, marks = {}, yours, onYours, onUnheard, bookmarkCount, recordingCount, problem = false, needs = () => null, unheard = 'fold' }: Props = $props();
   const NEEDS = { hf: 'Needs a long wire antenna (HF)', vhf: 'Needs a whip antenna (VHF/UHF)' };
   const AWAY = { hf: 'Needs a long wire', vhf: 'Needs a whip' };
 
@@ -101,7 +103,7 @@
     {#if away.length}
       {@const shut = !awayOpen}
       <div class="group away">
-        <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Band list says what to do with these.` : ''}>
+        <button class="head" onclick={() => (awayOpen = !awayOpen)} aria-expanded={!shut} aria-label={awayNeed ? AWAY[awayNeed] : 'Needs another antenna'} title={awayNeed ? `${NEEDS[awayNeed]}. Settings → Display says what to do with these.` : ''}>
           {@render heading(awayNeed ? AWAY[awayNeed] : 'Needs another antenna', away.length, shut)}
         </button>
         {#if !shut}
@@ -112,7 +114,7 @@
       </div>
     {/if}
     {#if hidden}
-      <button class="hidden" onclick={() => onYours('settings')} title={`${open ? '' : `${hidden} hidden for this antenna · `}Settings → Band list`} aria-label="{hidden} hidden for this antenna">{open ? `${hidden} hidden for this antenna` : `+${hidden}`}</button>
+      <button class="hidden" onclick={onUnheard} title={`${open ? '' : `${hidden} hidden for this antenna · `}Settings → Display`} aria-label="{hidden} hidden for this antenna">{open ? `${hidden} hidden for this antenna` : `+${hidden}`}</button>
     {/if}
   </div>
   <div class="foot">

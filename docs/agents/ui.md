@@ -94,7 +94,7 @@
 - Signal names (AIS, ADS-B, ACARS) sit only in words already on screen: the top sub-line, tab tooltips, empty lists, the ship card's Heard row. Issue "Airplanes and Ships never name their signals" (#104).
   - Owner, 2026-12-22: no line of its own for them. A two-line explanation above each list was built, seen and removed the same day: it took too much of the panel.
   - A plane without a position that has only answered radar says "answers radar only, no ADS-B" (`noPlaceSay`).
-- Units: one choice in Settings → Look (`units` in `settings.toml`: `miles` by default, `kilometres`, `nautical`), for every screen (owner, 2026-12-29, issue "Settings: choose miles, kilometres or nautical miles for every screen" (#154), mockup https://claude.ai/artifact/VBbmg9KK3emDN4v42rs5A4, option 1).
+- Units: one choice in Settings → Display (`units` in `settings.toml`: `miles` by default, `kilometres`, `nautical`), for every screen (owner, 2026-12-29, issue "Settings: choose miles, kilometres or nautical miles for every screen" (#154), mockup https://claude.ai/artifact/VBbmg9KK3emDN4v42rs5A4, option 1).
   - Nothing on the other screens offers the choice: the owner does not want it on display.
   - Every printed distance, speed, altitude, climb, ship size, temperature and rain figure goes through `lib/units.svelte.ts`; never type a unit into a string. Data and sums stay in km, knots and feet.
   - Nautical is nm, knots and feet; its ship sizes are in feet and its temperatures in °F. Kilometres turns altitude into metres and climb into m/s.

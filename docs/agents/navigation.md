@@ -8,7 +8,7 @@
     - A folded group stays folded when narrow (thicker line, click opens it).
     - Rail icons are centred with flex, not grid: in macOS WebKit, adding the absolute dot to a `place-items: center` grid moved the gear 7.5 px left, and it stayed there after the dot went. Measured 2026-12-29 in a WKWebView test page; flex moved 0 px.
     - Seen 2026-12-27 on the simulator's served page in headless Chromium, dark and light, 1168x758: every icon moved 0 px, also with a group folded, the list scrolled, and Settings open. Headings and bottom rows are 26 px so that all eleven bands just fit at that height; a taller row there hides the last one. Not seen: the macOS window, Omarchy, the "Needs a long wire" group when narrow.
-  - Bands the antenna can't hear (`antennaMissing`) follow `unheard` in `settings.toml` (Settings → Band list, shown unless the antenna is `both`): `fold` (default) moves them into one closed group at the end, "Needs a long wire" / "Needs a whip", `show` dims them in place, `hide` drops them with a "N hidden for this antenna" line, and typing a frequency still tunes them;
+  - Bands the antenna can't hear (`antennaMissing`) follow `unheard` in `settings.toml` (Settings → Display, shown unless the antenna is `both`): `fold` (default) moves them into one closed group at the end, "Needs a long wire" / "Needs a whip", `show` dims them in place, `hide` drops them with a "N hidden for this antenna" line, and typing a frequency still tunes them;
   - the current band always stays in its group (`splitUnheard`).
   - Before 2026-12-13 every such row wore a grey `wire`/`whip` tag (issue "Band list: antenna tag, fold or hide unhearable bands, and where Yours lives" (#67), mockup https://claude.ai/artifact/HpxZBTphvCrvCpGmBH4ugS, option 1).
   - Seen 2026-12-13 in the simulator on macOS with antenna `vhf`: fold, show, hide and the Settings choice; the narrow rail not yet seen.
@@ -17,9 +17,12 @@
   - Bookmarks, Recordings and Settings belong to no band (owner, 2026-12-25: Settings "is like nested under whatever the current screen is"). On them the top bar names the screen and one button, "Back to <band>", takes the tabs' place; the screens draw no title or close button of their own (`YOURS` in `App.svelte`).
     - The rest of the top bar still says what the radio is doing. The way back is not a click on the band in the rail, because `pickBand` resets the view and an airport being listened to.
   - `v` steps the views; Esc steps back (closes Yours screens, then Radio → the band's home view).
-  - Settings is a page over `main`, not a drawer. Since 2026-12-25 (issue "Settings page: group the settings and lay them out as rows" (#112), mockup https://claude.ai/artifact/3UUJUT4q1gC534ZvHXQPnv, option 1):
-    - Two columns, one when narrow. Left, what you set up once: Location, Radio and antenna. Right: Band list, Look, Without internet (one row, "Ready for offline"). Under both, full width: Keys, Files you can edit.
+  - Settings is a page over `main`, not a drawer. Since 2026-12-30 it has sections (issue "Settings page: empty space and uneven cards in a wide window, no sections" (#156), mockup https://claude.ai/artifact/5cXtAetGRvtjn4bH4Cx5Zp, option 1):
+    - A list at the left, one section at a time at the right in a single column of at most 660 px. Under 640 px of page width the list is a row above it.
+    - `SETTINGS_SECTIONS` in `lib/nav.ts`: Radio, Location (with the offline download), Display (colours, units, quiet and unhearable bands), then what you only look up: Keys, Files. A new setting goes in one of them.
+    - It opens on the section last used (`settings.section` in `state.json`, a layout key). A link from another screen names its section: `openSettings`. A problem shows above every section.
     - A setting is one `.setrow`: name and one short line on the left, control on the right, the longer explanation in the tooltip. `SavedList.svelte` draws the same row for a download.
-    - Every setting shows without scrolling at 1280x800; a new one goes in an existing group.
-    - Seen 2026-12-25 on the simulator's served page in headless Chromium: light 1280x800, dark 1600x1000, light 700x800; bad location, antenna, hide, quiet bands and colours changed. Seen the same day in the macOS window, simulator, dark, with two radios in the list. Not seen: a saved download, Omarchy, below 24 MHz.
+    - From 2026-12-25 to 2026-12-30 it was seven cards in two columns (issue "Settings page: group the settings and lay them out as rows" (#112)); a wide window left a third column empty and stretched the last card.
+    - Seen 2026-12-30 on the simulator's served page in headless Chromium: light 1430x860, dark 1280x800 and 700x640; every section, the section kept over a reload, and "N hidden for this antenna" opening Display. Demo mode saves nothing, so check the reload on a build without `demo`.
+    - Not seen: the macOS window, the list of radios, Omarchy, a saved download.
   - Checked 2026-12-13 in the simulator on macOS (FM, Airplanes, EMS Towers/Radio/Esc, Settings).
