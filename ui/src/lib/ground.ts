@@ -108,6 +108,12 @@ const loadImage = (src: string) =>
     i.src = src;
   });
 
+/** A picture and the place it covers. */
+export interface Picture {
+  url: string;
+  frame: Frame;
+}
+
 export interface Hills {
   /** a PNG data URL; null with no land, or no tiles */
   url: string | null;
@@ -242,21 +248,29 @@ export async function loadHills(f: Frame, p: Palette, level: Level, land: Land, 
 export const widerThan = (level: Level) => HILL_LEVELS.filter((l) => l.halfHKm > level.halfHKm).slice(0, AHEAD);
 
 /** Makes a zoom out from the view find a picture: the saved hills of the next levels, else rough ones. Call it when the
- * view has its own hills. One at a time, and what does not come is left to `loadHills`. */
-export async function readyWider(b: Box, level: Level, palette: Palette, land: Land, stale: () => boolean) {
+ * view has its own hills. One at a time, and what does not come is left to `loadHills`. `ready` gets each picture found. */
+export async function readyWider(b: Box, level: Level, palette: Palette, land: Land, stale: () => boolean, ready: (p: Picture) => void) {
   for (const next of widerThan(level)) {
     const { frame } = hillsFor(b, [next]);
     const p = coloursAt(palette, next);
     const key = keyOf(frame, p, false);
-    if (memory.has(key) || roughNow(b, next, p)) continue;
+    const have = memory.get(key);
+    const rough = have ? null : roughNow(b, next, p);
+    if (have || rough) {
+      ready(have ? { url: have, frame } : rough!);
+      continue;
+    }
     const kept = await api.ground(key).catch(() => null);
     if (stale()) return;
     if (kept) {
       keepNewest(memory, key, kept, HILLS);
+      ready({ url: kept, frame });
       continue;
     }
     const { url, whole } = await draw(frame, p, next.zoom - ROUGH_OUT, land, false, stale);
     if (stale()) return;
-    if (url && whole) keepNewest(roughs, key, { url, frame, colours: coloursOf(p) }, ROUGHS);
+    if (!url || !whole) continue;
+    keepNewest(roughs, key, { url, frame, colours: coloursOf(p) }, ROUGHS);
+    ready({ url, frame });
   }
 }

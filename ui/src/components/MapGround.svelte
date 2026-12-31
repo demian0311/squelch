@@ -4,7 +4,7 @@
   // The land is there at once and with no network; the hills follow (`lib/ground.ts`). Issue "Maps: hills on some maps
   // only, square coasts and islands that do not exist" (#118).
   import { untrack, type Snippet } from 'svelte';
-  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills, readyWider, roughNow } from '../lib/ground';
+  import { coastFor, coloursAt, HILL_LEVELS, hillsFor, hillsNow, holds, loadHills, readyWider, roughNow, type Picture } from '../lib/ground';
   import { placeOf, toKm, type Box, type Frame, type Palette } from '../lib/terrain';
   import { loadSea, seaFrame, seaNow } from '../lib/seafloor';
   import { type Land, loadLand, world } from '../lib/world';
@@ -64,7 +64,9 @@
     const wide = toKm({ lat, lon }, site.lon + 1, site.lat)[0] - x;
     return `translate(${x} ${y}) scale(${wide / toKm(site, site.lon + 1, site.lat)[0]} 1)`;
   });
-  let shown = $state.raw<{ url: string; frame: Frame; uncut: boolean } | null>(null);
+  let shown = $state.raw<(Picture & { uncut: boolean }) | null>(null);
+  /** the wider levels' pictures, on the page but hidden, so a zoom out can draw them at once */
+  let ahead = $state.raw<Picture[]>([]);
   /** The picture on the map fills the view. One that does not ends in a straight edge across the land, so it is not drawn. */
   let fills = $derived(!!shown && shown.uncut === finer && holds(shown.frame, box));
   let tries = $state(0);
@@ -79,7 +81,14 @@
     const colours = palette;
     let stale = false;
     let t: ReturnType<typeof setTimeout>;
-    const ahead = () => (t = setTimeout(() => readyWider(untrack(() => box), level, colours, l, () => stale), AHEAD_MS));
+    const lookAhead = () =>
+      (t = setTimeout(() => {
+        const found: Picture[] = [];
+        readyWider(untrack(() => box), level, colours, l, () => stale, (p) => {
+          found.push(p);
+          ahead = [...found];
+        });
+      }, AHEAD_MS));
     const stop = () => {
       stale = true;
       clearTimeout(t);
@@ -87,7 +96,7 @@
     const now = hillsNow(frame, p, uncut);
     if (now) {
       shown = { url: now, frame, uncut };
-      ahead();
+      lookAhead();
       return stop;
     }
     if (!uncut && !untrack(() => fills)) {
@@ -103,7 +112,7 @@
       // one with tiles missing has holes: only where there is no whole one
       if (url && (whole || !fills)) put(url);
       else if (whole) shown = null;
-      if (whole) ahead();
+      if (whole) lookAhead();
       else t = setTimeout(() => tries++, RETRY_MS);
     }, SETTLE_MS);
     return stop;
@@ -139,9 +148,25 @@
   $effect(() => {
     hills = !!visible;
   });
-  let at = $derived(visible && placeOf({ lat, lon }, visible.frame));
+  /** pictures the browser has loaded, by URL */
+  let loaded = $state.raw<string[]>([]);
+  // An image given a new URL is empty for a frame or two, and bare land flashed there (#158). So each picture has an
+  // element of its own, and the one before stays until the next has loaded.
+  let before = $state.raw<typeof shown>(null);
+  let drawn = $derived(!visible || loaded.includes(visible.url) ? visible : before?.uncut === visible.uncut ? before : null);
   $effect(() => {
-    picture = finer && visible && at ? { url: visible.url, ...at } : null;
+    before = drawn;
+  });
+  let mounted = $derived([...new Map([drawn, visible, ...ahead].filter((p) => !!p).map((p) => [p.url, p])).values()]);
+  // one taken off the page loads again when it comes back
+  $effect(() => {
+    const urls = mounted.map((p) => p.url);
+    const still = untrack(() => loaded).filter((u) => urls.includes(u));
+    if (still.length < untrack(() => loaded).length) loaded = still;
+  });
+  let at = $derived(drawn && placeOf({ lat, lon }, drawn.frame));
+  $effect(() => {
+    picture = finer && drawn && at ? { url: drawn.url, ...at } : null;
   });
 </script>
 
@@ -153,7 +178,21 @@
   {/each}
 {/if}
 {#if landPath}<path d={landPath} transform={landAt} class="land" class:rough />{/if}
-{#if visible && at && !finer && !visible.uncut}<image href={visible.url} x={at.x} y={at.y} width={at.w} height={at.h} preserveAspectRatio="none" />{/if}
+{#each mounted as p (p.url)}
+  {@const on = p.url === drawn?.url && !finer && !drawn.uncut}
+  {@const a = placeOf({ lat, lon }, p.frame)}
+  <image
+    href={p.url}
+    x={a.x}
+    y={a.y}
+    width={a.w}
+    height={a.h}
+    preserveAspectRatio="none"
+    visibility={on ? 'visible' : 'hidden'}
+    onload={() => (loaded = [...loaded, p.url])}
+    onerror={() => (loaded = [...loaded, p.url])}
+  />
+{/each}
 {@render children?.()}
 {#if landPath}<path d={landPath} transform={landAt} class="shore" class:rough />{/if}
 
