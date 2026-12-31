@@ -43,7 +43,7 @@ RTL-SDR receiver for Omarchy (Hyprland) and macOS. Tauri 2 shell + Rust engine +
 | Issue board ids | `tracker.md` |
 
 ## Commands
-- Run (`./run.sh --help` lists these; keep it in step): `./run.sh` (release build; refuses while gqrx/SDR++ runs), `./run.sh sim` (simulated receiver, demo data on every screen), `./run.sh dev [sim]` (hot reload, the demo by itself with no dongle, several times the CPU: judge no cost by it), `./run.sh [sim] serve [--port N]`.
+- Run (`./run.sh --help` lists these; keep it in step): `./run.sh` (release build; refuses while gqrx/SDR++ runs), `./run.sh demo` or `sim` (simulated receiver, demo data on every screen), `./run.sh dev [sim]` (hot reload, the demo by itself with no dongle, several times the CPU: judge no cost by it), `./run.sh [sim] serve [--port N]`.
 - Engine tests: `cargo test -p radio --release`, and again with `--features demo`. UI tests and types: `pnpm test`, `pnpm check`.
 - Release binary: `pnpm build && touch src-tauri/build.rs && cargo build --release -p squelch --features tauri/custom-protocol`. A plain `cargo build --release` loads the dev URL and shows a blank window.
 - A test that misses a newly added globbed file: `rm -rf node_modules/.vitest-cache`.

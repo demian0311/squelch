@@ -7,14 +7,14 @@ cd "$(dirname "$0")"
 usage() {
   command cat <<'EOF'
 ./run.sh               start Squelch with the dongle
-./run.sh sim           demo mode: made-up planes, ships and calls, no dongle needed
+./run.sh demo          made-up planes, ships and calls, no dongle needed (`sim` is the same)
 
 ./run.sh dev           for changing the code: edits show at once, uses far more CPU
                        (shows the demo by itself when it cannot open a dongle)
-./run.sh dev sim       the same, always the demo
+./run.sh dev demo      the same, always the demo
 
 ./run.sh serve         use this computer's radio from a browser elsewhere
-./run.sh sim serve     the same, with the demo
+./run.sh demo serve    the same, with the demo
 ./run.sh serve --help  its options: port, pairing code, start with the computer
 
 ./run.sh --help        this list
@@ -36,7 +36,7 @@ if [ "${1:-}" = dev ]; then
   shift
 fi
 
-if [ "${1:-}" = sim ]; then
+if [ "${1:-}" = demo ] || [ "${1:-}" = sim ]; then
   export SQUELCH_SIM=1
   shift
 elif pgrep -x 'gqrx|sdrpp|SDR\+\+' >/dev/null; then
